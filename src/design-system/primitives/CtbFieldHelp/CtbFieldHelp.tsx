@@ -1,9 +1,9 @@
-// CtbFieldHelp — CANDIDATE primitive (field-help affordance).
+// CtbFieldHelp - CANDIDATE primitive (field-help affordance).
 // A quiet "(i)" info button placed immediately to the RIGHT of a field label. It opens a COMPACT, non-modal popover
 // anchored NEAR the field (never a centered modal), dismissed on outside-click / Escape (RAC default). The trigger
-// BLENDS with the surface — no outlined square / tablet chrome — and reads as part of the label, not a separate
+// BLENDS with the surface - no outlined square / tablet chrome - and reads as part of the label, not a separate
 // control. The help CONTENT is passed as children, so the affordance is reusable across the platform (no route-local
-// styling hack). Supplementary explanation only — never put essential data here.
+// styling hack). Supplementary explanation only - never put essential data here.
 
 import type { ReactNode } from 'react';
 import { DialogTrigger, Button, Popover, Dialog } from 'react-aria-components';
@@ -15,7 +15,7 @@ import { useFullscreenPortalContainer } from '../../utils/useFullscreenPortalCon
 import styles from './CtbFieldHelp.module.css';
 
 export interface CtbFieldHelpProps {
-  /** Field name — builds the accessible name ("Explanation — <label>"). */
+  /** Field name - builds the accessible name ("Explanation - <label>"). */
   label: string;
   /** Help content rendered inside the popover. */
   children: ReactNode;
@@ -27,7 +27,7 @@ export interface CtbFieldHelpProps {
   triggerData?: Record<`data-${string}`, string>;
   /**
    * Trigger glyph. Defaults to the canonical quiet "(i)". A different glyph is for a NON-explanatory note
-   * anchored to the same field — e.g. a data-quality warning — so the surface keeps ONE light popover shell
+   * anchored to the same field - e.g. a data-quality warning - so the surface keeps ONE light popover shell
    * instead of inventing a second overlay. The glyph is the visible signal; the popover carries the detail.
    */
   icon?: CtbIconName;
@@ -54,7 +54,7 @@ export function CtbFieldHelp({
   purpose = t('Explanation', 'Пояснение'),
   excludeFromTabOrder,
 }: CtbFieldHelpProps) {
-  const accessibleName = `${purpose} — ${label}`;
+  const accessibleName = `${purpose} - ${label}`;
   // Keep the help overlay inside document.fullscreenElement in browser fullscreen (shared overlay utility).
   const portalContainer = useFullscreenPortalContainer();
   return (

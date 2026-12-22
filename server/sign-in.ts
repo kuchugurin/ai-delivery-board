@@ -130,7 +130,7 @@ export class SignInMethods {
   async setPassword(raw: unknown): Promise<void> {
     const password = typeof raw === 'string' ? raw : '';
     if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
-      throw new Refusal('invalid_password', t(`A password is ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.`, `Пароль — от ${MIN_PASSWORD} до ${MAX_PASSWORD} знаков.`), 422);
+      throw new Refusal('invalid_password', t(`A password is ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.`, `Пароль - от ${MIN_PASSWORD} до ${MAX_PASSWORD} знаков.`), 422);
     }
     const before = this.#saved.password;
     const salt = randomBytes(SALT);

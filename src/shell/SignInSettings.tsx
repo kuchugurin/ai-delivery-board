@@ -60,7 +60,7 @@ export function SignInSettings({ isOpen, onClose, onSignOut }: Props) {
     run('device', async () => {
       const device = await newDevice((await api.signInChallenge()).challenge, ways.devices.map((d) => d.id));
       return device === null ? null : await api.addDevice(device);
-    }, t('Done. Next time press Sign in and use your PIN, finger or face.', 'Готово. В следующий раз нажмите «Войти» и подтвердите ПИН-кодом, пальцем или лицом.'));
+    }, t('Done. Next time press Sign in and use your PIN, finger or face.', 'Готово. В следующий раз нажмите "Войти" и подтвердите ПИН-кодом, пальцем или лицом.'));
   const savePassword = () => run('password', () => api.setPassword(password), t('Done. Next time you can sign in with the password.', 'Готово. В следующий раз можно войти по паролю.'));
   const day = (iso: string) => new Date(iso).toLocaleDateString(locale());
 
@@ -103,7 +103,7 @@ export function SignInSettings({ isOpen, onClose, onSignOut }: Props) {
           <h3>{t('PIN, finger or face', 'ПИН, палец или лицо')}</h3>
           <p className={styles.signInNote}>
             {ways.devices.length > 0
-              ? t('One record is a whole computer: any finger, face or PIN it knows. Add another record only for another device, such as a security key.', 'Одна запись — это целый компьютер: любой палец, лицо и ПИН, которые он знает. Вторая нужна только для другого устройства, например ключа безопасности.')
+              ? t('One record is a whole computer: any finger, face or PIN it knows. Add another record only for another device, such as a security key.', 'Одна запись - это целый компьютер: любой палец, лицо и ПИН, которые он знает. Вторая нужна только для другого устройства, например ключа безопасности.')
               : t('Windows Hello, Touch ID or a security key. An agent cannot do it for you.', 'Windows Hello, Touch ID или ключ безопасности. Агент этого за вас не сделает.')}
           </p>
           {ways.devices.map((d) => (

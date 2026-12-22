@@ -1,4 +1,4 @@
-// CtbActionCluster — CANDIDATE composite. Layout-only grouping for a row of
+// CtbActionCluster - CANDIDATE composite. Layout-only grouping for a row of
 // actions with a consistent gap and alignment. Carries no behaviour and no
 // domain knowledge; it only arranges whatever children it is given.
 

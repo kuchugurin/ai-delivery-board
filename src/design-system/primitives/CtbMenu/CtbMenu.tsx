@@ -1,4 +1,4 @@
-// CtbMenu — CANDIDATE primitive. React Aria boundary.
+// CtbMenu - CANDIDATE primitive. React Aria boundary.
 // ONE MENU FOR MANY RECORDS. The menu is not wrapped around its button: the surface holds a single one and says which
 // element it hangs on. A board of three hundred cards then has three hundred plain buttons and not three hundred closed
 // menus, and the events of an open menu do not travel through the card under it.

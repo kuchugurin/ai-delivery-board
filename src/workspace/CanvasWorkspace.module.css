@@ -1,4 +1,4 @@
-/* CanvasWorkspace — full-height canvas frame with FLOATING overlay slots. Tokens only; no route-local geometry. The
+/* CanvasWorkspace - full-height canvas frame with FLOATING overlay slots. Tokens only; no route-local geometry. The
    canvas fills the available height as far as the shell allows. */
 
 /* THE CANVAS SURFACE IS DEFINED HERE AND ONLY HERE. A dotted background copied into every surface's own module drifts
@@ -42,7 +42,7 @@
 .overlayTray:empty { display: none; }
 
 /* The canonical internal 20px safe inset: the canvas is edge-to-edge (no external shell margin), so the floating
-   controls keep a 20px safe distance from the canvas edge HERE — the only place the 20px rule lives. */
+   controls keep a 20px safe distance from the canvas edge HERE - the only place the 20px rule lives. */
 .overlayToolbar { inset-block-start: var(--space-300); inset-inline-start: var(--space-300); }
 .overlayControls { inset-block-start: var(--space-300); inset-inline-end: var(--space-300); align-items: flex-start; }
 .overlayTray { inset-inline: var(--space-300); inset-block-end: var(--space-300); justify-content: flex-start; align-items: flex-end; flex-wrap: wrap; }

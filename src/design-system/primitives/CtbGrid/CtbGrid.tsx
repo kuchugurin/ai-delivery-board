@@ -1,12 +1,12 @@
-// CtbGrid — CANDIDATE primitive. A DENSE GRID for spreadsheet-like surfaces.
+// CtbGrid - CANDIDATE primitive. A DENSE GRID for spreadsheet-like surfaces.
 // WHY IT IS SEPARATE FROM `CtbTable`. In `CtbTable` any change makes React Aria rebuild the whole collection, about
 // 0.4 ms per cell. Row and column virtualisation reduces the number of cells but does not make scrolling of a large
 // sheet smooth. Here the markup, accessibility, tokens and CSS modules STAY; only the React Aria collection builder
 // goes. Rendering becomes a plain loop over the visible rows and columns, which React reconciles in a few
 // milliseconds.
 // THE BORDER BETWEEN THE TWO:
-// `CtbTable` — a REGISTER. Dozens of rows per page, rich cells, height by content, sorting, row selection.
-// `CtbGrid` — a SHEET. Thousands of cells in one continuous list, fixed geometry known in advance, keyboard and range
+// `CtbTable` - a REGISTER. Dozens of rows per page, rich cells, height by content, sorting, row selection.
+// `CtbGrid` - a SHEET. Thousands of cells in one continuous list, fixed geometry known in advance, keyboard and range
 // selection.
 // The test: if there can be more rows than a register page and all of them are equally tall, it is a grid. If a cell
 // may grow with its content, it is a register.
@@ -46,12 +46,12 @@ export interface CtbGridColumn {
   readonly align?: 'start' | 'end';
   /** The column that carries the record name: the only one with emphasis. */
   readonly isRowHeader?: boolean;
-  /** The label stays accessible but is not drawn — for icon and service columns. */
+  /** The label stays accessible but is not drawn - for icon and service columns. */
   readonly labelHidden?: boolean;
   /** A quiet number under the name: how many records the column counts. A count of facts, not an assessment. */
   readonly count?: ReactNode;
   /**
-   * THE COLUMN'S CANONICAL "(i)" — the same `CtbFieldInfo` as for a field, in the same place: next to the label. The
+   * THE COLUMN'S CANONICAL "(i)" - the same `CtbFieldInfo` as for a field, in the same place: next to the label. The
    * column header is the label of the values under it, so the explanation lives here, not in a footnote or a cell
    * tooltip, which has to be found first.
    */
@@ -61,7 +61,7 @@ export interface CtbGridColumn {
    */
   readonly groupId?: string;
   /**
-   * THE COLUMN IS SORTABLE — a handle appears in its header.
+   * THE COLUMN IS SORTABLE - a handle appears in its header.
    * A HANDLE, NOT A CLICK ON THE HEADER: a double click on the header already HIDES the column. With sorting on a
    * single click every hiding would go through two re-orderings of rows. A separate handle keeps the gestures apart by
    * PLACE, not by time, and does not have to wait for a second click. Excel does the same.
@@ -73,7 +73,7 @@ export interface CtbGridColumn {
    */
   readonly stays?: boolean;
   /**
-   * THE COLUMN TAKES THE REMAINING WIDTH — at most one column should declare it.
+   * THE COLUMN TAKES THE REMAINING WIDTH - at most one column should declare it.
    * Grid widths are NUMBERS (virtualisation rests on them), so there is no flexible column. When the sum of widths is
    * smaller than the window, the rest used to be an empty tail track, and row action icons ended up in the middle of
    * the row, right next to the neighbouring column. With `grows` the rest goes to the declared column, usually the
@@ -84,25 +84,25 @@ export interface CtbGridColumn {
    */
   readonly grows?: boolean;
   /**
-   * THE COLUMN GIVES UP WIDTH IN A NARROW WINDOW — down to the minimum declared here and not a pixel less.
+   * THE COLUMN GIVES UP WIDTH IN A NARROW WINDOW - down to the minimum declared here and not a pixel less.
    * Without it, opening a side panel silently pushes the last columns out of the visible area. `grows` does not help:
    * it hands out the REST, and a wide table has none. This is its mirror: when the sum of widths exceeds the window,
    * the declaring columns give up the shortage IN PROPORTION to their reserve (`width - min`). A column without `min`
-   * gives up nothing: numbers, dates and the action strip must not shrink — a cut number is a different number, and a
+   * gives up nothing: numbers, dates and the action strip must not shrink - a cut number is a different number, and a
    * cut icon cannot be pressed.
    * The widths themselves are NOT rewritten: shrinking lives in the layout, like `grows`. When the window grows,
    * columns return to their widths, including those set by hand.
    */
   readonly min?: number;
   /**
-   * COLUMN TONE — an opaque mark that the grid CARRIES into the markup and does not interpret. It goes into
+   * COLUMN TONE - an opaque mark that the grid CARRIES into the markup and does not interpret. It goes into
    * `data-tone` of the header and of EVERY cell of the column, and the consumer colours by it: a column coloured
    * together with its header reads as an area, not as a strip of highlighted cells. The grid itself has no colours of
    * its own.
    */
   readonly tone?: string;
   /**
-   * FILL GROUP — an opaque mark by which the grid decides WHERE the value of this cell may land. When omitted, the
+   * FILL GROUP - an opaque mark by which the grid decides WHERE the value of this cell may land. When omitted, the
    * column takes no part in a fill, neither as a source nor as a target.
    * A mark, not a meaning: the grid only knows that a value lands in columns WITH THE SAME mark. So an amount can be
    * stretched across months, while a reference to one kind of record can never land in a column of another kind.
@@ -113,7 +113,7 @@ export interface CtbGridColumn {
 }
 
 /**
- * VALUE FILL — what the grid reports: where it is dragged from and what is covered.
+ * VALUE FILL - what the grid reports: where it is dragged from and what is covered.
  * Only geometry. What "put the value of this cell into those" means is decided by the consumer: the grid knows neither
  * the values nor whether a row accepts input.
  */
@@ -127,7 +127,7 @@ export interface CtbGridCellFill {
 }
 
 /**
- * A column group — a whole CUT of the data (a year, a set of row attributes), not a decoration of the header. It
+ * A column group - a whole CUT of the data (a year, a set of row attributes), not a decoration of the header. It
  * collapses as a whole.
  * WHAT DISAPPEARS ON COLLAPSE IS DECIDED BY THE CONSUMER: a collapsed year may, for example, leave its total. The grid
  * reports the press and shows the state.
@@ -135,20 +135,20 @@ export interface CtbGridCellFill {
 export interface CtbGridColumnGroup {
   readonly id: string;
   readonly label: string;
-  /** The group is collapsed — some of its columns are removed by the consumer. */
+  /** The group is collapsed - some of its columns are removed by the consumer. */
   readonly collapsed?: boolean;
 }
 
 export type CtbGridRowData = { readonly id: string } & Record<string, ReactNode>;
 
-/** What it is sorted by: column and direction. The same shape as in `CtbTable` — one sorting for the platform. */
+/** What it is sorted by: column and direction. The same shape as in `CtbTable` - one sorting for the platform. */
 export interface CtbGridSort {
   readonly column: string;
   readonly direction: 'ascending' | 'descending';
 }
 
 /**
- * ROW BLOCK — the vertical twin of a column group, with THE SAME language. The strip above the header answers "how far
+ * ROW BLOCK - the vertical twin of a column group, with THE SAME language. The strip above the header answers "how far
  * does the group go and what will disappear"; for rows the same is done by a GUTTER on the left with the same "−/＋"
  * box and the same bracket, only turned.
  * THE BOUNDS ARE ROW INDEXES, not ids. A block is a SEGMENT of the list, and a segment exists only where the order is
@@ -160,13 +160,13 @@ export interface CtbGridRowGroup {
   /** Nesting depth, from zero. Defines how far from the gutter edge the bracket is drawn. */
   readonly level: number;
   /**
-   * The head row: the box stands on it, and it STAYS on collapse — otherwise there would be nothing to expand with.
+   * The head row: the box stands on it, and it STAYS on collapse - otherwise there would be nothing to expand with.
    */
   readonly headRow: number;
   /**
    * First and last rows of WHAT WILL DISAPPEAR, inclusive. The block subtotal is NOT included: it stays on the screen
    * with the collapsed block.
-   * `from > to` — nothing to remove (the block is already collapsed): no bracket, only "＋". A collapsed column group
+   * `from > to` - nothing to remove (the block is already collapsed): no bracket, only "＋". A collapsed column group
    * behaves the same way.
    */
   readonly from: number;
@@ -190,7 +190,7 @@ export interface CtbGridProps {
    */
   readonly pinnedRows?: readonly CtbGridRowData[];
   /**
-   * THE PINNED BLOCK COLLAPSES — the box stands in the GUTTER of the first pinned row. There is one collapse sign and
+   * THE PINNED BLOCK COLLAPSES - the box stands in the GUTTER of the first pinned row. There is one collapse sign and
    * it lives in the gutter, as for row blocks; a box inside the first column would read as a part of the text. When
    * omitted, pinned rows do not collapse and their gutter is empty.
    */
@@ -204,13 +204,13 @@ export interface CtbGridProps {
   /** Row height. Fixed by design: without it there is no way to know which rows are visible. */
   readonly rowHeight?: number;
   /**
-   * Columns that stay in place under horizontal scrolling — BY NAME, not by count. A count ("the first three") breaks
+   * Columns that stay in place under horizontal scrolling - BY NAME, not by count. A count ("the first three") breaks
    * on hiding: remove one, and whatever takes its place gets frozen. The leading run of VISIBLE columns named here is
    * frozen.
    */
   readonly frozenColumnIds?: readonly string[];
   /**
-   * Columns PINNED TO THE RIGHT EDGE — the same freezing mechanism from the other end.
+   * Columns PINNED TO THE RIGHT EDGE - the same freezing mechanism from the other end.
    * In a wide table the columns are virtualised, and the last one, the action strip, IS NOT RENDERED until scrolled
    * to. An action that must always be available has to stand where it is always visible. `grows` does not help here:
    * it hands out the REST of the width, and a wide table has none.
@@ -236,7 +236,7 @@ export interface CtbGridProps {
    */
   readonly onHiddenColumnsChange?: (hidden: readonly string[]) => void;
   /**
-   * New column width after dragging the header edge; `null` — restore the original one (double click). When omitted,
+   * New column width after dragging the header edge; `null` - restore the original one (double click). When omitted,
    * the header edge cannot be dragged.
    */
   readonly onColumnWidthChange?: (id: string, width: number | null) => void;
@@ -262,21 +262,21 @@ export interface CtbGridProps {
   readonly rowSelectable?: (row: CtbGridRowData) => boolean;
   readonly onCellSelectionChange?: (range: CtbTableCellRange | null) => void;
   /**
-   * THE FILL IS FINISHED — put the value of the source cell into the covered ones. When omitted, there is no such
+   * THE FILL IS FINISHED - put the value of the source cell into the covered ones. When omitted, there is no such
    * gesture, and Ctrl+click stays an ordinary selection.
    * The gesture is Ctrl + left mouse button and uses THE SAME cell cursor as selection: there is no second frame with
    * other rules on one screen.
    */
   readonly onCellFill?: (fill: CtbGridCellFill) => void;
   /**
-   * FILL PROGRESS — on every change of what is covered; `null` — the gesture ended or was cancelled.
+   * FILL PROGRESS - on every change of what is covered; `null` - the gesture ended or was cancelled.
    * It exists so that the amount of change is shown BEFORE the button is released. The grid rebuilds nothing: the
    * message goes out to one small listener, not to hundreds of rows.
    */
   readonly onCellFillPreview?: (fill: CtbGridCellFill | null) => void;
-  /** Stable row attributes — for automation and tests. The grid does not read them. */
+  /** Stable row attributes - for automation and tests. The grid does not read them. */
   /**
-   * HEIGHT BY CONTENT — the grid stands IN THE FLOW and has no vertical scrolling of its own. For a short summary or a
+   * HEIGHT BY CONTENT - the grid stands IN THE FLOW and has no vertical scrolling of its own. For a short summary or a
    * list in a panel, placed among other content under COMMON scrolling, so that no second table primitive is needed
    * for it.
    * In this mode ALL rows are drawn: a dozen rows need no virtualisation, and the height is the true sum of the rows.
@@ -292,7 +292,7 @@ export interface CtbGridProps {
 const OVERSCAN_ROWS = 12;
 /** Row window step: while scrolling stays inside a block, the set of drawn rows does not change. */
 const STEP_ROWS = 20;
-/** Spare columns on each side — they are wider and fewer than rows, so a few are enough. */
+/** Spare columns on each side - they are wider and fewer than rows, so a few are enough. */
 const OVERSCAN_COLUMNS = 2;
 /** A column does not get narrower than this: below it stops being a column and becomes a strip. */
 const MIN_COLUMN_WIDTH = 48;
@@ -310,10 +310,10 @@ const ROW_GROUP_LINE = Math.floor(ROW_GROUP_BOX / 2);
 const WIDTH_STEP = 16;
 
 /**
- * MARK THE CELLS — by selection or by fill.
+ * MARK THE CELLS - by selection or by fill.
  * ONE function for both places where the grid paints: during a gesture and after every commit (scrolling changes the
  * set of drawn rows, and the attributes leave with the old nodes).
- * `fill` — indexes of the columns the value will land in. When not `null`, the FILL is painted: only these columns,
+ * `fill` - indexes of the columns the value will land in. When not `null`, the FILL is painted: only these columns,
  * with no frame around the perimeter. A perimeter would lie here: columns of another nature inside the rectangle do
  * not change.
  */
@@ -386,7 +386,7 @@ function columnOffsets(columns: readonly CtbGridColumn[]): number[] {
 }
 
 /**
- * THE WIDTH SHORTAGE IS SPREAD OVER THE COLUMNS THAT DECLARED A MINIMUM (`min`) — the mirror of `grows`.
+ * THE WIDTH SHORTAGE IS SPREAD OVER THE COLUMNS THAT DECLARED A MINIMUM (`min`) - the mirror of `grows`.
  * In proportion to the RESERVE (`width - min`), not equally: with equal shares a column with a small reserve would hit
  * its minimum and return the shortage, while a column with a large one would stay wider than needed.
  * The rounding remainder goes to the LAST column with an open reserve. Otherwise the sum of widths differs from the
@@ -422,7 +422,7 @@ function shrinkToMinimums(
  * A cell is a flex container (alignment and edit controls) and declares `text-overflow: ellipsis`. But that does not
  * work on a BARE TEXT NODE: text inside flex becomes an anonymous element, which cannot be styled, so the value ends
  * mid-word with nothing to show that it was cut.
- * ONLY a string or a number is wrapped: an element passed by the caller (an icon, a badge, a button) stays as it is —
+ * ONLY a string or a number is wrapped: an element passed by the caller (an icon, a badge, a button) stays as it is -
  * a second clipping layer on top would cut the button.
  */
 function cellBody(content: ReactNode): ReactNode {
@@ -433,7 +433,7 @@ function cellBody(content: ReactNode): ReactNode {
   );
 }
 
-/** Which rows to draw. The start snaps to the step — otherwise there is a re-render for every row passed. */
+/** Which rows to draw. The start snaps to the step - otherwise there is a re-render for every row passed. */
 function rowRange(total: number, rowHeight: number, view: Viewport): { first: number; last: number } {
   if (total === 0) return { first: 0, last: -1 };
   if (view.clientHeight <= 0) return { first: 0, last: Math.min(total, OVERSCAN_ROWS * 2) - 1 };
@@ -446,7 +446,7 @@ function rowRange(total: number, rowHeight: number, view: Viewport): { first: nu
 
 /**
  * Which columns to draw. Frozen ones are not virtualised: they are always on the screen.
- * `count` — the bound of the VIRTUALISED part: columns pinned to the right edge lie after it and are always drawn,
+ * `count` - the bound of the VIRTUALISED part: columns pinned to the right edge lie after it and are always drawn,
  * like the frozen ones on the left. Counted together with the others, they would drop out of the window.
  */
 function columnRange(
@@ -480,7 +480,7 @@ function columnRange(
 interface GridTrack {
   readonly key: string;
   readonly width: number;
-  /** `null` — a spacer: it holds the width and announces nothing. */
+  /** `null` - a spacer: it holds the width and announces nothing. */
   readonly column: CtbGridColumn | null;
   /** Place of the column among the VISIBLE ones: `aria-colindex` and selection coordinates are counted by it. */
   readonly index: number;
@@ -502,7 +502,7 @@ interface GridBand {
    */
   readonly lead: boolean;
   /**
-   * Bracket insets inside the box, in pixels: it is drawn ONLY over what disappears on collapse. `null` — nothing to
+   * Bracket insets inside the box, in pixels: it is drawn ONLY over what disappears on collapse. `null` - nothing to
    * draw: all columns in this part of the group stay (or the group is already collapsed).
    */
   readonly bracket: { readonly start: number; readonly end: number } | null;
@@ -519,7 +519,7 @@ function bandCells(
   endStart: number,
 ): GridBand[] {
   const band: GridBand[] = [];
-  /** Tracks of each box — they show which part of it disappears on collapse. */
+  /** Tracks of each box - they show which part of it disappears on collapse. */
   const widths = new Map<number, GridTrack[]>();
   for (const track of tracks) {
     const group = track.column?.groupId === undefined ? null : groups.get(track.column.groupId) ?? null;
@@ -566,7 +566,7 @@ function bandCells(
 
   /* THE GROUP IS NAMED BY THE BOX THAT HAS THE BRACKET, not by the first one. The group box is split by the freeze
      border: columns that do NOT disappear stay on the left, those that do are on the right, and the box with the label
-     must stand over what they remove. A collapsed group has no bracket in either half — there the first one names it,
+     must stand over what they remove. A collapsed group has no bracket in either half - there the first one names it,
      otherwise there would be nowhere to press "＋". */
   const lead = new Map<string, number>();
   boxes.forEach((box, i) => {
@@ -616,10 +616,10 @@ export function CtbGrid({
   const [view, setView] = useState<Viewport>(EMPTY_VIEWPORT);
 
   /* HIDDEN COLUMNS ARE REMOVED HERE, not in the consumer. The consumer passes the whole set and the list of removed
-     ones — only then does the grid know WHERE the gap is and can show the seam that brings them back. */
+     ones - only then does the grid know WHERE the gap is and can show the seam that brings them back. */
   const hidden = new Set(hiddenColumns ?? []);
   const shown = columns.filter((c) => !hidden.has(c.id));
-  /** `seams[i]` — columns hidden right before the i-th visible one; the last element is the hidden tail. */
+  /** `seams[i]` - columns hidden right before the i-th visible one; the last element is the hidden tail. */
   const seams: string[][] = Array.from({ length: shown.length + 1 }, () => []);
   let seen = 0;
   for (const column of columns) {
@@ -632,7 +632,7 @@ export function CtbGrid({
   const frozenNames = new Set(frozenColumnIds ?? []);
   let frozen = 0;
   while (frozen < shown.length && frozenNames.has(shown[frozen].id)) frozen += 1;
-  /* THE TRAILING RUN — THE SAME BY NAME FROM THE OTHER END. Counted from the end of the visible run and stops at the
+  /* THE TRAILING RUN - THE SAME BY NAME FROM THE OTHER END. Counted from the end of the visible run and stops at the
      left freeze border: one column cannot be pinned to both edges, and when the lists overlap the left one wins, since
      it holds the record name. */
   const frozenEndNames = new Set(frozenEndColumnIds ?? []);
@@ -647,7 +647,7 @@ export function CtbGrid({
   /* THE NESTING GUTTER is the leading grid track, not an overlay. An overlay would be a second source of geometry:
      rows are virtualised, move on both axes and have sticky columns, and it would have to repeat all that. As a track
      it moves with the row by itself.
-     The width follows the DEEPEST block. No blocks — no gutter, and it takes no width. IT ALSO EXISTS WHEN THE PINNED
+     The width follows the DEEPEST block. No blocks - no gutter, and it takes no width. IT ALSO EXISTS WHEN THE PINNED
      BLOCK COLLAPSES: otherwise, once grouping is removed, there would be nowhere to draw its box and nothing to expand
      it with. */
   const gutter =
@@ -725,7 +725,7 @@ export function CtbGrid({
      needed row may not be drawn at all, so it has to be computed, not searched for in the markup. */
   const offsetsRef = useRef<readonly number[]>(offsets);
   const frozenRef = useRef(frozen);
-  /** The bound of the part pinned on the right and its width — read by the same key handler. */
+  /** The bound of the part pinned on the right and its width - read by the same key handler. */
   const endStartRef = useRef(endStart);
   const frozenEndWidthRef = useRef(frozenEndWidth);
   /** The gutter width lives in a ref for the same reason as the column geometry: the key handler reads it. */
@@ -734,11 +734,11 @@ export function CtbGrid({
   const paintedRef = useRef<CtbCellRect | null>(null);
   const gridRef = useRef<{ rowIds: readonly string[]; columnIds: readonly string[] }>({ rowIds: [], columnIds: [] });
   const onRangeRef = useRef(onCellSelectionChange);
-  /** Fill groups by the indexes of VISIBLE columns — read by the gesture handler, not by the render. */
+  /** Fill groups by the indexes of VISIBLE columns - read by the gesture handler, not by the render. */
   const fillGroupsRef = useRef<readonly (string | undefined)[]>([]);
   const onFillRef = useRef(onCellFill);
   const onFillPreviewRef = useRef(onCellFillPreview);
-  /** Whether a fill is in progress and from which group. `null` — an ordinary selection. */
+  /** Whether a fill is in progress and from which group. `null` - an ordinary selection. */
   const fillRef = useRef<{ source: CtbCellPoint; group: string } | null>(null);
 
   useEffect(() => {
@@ -792,7 +792,7 @@ export function CtbGrid({
       return { row: Number(cell.dataset.ctbRow), column: Number(cell.dataset.ctbColumn) };
     };
 
-    /** What the fill covers right now, BY NAME. `null` — there is nothing to drag from. */
+    /** What the fill covers right now, BY NAME. `null` - there is nothing to drag from. */
     const fillPayload = (): CtbGridCellFill | null => {
       const cursor = cursorRef.current;
       const fill = fillRef.current;
@@ -832,7 +832,7 @@ export function CtbGrid({
     };
 
     /**
-     * SWALLOW THE CLICK THAT FOLLOWS THE GESTURE. After the button is released the browser sends `click` — to the
+     * SWALLOW THE CLICK THAT FOLLOWS THE GESTURE. After the button is released the browser sends `click` - to the
      * source cell or to the row if the pointer moved to another one. Where a click on a cell OPENS an editor, a fill
      * would end with an open input over what has just been filled.
      * The listener is removed on the next tick so that it does not swallow another press.
@@ -902,10 +902,10 @@ export function CtbGrid({
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       /* KEYS IN THE HEADER BELONG TO THE HEADER. Arrows on the width handle change the width instead of moving the
          cell cursor, and Escape on a header button does not clear the selection. The grid listener is native and
-         stands on its root, so a React handler's `stopPropagation` does not reach it — it has to be checked here, at
+         stands on its root, so a React handler's `stopPropagation` does not reach it - it has to be checked here, at
          the source. */
       if (event.target instanceof Element && event.target.closest('[data-ctb-grid-head]') !== null) return;
-      /* KEYS IN AN OPEN EDITOR BELONG TO THE EDITOR — the same rule as for the header.
+      /* KEYS IN AN OPEN EDITOR BELONG TO THE EDITOR - the same rule as for the header.
          The grid listener is NATIVE and stands on its root, so it sees the key before React. By clearing the selection
          on Escape and stopping propagation it would keep the editor's handler from running AT ALL: the field stays
          open, a click elsewhere blurs it, and the value just cancelled gets saved. The same interception would keep
@@ -931,13 +931,13 @@ export function CtbGrid({
       event.stopPropagation();
       if (next === null) return;
       apply(next, true);
-      // The grid itself scrolls the cursor into view: rows and columns are computed, not searched for in the markup —
+      // The grid itself scrolls the cursor into view: rows and columns are computed, not searched for in the markup -
       // the needed row may not be drawn at all.
       const root_ = root;
       const top = next.focus.row * rowHeight;
       if (top < root_.scrollTop) root_.scrollTop = top;
       else if (top + rowHeight > root_.scrollTop + root_.clientHeight) root_.scrollTop = top + rowHeight - root_.clientHeight;
-      // A column pinned to the right edge is visible at any scroll position — nothing to scroll to.
+      // A column pinned to the right edge is visible at any scroll position - nothing to scroll to.
       if (next.focus.column >= endStartRef.current) return;
       const left = offsetsRef.current[next.focus.column] ?? 0;
       // The right edge of a column lies on the canvas AFTER the gutter and is shifted by its width. The left edge is
@@ -1010,7 +1010,7 @@ export function CtbGrid({
   const drawn = visible.slice(colsRange.first, colsRange.last + 1);
   const before = offsets[colsRange.first] - offsets[frozen];
   // The right spacer reaches THE PINNED PART, not the end of the run: pinned columns are drawn themselves and take no
-  // width from the spacer. An empty window (all columns pinned) — the spacer holds everything in between.
+  // width from the spacer. An empty window (all columns pinned) - the spacer holds everything in between.
   const after = offsets[endStart] - offsets[Math.max(colsRange.last + 1, frozen)];
   /* TAIL TO THE EDGE. Column widths are NUMBERS, so their sum may be smaller than the window, and the header, row
      lines and selection would end in the middle of empty space.
@@ -1045,7 +1045,7 @@ export function CtbGrid({
    */
   const frozenEndOffset = (index: number): number => totalWidth - offsets[index + 1];
   /**
-   * WHAT KEEPS A COLUMN ON THE SCREEN — one function for all three places where a cell is drawn (header, row, pinned
+   * WHAT KEEPS A COLUMN ON THE SCREEN - one function for all three places where a cell is drawn (header, row, pinned
    * row), so that they cannot diverge.
    */
   const cellStick = (index: number): CSSProperties | undefined =>
@@ -1057,7 +1057,7 @@ export function CtbGrid({
   /** The gutter counts as the first column, so the numbers of the others start from two. */
   const colShift = gutter > 0 ? 1 : 0;
 
-  /* A RULE AT THE END OF A GROUP — a vertical line where one group ends and the next begins. Without it a total of one
+  /* A RULE AT THE END OF A GROUP - a vertical line where one group ends and the next begins. Without it a total of one
      year stands right next to the first month of the next, and dozens of columns read as one strip.
      ONE LINE PER BORDER, not between all columns: the grid has no vertical lines on purpose, they break a table into
      boxes. This one stands exactly where the group box in the strip above the header ends, so it repeats what is
@@ -1085,7 +1085,7 @@ export function CtbGrid({
 
   /**
    * The gutter cell of a row: brackets of the blocks that cover it, and the box of the block whose head it is.
-   * THE BRACKET CORNERS POINT RIGHT, AT THEIR OWN ROWS — as in the horizontal strip, only turned with the axis.
+   * THE BRACKET CORNERS POINT RIGHT, AT THEIR OWN ROWS - as in the horizontal strip, only turned with the axis.
    * IT IS A REAL CELL, NOT DECORATION. Marked `presentation`, it would leave the "−/＋" box as a button lying in a row
    * without a cell: reachable by Tab but not by moving through the cells of the table. So the gutter is part of the
    * column count and numbering.
@@ -1144,7 +1144,7 @@ export function CtbGrid({
     );
 
   /**
-   * GUTTER OF THE FIRST PINNED ROW — with the "−/＋" box. The same element, icon and place as for row blocks: there is
+   * GUTTER OF THE FIRST PINNED ROW - with the "−/＋" box. The same element, icon and place as for row blocks: there is
    * one collapse gesture in the grid.
    */
   const pinnedGutter = (group: NonNullable<CtbGridProps['pinnedGroup']>): ReactNode =>
@@ -1230,7 +1230,7 @@ export function CtbGrid({
   };
 
   const resizeKey = (event: ReactKeyboardEvent<HTMLDivElement>, column: CtbGridColumn): void => {
-    /* DELETE HIDES THE COLUMN — THE KEYBOARD WAY TO DO WHAT A DOUBLE CLICK DOES, which is a mouse gesture by nature. A
+    /* DELETE HIDES THE COLUMN - THE KEYBOARD WAY TO DO WHAT A DOUBLE CLICK DOES, which is a mouse gesture by nature. A
        separate tab stop per column would cost more than it fixes, and the width handle already belongs to this column
        and already takes focus. */
     if (onHiddenColumnsChange !== undefined && (event.key === 'Delete' || event.key === 'Backspace')) {
@@ -1271,7 +1271,7 @@ export function CtbGrid({
         }}
         onDoubleClick={(event) => event.stopPropagation()}
       >
-        {/* HOW MANY COLUMNS ARE BEHIND THE SEAM — AS A NUMBER, right on it. A separate line above the table would
+        {/* HOW MANY COLUMNS ARE BEHIND THE SEAM - AS A NUMBER, right on it. A separate line above the table would
             appear and disappear, and the table would jump on every hiding. */}
         <span className={styles.seamCount} aria-hidden="true">−{ids.length}</span>
       </button>
@@ -1349,8 +1349,8 @@ export function CtbGrid({
           aria-label={
             sortDescriptor?.column === column.id
               ? sortDescriptor.direction === 'ascending'
-                ? t(`Sorted by "${column.label}", ascending`, `Сортировка по "${column.label}" — по возрастанию`)
-                : t(`Sorted by "${column.label}", descending`, `Сортировка по "${column.label}" — по убыванию`)
+                ? t(`Sorted by "${column.label}", ascending`, `Сортировка по "${column.label}" - по возрастанию`)
+                : t(`Sorted by "${column.label}", descending`, `Сортировка по "${column.label}" - по убыванию`)
               : t(`Sort by "${column.label}"`, `Сортировать по "${column.label}"`)
           }
           onClick={(event) => {
@@ -1493,7 +1493,7 @@ export function CtbGrid({
       data-frozen-end={index >= endStart ? 'true' : undefined}
       data-frozen-end-edge={index === endStart && frozenEnd > 0 ? 'true' : undefined}
       data-group-edge={groupEdges[index] ? 'true' : undefined}
-      /* Not part of selection — NOT A CELL FOR THE CURSOR AT ALL: without these marks neither a click, nor a drag, nor
+      /* Not part of selection - NOT A CELL FOR THE CURSOR AT ALL: without these marks neither a click, nor a drag, nor
          the frame painting finds it. Keeping the coordinates but not painting would give two answers to one question. */
       data-ctb-cell={selectable ? '' : undefined}
       data-ctb-row={selectable ? rowIndex : undefined}
@@ -1569,7 +1569,7 @@ export function CtbGrid({
               className={styles.band}
               style={{
                 gridTemplateColumns: tracks,
-                // Width of the frozen part — the group label sticks to it so as not to hide under it. The gutter is
+                // Width of the frozen part - the group label sticks to it so as not to hide under it. The gutter is
                 // included: it stands before the frozen columns and never leaves.
                 '--ctb-grid-frozen-width': `${offsets[frozen] + gutter}px`,
               } as CSSProperties}
@@ -1596,7 +1596,7 @@ export function CtbGrid({
             {visibleRows}
           </div>
         )}
-        {/* PINNED ROW. Its cells have no `data-ctb-cell`: it is computed and must not be selected — a total added to
+        {/* PINNED ROW. Its cells have no `data-ctb-cell`: it is computed and must not be selected - a total added to
             its own summands counts the same amounts twice. */}
         {rows.length === 0
           ? null

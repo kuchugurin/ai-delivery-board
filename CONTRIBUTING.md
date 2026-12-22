@@ -12,6 +12,8 @@ npm run verify     # lint, tokens, types, build, tests, private-data check: the 
   copy a rule anywhere else. A changed rule needs a test and a line in both language versions of the data contract.
 - **Every text has two languages**: `t('English', 'Русский')`, called when the text is shown, not when the module loads. If
   you do not know Russian, write the English twice and say so in the pull request.
+- **Plain characters**: a hyphen and straight quotes, also in comments. No long dashes and no typographic quotes; a test looks
+  for them.
 - **Components come from `src/design-system`**, through its public barrel. Colours and sizes are tokens; after editing
   `foundations/tokens/source` run `npm run tokens`.
 - **What users or agents will notice** gets a line under "Unreleased" in `CHANGELOG.md` and `docs/ru/CHANGELOG.md`. For a

@@ -1,5 +1,5 @@
 @layer components {
-  /* CtbGrid — A DENSE GRID.
+  /* CtbGrid - A DENSE GRID.
      The visual language is the same as in `CtbTable`: strong labels, one strong line under the header, almost
      invisible row separators, no zebra, no vertical lines, no frame. It is another WAY TO RENDER the same table, not a
      second table language. */
@@ -50,19 +50,19 @@
 
   /* The canvas holds the FULL geometry of the set: its width and height are computed over all columns and rows, not
      over the drawn ones. This keeps the scrollbars at their true length. */
-  /* The canvas holds the FULL width of the set — horizontal scrolling is computed from it. */
+  /* The canvas holds the FULL width of the set - horizontal scrolling is computed from it. */
   .canvas {
     position: relative;
   }
 
   /* The body holds the FULL height of the set, and rows stand in it at their places. The header stays in the flow and
-     takes its own height — otherwise the first row would stand under it. */
+     takes its own height - otherwise the first row would stand under it. */
   .body {
     position: relative;
   }
 
   /* The group strip and the header stick TOGETHER, as one block: apart, they would show a group label over someone
-     else's columns. The background is here too — rows pass under it. */
+     else's columns. The background is here too - rows pass under it. */
   .headStack {
     position: sticky;
     inset-block-start: 0;
@@ -118,7 +118,7 @@
     padding-inline-end: calc(var(--space-200) + var(--space-100));
   }
 
-  /* A quiet count under the column name — the same rules as in `CtbTable`: the name on the first line in all columns,
+  /* A quiet count under the column name - the same rules as in `CtbTable`: the name on the first line in all columns,
      the count on the second only where there is one. */
   /* The column label and its "(i)" on one line: the sign belongs to the name. */
   /* A LABEL WITH "(i)" STANDS WHERE A LABEL WITHOUT IT DOES. Aligned by the baseline, the "(i)" button, taller than a
@@ -163,7 +163,7 @@
 
   /* THE GROUP LABEL STAYS AT THE EDGE while the group is on the screen. Otherwise, scrolled into a wide group, one
      sees a nameless strip and has no box to collapse it with. The label sticks NOT to zero but to the right edge of
-     the frozen columns — otherwise it would hide under them. */
+     the frozen columns - otherwise it would hide under them. */
   .bandCell:not([data-frozen='true']) > .bandToggle,
   .bandCell:not([data-frozen='true']) > .bandLabel {
     position: sticky;
@@ -171,7 +171,7 @@
     max-inline-size: 100%;
   }
 
-  /* A box over frozen columns does not leave with the canvas — otherwise someone else's label would stand over them.
+  /* A box over frozen columns does not leave with the canvas - otherwise someone else's label would stand over them.
      The background is required: neighbouring boxes pass under it. */
   .bandCell[data-frozen='true'] {
     position: sticky;
@@ -180,7 +180,7 @@
     background: var(--semantic-color-surface);
   }
 
-  /* SPACE AFTER THE BOX: the box and the label are two different things — one is pressed, the other names. */
+  /* SPACE AFTER THE BOX: the box and the label are two different things - one is pressed, the other names. */
   .bandToggle,
   .bandLabel {
     display: flex;
@@ -246,7 +246,7 @@
   /* The visible part of the handle is a LINE ALONG THE COLUMN EDGE, not a filled strip: a filled one would read as a
      border. */
   /* THE SEPARATOR IS VISIBLE AT REST, not only under the pointer: otherwise the gesture exists but there is nothing on
-     the screen to pull. The line is thin and neutral — it names the edge of the column rather than drawing a frame; on
+     the screen to pull. The line is thin and neutral - it names the edge of the column rather than drawing a frame; on
      hover and keyboard focus it becomes thicker and takes the accent colour. */
   .headResize {
     position: absolute;
@@ -285,7 +285,7 @@
     cursor: col-resize;
   }
 
-  /* SEAM IN PLACE OF HIDDEN COLUMNS — a double line, as in Excel. A table with removed columns looks exactly like a
+  /* SEAM IN PLACE OF HIDDEN COLUMNS - a double line, as in Excel. A table with removed columns looks exactly like a
      table that never had them; the seam brings the hidden ones back when pressed and names them in its tooltip. */
   .seam {
     position: absolute;
@@ -322,7 +322,7 @@
     line-height: 1;
   }
 
-  /* The label stays accessible but is not drawn and takes no width — for icon and service columns. */
+  /* The label stays accessible but is not drawn and takes no width - for icon and service columns. */
   .srOnly {
     position: absolute;
     inline-size: 1px;
@@ -359,7 +359,7 @@
     background: var(--semantic-color-surface-selected);
   }
 
-  /* PINNED ROW — a total that is always visible. Sticks to the bottom of the scroll area; a strong line above
+  /* PINNED ROW - a total that is always visible. Sticks to the bottom of the scroll area; a strong line above
      separates it from the rows, as the header is separated below. */
   /* THE TOTAL IS SEPARATED FROM THE MAIN BLOCK BY A STRONG LINE, totals from each other by an almost invisible one.
      The thick line separates ANOTHER KIND of row, computed from entered; the hairline says that these are neighbours
@@ -386,14 +386,14 @@
   /* --- gutter of row blocks: the same Excel outline, turned --- */
 
   /* THE GUTTER STANDS BEFORE ALL COLUMNS AND DOES NOT LEAVE. It behaves like the leftmost frozen column: sticks to
-     zero, has a background (rows pass under it when scrolled sideways) and holds its width as a grid track — an
+     zero, has a background (rows pass under it when scrolled sideways) and holds its width as a grid track - an
      overlay would drift from the rows on the first scroll. */
   .gutter {
     position: sticky;
     inset-inline-start: 0;
     z-index: 1;
     min-inline-size: 0;
-    /* THE FULL HEIGHT OF ITS ROW — otherwise the bracket is as tall as an empty block, i.e. not drawn at all, and
+    /* THE FULL HEIGHT OF ITS ROW - otherwise the bracket is as tall as an empty block, i.e. not drawn at all, and
        under the group strip (which aligns its content to the bottom) the gutter would collapse to zero and let the
        passing boxes show under it. */
     align-self: stretch;
@@ -415,7 +415,7 @@
     background: var(--semantic-color-surface-selected);
   }
 
-  /* BLOCK BRACKET — a vertical line over the full height of the row, with CORNERS TO THE RIGHT, AT ITS ROWS: the same
+  /* BLOCK BRACKET - a vertical line over the full height of the row, with CORNERS TO THE RIGHT, AT ITS ROWS: the same
      as in the horizontal strip, turned with the axis. Corners are drawn only on the first and last rows of the block:
      they show HOW FAR it goes, not only where its head is.
      THE SEGMENT OVERLAPS THE ROW SEPARATOR. It is drawn in ITS OWN row, and there is a separator hairline between
@@ -438,7 +438,7 @@
     border-block-end: var(--border-width-hair) solid var(--semantic-color-border-default);
   }
 
-  /* The "−" / "＋" box — the same mechanism as over the columns. Stands on the head row, on one vertical with its
+  /* The "−" / "＋" box - the same mechanism as over the columns. Stands on the head row, on one vertical with its
      bracket: a box beside the line reads as a separate icon. */
   .gutterToggle {
     position: absolute;
@@ -481,7 +481,7 @@
     text-overflow: ellipsis;
   }
 
-  /* The record name carries the row — the only column with emphasis, as in `CtbTable`. */
+  /* The record name carries the row - the only column with emphasis, as in `CtbTable`. */
   .cell[data-row-header='true'] {
     color: var(--semantic-color-text-primary);
     font-weight: var(--font-weight-medium);
@@ -497,8 +497,8 @@
     text-overflow: ellipsis;
   }
 
-  /* A CELL BEING EDITED DOES NOT CLIP ITS CONTENT. The row height in a grid is fixed — all virtualisation rests on it
-     — while an editor is taller than the row and wider than the column: an input, buttons, sometimes an error under
+  /* A CELL BEING EDITED DOES NOT CLIP ITS CONTENT. The row height in a grid is fixed - all virtualisation rests on it
+     - while an editor is taller than the row and wider than the column: an input, buttons, sometimes an error under
      them. A clipping cell would leave a strip of a few pixels.
      The row cannot be stretched: its place is computed from its number and height. So the editor FLOATS over its
      neighbours, like Excel's input that goes beyond the cell, and the grid does not clip it. The editor marks itself:
@@ -514,7 +514,7 @@
   }
 
   /* FROZEN COLUMNS. The offset comes as a number from the same widths that define the tracks. The background is
-     required — other cells pass under a frozen one. */
+     required - other cells pass under a frozen one. */
   .cell[data-frozen='true'],
   .headCell[data-frozen='true'] {
     position: sticky;
@@ -535,13 +535,13 @@
     background: var(--semantic-color-surface-selected);
   }
 
-  /* The edge of the frozen area is shown by a line — otherwise numbers slide onto the row names with no border. */
+  /* The edge of the frozen area is shown by a line - otherwise numbers slide onto the row names with no border. */
   .cell[data-frozen-edge='true'],
   .headCell[data-frozen-edge='true'] {
     border-inline-end: var(--border-width-hair) solid var(--component-table-row-border);
   }
 
-  /* COLUMNS PINNED TO THE RIGHT EDGE — the same freezing from the other end, with the same rules: an offset from the
+  /* COLUMNS PINNED TO THE RIGHT EDGE - the same freezing from the other end, with the same rules: an offset from the
      same widths, an opaque background (other cells pass under it) and a line at the edge. For the action strip of wide
      tables: otherwise it is not rendered until scrolled to. */
   .cell[data-frozen-end='true'],
@@ -575,7 +575,7 @@
 
   /* SPACE BEFORE THE SCROLLBAR. A pinned column stands at the right edge of the SCROLL AREA with the vertical
      scrollbar right after it: the cell's own padding is not enough, and action icons stand right against it. Added
-     ONLY to columns pinned to the right edge — an ordinary last column does not touch the scrollbar. */
+     ONLY to columns pinned to the right edge - an ordinary last column does not touch the scrollbar. */
   .cell[data-frozen-end='true'],
   .headCell[data-frozen-end='true'] {
     padding-inline-end: calc(var(--component-table-cell-padding-x) + var(--space-100));
@@ -627,7 +627,7 @@
     --ctb-cell-edge-l: var(--border-width-hair);
   }
 
-  /* The anchor — the active cell: inside the range but not filled, as in Excel. */
+  /* The anchor - the active cell: inside the range but not filled, as in Excel. */
   .cell[data-ctb-cell-anchor] {
     background: var(--semantic-color-surface);
   }
@@ -646,7 +646,7 @@
     box-shadow: inset 0 0 0 var(--border-width-hair) var(--semantic-color-accent-strong);
   }
 
-  /* The source cell — where it is dragged FROM: not filled, like Excel's active cell, so it is clear that it already
+  /* The source cell - where it is dragged FROM: not filled, like Excel's active cell, so it is clear that it already
      holds the value instead of receiving it. */
   .cell[data-ctb-cell-fill-source] {
     background: var(--semantic-color-surface);

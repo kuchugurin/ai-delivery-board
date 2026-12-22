@@ -26,7 +26,7 @@ export const error = (code: string, message: string): Json => ({ error: { code, 
 export function readBody(req: IncomingMessage): Promise<Json> {
   const ctype = req.headers['content-type'] ?? '';
   if (!ctype.startsWith('application/json')) {
-    return Promise.reject(new Refusal('content_type', t('The request body must be JSON (Content-Type: application/json).', 'Тело запроса — JSON (Content-Type: application/json).'), 415));
+    return Promise.reject(new Refusal('content_type', t('The request body must be JSON (Content-Type: application/json).', 'Тело запроса - JSON (Content-Type: application/json).'), 415));
   }
   return new Promise((resolveBody, reject) => {
     const chunks: Buffer[] = [];
@@ -45,7 +45,7 @@ export function readBody(req: IncomingMessage): Promise<Json> {
         // in a Windows console does that when it passes non-Latin arguments in the ANSI code page.
         text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
       } catch {
-        reject(new Refusal('bad_encoding', t('The request body is not UTF-8. Send JSON in UTF-8 (curl: --data-binary @file.json).', 'Тело запроса — не UTF-8. Отправьте JSON в UTF-8 (curl: --data-binary @file.json).'), 400));
+        reject(new Refusal('bad_encoding', t('The request body is not UTF-8. Send JSON in UTF-8 (curl: --data-binary @file.json).', 'Тело запроса - не UTF-8. Отправьте JSON в UTF-8 (curl: --data-binary @file.json).'), 400));
         return;
       }
       try {
@@ -53,7 +53,7 @@ export function readBody(req: IncomingMessage): Promise<Json> {
         if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new Error('not an object');
         resolveBody(data as Json);
       } catch {
-        reject(new Refusal('bad_json', t('The request body must be a JSON object.', 'Тело запроса — JSON-объект.'), 400));
+        reject(new Refusal('bad_json', t('The request body must be a JSON object.', 'Тело запроса - JSON-объект.'), 400));
       }
     });
     req.on('error', reject);

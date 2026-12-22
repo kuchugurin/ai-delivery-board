@@ -108,7 +108,7 @@ describe('a project file by a link from a record', () => {
     // With the link created, the refusal is about leaving the folder; without it (no rights) there is simply no file.
     if (junction) {
       expect(escape.status).toBe(403);
-      expect(escape.body).toBe('Файл ведёт за пределы папки проекта — не открывается.');
+      expect(escape.body).toBe('Файл ведёт за пределы папки проекта - не открывается.');
     } else expect(escape.status).toBe(404);
   });
 

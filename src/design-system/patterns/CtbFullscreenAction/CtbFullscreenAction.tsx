@@ -1,4 +1,4 @@
-// CtbFullscreenAction — CANDIDATE pattern. The single canonical fullscreen control.
+// CtbFullscreenAction - CANDIDATE pattern. The single canonical fullscreen control.
 // Built on CtbIconButton (canonical geometry) and the canonical CtbIcon boundary. It targets a caller-supplied region
 // (the shell's MAIN PRODUCT region, never the navigation rail), toggles via the browser Fullscreen API, switches
 // between the enter/exit glyphs, announces state with aria-pressed + a changing accessible name, returns focus to
@@ -13,7 +13,7 @@ import { CtbIconButton } from '../../primitives/CtbIconButton';
 import styles from './CtbFullscreenAction.module.css';
 
 export interface CtbFullscreenActionProps {
-  /** The element to present fullscreen — the shell's main product region (NOT the rail). */
+  /** The element to present fullscreen - the shell's main product region (NOT the rail). */
   targetRef: RefObject<HTMLElement | null>;
   /** Accessible name + tooltip while not fullscreen (action = enter). */
   enterLabel?: string;

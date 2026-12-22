@@ -116,6 +116,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
     setConfirmCancel(false);
+    setError(null);
   };
   const setRow = (i: number, patch: Partial<Criterion>) => set('criteria', form.criteria.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
@@ -125,7 +126,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
     const probe = { id: card.id, stage: card.stage, criteria: cleanCriteria(form.criteria), track: form.track, data_class: form.data_class };
     return STAGES.map((s) => {
       const refusal = s.id === card.stage ? null : moveRefusal(board, probe, s.id, gateOf(card.id));
-      return { id: s.id, label: refusal ? `${s.title} — ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal?.message ?? s.hint };
+      return { id: s.id, label: refusal ? `${s.title} - ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal?.message ?? s.hint };
     });
   }, [board, card, form.criteria, form.data_class, form.track, gateOf]);
 
@@ -144,17 +145,17 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
       return;
     }
     if (!isValidDate(form.date)) {
-      setError(t('The date must look like YYYY-MM-DD.', 'Дата — в виде ГГГГ-ММ-ДД.'));
+      setError(t('The date must look like YYYY-MM-DD.', 'Дата - в виде ГГГГ-ММ-ДД.'));
       return;
     }
     const estimate = parseEstimate(form.estimate);
     if (estimate === undefined) {
-      setError(t('The estimate is a number of million tokens, such as 40 or 2.5. Empty means a forecast from history.', 'Оценка расхода — число миллионов токенов, например 40 или 2,5. Пусто — прогноз по истории.'));
+      setError(t('The estimate is a number of million tokens, such as 40 or 2.5. Empty means a forecast from history.', 'Оценка расхода - число миллионов токенов, например 40 или 2,5. Пусто - прогноз по истории.'));
       return;
     }
     const pulls = parsePulls(form.pulls);
     if (pulls === undefined) {
-      setError(t('Pull requests are numbers, such as 14 or 14, 15.', 'Pull request\'ы — номера, например 14 или 14, 15.'));
+      setError(t('Pull requests are numbers, such as 14 or 14, 15.', 'Pull request\'ы - номера, например 14 или 14, 15.'));
       return;
     }
     const { stage, estimate: _typed, pulls: _pulls, ...rest } = form;
@@ -192,13 +193,13 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
             {card === null ? t('Create in Inbox', 'Завести в Inbox') : t('Save', 'Сохранить')}
           </CtbButton>
         </span>
+        {/* Inside the bar that never scrolls away: the field that was refused may be at the very end of the form. */}
+        {error ? (
+          <p className={`${styles.dialogError} ${styles.panelError}`} role="alert" data-kanban-dialog-error="">
+            {error}
+          </p>
+        ) : null}
       </div>
-
-      {error ? (
-        <p className={styles.dialogError} role="alert" data-kanban-dialog-error="">
-          {error}
-        </p>
-      ) : null}
 
       <CtbTextField
         label={t('Title', 'Название')}
@@ -228,7 +229,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
 
       <fieldset className={styles.criteria} data-kanban-criteria="">
         <legend className={styles.criteriaLegend}>{t('Acceptance criteria', 'Критерии приёмки')}</legend>
-        <p className={styles.criteriaNote}>{t('Without them the card does not leave Inbox. A check mark means the criterion was verified.', 'Без них карточка не уходит дальше Inbox. Отметка — критерий проверен.')}</p>
+        <p className={styles.criteriaNote}>{t('Without them the card does not leave Inbox. A check mark means the criterion was verified.', 'Без них карточка не уходит дальше Inbox. Отметка - критерий проверен.')}</p>
         {form.criteria.map((row, i) => (
           <div key={i} className={styles.criterionRow}>
             <CtbCheckbox labelHidden isSelected={row.done} onChange={(done) => setRow(i, { done })}>
@@ -237,7 +238,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
             <CtbTextField
               label={t(`Criterion ${i + 1}`, `Критерий ${i + 1}`)}
               labelHidden
-              placeholder={t('What must be true to say OK', 'Что должно быть правдой, чтобы сказать «ок»')}
+              placeholder={t('What must be true to say OK', 'Что должно быть правдой, чтобы сказать "ок"')}
               value={row.text}
               onChange={(text) => setRow(i, { text })}
             />
@@ -262,7 +263,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
       </fieldset>
 
       <div className={styles.formRow}>
-        <CtbTextField label={t('Who says OK', 'Владелец слова «ок»')} description={t('Who accepts the work.', 'Кто принимает работу.')} value={form.ok_owner} onChange={(v) => set('ok_owner', v)} />
+        <CtbTextField label={t('Who says OK', 'Владелец слова "ок"')} description={t('Who accepts the work.', 'Кто принимает работу.')} value={form.ok_owner} onChange={(v) => set('ok_owner', v)} />
         <CtbDatePicker
           label={t('Date', 'Дата')}
           value={isValidDate(form.date) ? parseDate(form.date) : null}
@@ -281,9 +282,9 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
         />
       ) : null}
 
-      <CtbTextField label={t('State', 'Состояние')} description={t('What is true about the work right now, in one line.', 'Что сейчас правда о работе — одной строкой.')} value={form.state} onChange={(v) => set('state', v)} />
+      <CtbTextField label={t('State', 'Состояние')} description={t('What is true about the work right now, in one line.', 'Что сейчас правда о работе - одной строкой.')} value={form.state} onChange={(v) => set('state', v)} />
       <CtbTextField label={t('Next', 'Что дальше')} value={form.next} onChange={(v) => set('next', v)} />
-      <CtbTextField label={t('Section', 'Раздел')} description={t('The backlog topic this card belongs to.', 'Тема бэклога, к которой относится карточка.')} value={form.section} onChange={(v) => set('section', v)} />
+      <CtbTextField label={t('Section', 'Раздел')} description={t(`The backlog topic this card belongs to. A new one: up to ${LIMITS.newSection} characters.`, `Тема бэклога, к которой относится карточка. Новая - до ${LIMITS.newSection} знаков.`)} value={form.section} onChange={(v) => set('section', v)} />
       <CtbTextField
         label="Pull request"
         description={t('Its number on GitHub. Not needed when the card id is in the title or the branch: it is found by itself.', 'Номер на GitHub. Не нужен, если номер карточки есть в заголовке или в названии ветки: тогда он найдётся сам.')}
@@ -293,13 +294,13 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
       <CtbTextField
         label={t('Estimated spend, million tokens', 'Оценка расхода, млн токенов')}
         numeric
-        description={t('All tokens an agent will use on the task; most of them are cache reads. Empty means a forecast from accepted cards of the same size.', 'Сколько токенов уйдёт на задачу у агента, всего (чтение из кэша — большая часть). Пусто — прогноз по принятым карточкам того же размера.')}
+        description={t('All tokens an agent will use on the task; most of them are cache reads. Empty means a forecast from accepted cards of the same size.', 'Сколько токенов уйдёт на задачу у агента, всего (чтение из кэша - большая часть). Пусто - прогноз по принятым карточкам того же размера.')}
         value={form.estimate}
         onChange={(v) => set('estimate', v)}
       />
       <CtbTextArea
         label={t('Description', 'Описание')}
-        description={t('Sections: **What it is.** text; steps "1. do this" with "→ what you see" under them; check marks "- [ ]"; the commit message in a ```commit block.', 'Разделы: **Что это.** текст; шаги «1. сделать» и под ними «→ что увидите»; отметки «- [ ]»; сообщение коммита — блоком ```commit.')}
+        description={t('Sections: **What it is.** text; steps "1. do this" with "→ what you see" under them; check marks "- [ ]"; the commit message in a ```commit block.', 'Разделы: **Что это.** текст; шаги "1. сделать" и под ними "→ что увидите"; отметки "- [ ]"; сообщение коммита - блоком ```commit.')}
         rows={10}
         value={form.record}
         onChange={(v) => set('record', v)}

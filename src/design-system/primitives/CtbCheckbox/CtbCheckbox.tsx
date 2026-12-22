@@ -1,5 +1,5 @@
-// CtbCheckbox — CANDIDATE primitive. React Aria boundary.
-// The check / dash glyph is the state signal — colour alone is never relied upon.
+// CtbCheckbox - CANDIDATE primitive. React Aria boundary.
+// The check / dash glyph is the state signal - colour alone is never relied upon.
 
 import type { ReactNode } from 'react';
 import { Checkbox as AriaCheckbox } from 'react-aria-components';
@@ -18,7 +18,7 @@ export interface CtbCheckboxProps {
   name?: string;
   className?: string;
   /**
-   * The label stays accessible but is not painted and TAKES NO WIDTH — for checkboxes in narrow service columns.
+   * The label stays accessible but is not painted and TAKES NO WIDTH - for checkboxes in narrow service columns.
    * An empty label (`{''}`) is not a substitute. It remains a flex item, so the gap before it is still reserved and
    * the box is clipped by a 16px column; and the accessible name becomes EMPTY, so the checkbox is announced without a
    * name. A hidden label solves both: it is absolutely positioned, so it needs no gap, and the name is real.

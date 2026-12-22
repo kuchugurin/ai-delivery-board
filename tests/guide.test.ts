@@ -14,7 +14,7 @@ describe.each(['en', 'ru'])('the short guide, %s', (lang) => {
   const guide = guideOf(page(lang));
   it('has a title, one line of sense and a full table in every section', () => {
     expect([guide.title, guide.lead].every((x) => x !== '')).toBe(true);
-    expect(guide.sections).toHaveLength(4);
+    expect(guide.sections).toHaveLength(5);
     for (const s of guide.sections) {
       expect(s.rows.length, s.title).toBeGreaterThan(3);
       for (const row of s.rows) {

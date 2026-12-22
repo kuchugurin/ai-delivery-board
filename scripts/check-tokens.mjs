@@ -30,12 +30,12 @@ async function main() {
   }
 
   if (problems.length > 0) {
-    console.error('[tokens:check] FAILED — generated tokens are stale or missing:');
+    console.error('[tokens:check] FAILED - generated tokens are stale or missing:');
     for (const p of problems) console.error('  - ' + p);
     console.error('Run: npm run tokens');
     process.exit(1);
   }
-  console.log('[tokens:check] OK —', GENERATED_FILES.length, 'generated files are up to date.');
+  console.log('[tokens:check] OK -', GENERATED_FILES.length, 'generated files are up to date.');
 }
 
 main().catch((err) => {

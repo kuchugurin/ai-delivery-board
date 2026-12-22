@@ -213,7 +213,7 @@ function Log({ entries, searched, intact }: { readonly entries: readonly Activit
     const text = `${verbs()[action] ?? action}${route}${e.fields.length ? ` (${e.fields.join(', ')})` : ''}`;
     return text.charAt(0).toUpperCase() + text.slice(1);
   };
-  const dash = <span className={trust.muted}>—</span>;
+  const dash = <span className={trust.muted}>-</span>;
   const rows: CtbTableRowData[] = entries.map((e) => ({
     id: String(e.n),
     at: stamp(e.at),

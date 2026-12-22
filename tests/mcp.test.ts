@@ -209,6 +209,13 @@ describe('the tools', () => {
     expect(await tool('ack_journal', { ids: s.journal.map((j: { id: string }) => j.id) })).toEqual({ acknowledged: 1, left: 0 });
   });
 
+  it('start names the sections with their size, and a long new one is refused with what there is', async () => {
+    for (const section of ['Search', 'Checkout', 'Checkout']) await tool('create_card', { title: 'x', section });
+    expect((await tool('start')).sections).toEqual({ Checkout: 2, Search: 1 });
+    const answer = await tool('create_card', { title: 'x', section: 'Checkout, the way it was decided on 2026-10-04' });
+    expect(answer.refused).toMatch(/^section_too_long: .*Already on the board: Checkout, Search\./);
+  });
+
   it('list_cards finds by words and pages', async () => {
     for (let i = 1; i <= 5; i++) await tool('create_card', { title: `Card ${i}`, section: i % 2 ? 'Odd' : 'Even' });
     expect((await tool('list_cards', { query: 'card odd' })).total).toBe(3);

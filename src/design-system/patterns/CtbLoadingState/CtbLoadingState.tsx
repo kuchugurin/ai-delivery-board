@@ -1,4 +1,4 @@
-// CtbLoadingState — CANDIDATE state pattern. A polite, accessible "busy" block:
+// CtbLoadingState - CANDIDATE state pattern. A polite, accessible "busy" block:
 // an animated spinner glyph plus an always-visible text label (so the busy
 // signal is never animation-only). Domain-agnostic.
 

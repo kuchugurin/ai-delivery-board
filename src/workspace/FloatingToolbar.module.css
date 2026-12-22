@@ -1,4 +1,4 @@
-/* FloatingToolbar — compact floating icon-action cluster for canvas overlay actions. Tokens only. The cluster uses the
+/* FloatingToolbar - compact floating icon-action cluster for canvas overlay actions. Tokens only. The cluster uses the
    canonical container radius (`--radius-lg`), NOT a pill: a small icon cluster that harmonises with its `--radius-md`
    CtbIconButton children, never a semicircle "pill island". */
 

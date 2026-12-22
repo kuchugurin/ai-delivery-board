@@ -1,4 +1,4 @@
-/* GENERATED FILE — DO NOT EDIT BY HAND.
+/* GENERATED FILE - DO NOT EDIT BY HAND.
    Regenerate with: npm run tokens
    Source: src/design-system/foundations/tokens/source
    Pipeline: Style Dictionary (deterministic, no timestamps). */

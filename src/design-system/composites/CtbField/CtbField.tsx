@@ -1,4 +1,4 @@
-// CtbField — CANDIDATE composite. Presentational labelled-field wrapper that
+// CtbField - CANDIDATE composite. Presentational labelled-field wrapper that
 // applies the shared field contract (label, description, error) around an
 // ARBITRARY control passed as children. It owns no control state and no domain
 // knowledge; wiring aria-describedby / aria-invalid onto the control is the

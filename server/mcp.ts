@@ -170,9 +170,9 @@ export async function handleMcp(store: Store, services: Services, req: IncomingM
   let id: Id | undefined;
   try {
     if (!localOnly(req).host) return fail(res, 403, CODE.request, t('The board answers only on 127.0.0.1.', 'Доска отвечает только на 127.0.0.1.'));
-    if (req.headers.origin !== undefined) return fail(res, 403, CODE.request, t('This address is for agents, not for a page in a browser.', 'Этот адрес — для агентов, а не для страницы в браузере.'));
+    if (req.headers.origin !== undefined) return fail(res, 403, CODE.request, t('This address is for agents, not for a page in a browser.', 'Этот адрес - для агентов, а не для страницы в браузере.'));
     const route = ROUTE.exec(url.pathname);
-    if (!route) return fail(res, 404, CODE.request, t('The address is /mcp/<project>.', 'Адрес — /mcp/<проект>.'));
+    if (!route) return fail(res, 404, CODE.request, t('The address is /mcp/<project>.', 'Адрес - /mcp/<проект>.'));
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST');
       return fail(res, 405, CODE.request, t('Only POST is supported.', 'Поддерживается только POST.'));

@@ -86,7 +86,7 @@ export class Store {
   /** The tenant folder. A name is accepted only if the root has such a folder; no path is built from the name. */
   projectDir(name: string): string {
     if (this.projectNames().includes(name)) return join(this.root, name);
-    throw new Refusal('tenant_not_found', t(`There is no project "${name}" in ${this.root}.`, `Проекта «${name}» нет в ${this.root}.`), 404);
+    throw new Refusal('tenant_not_found', t(`There is no project "${name}" in ${this.root}.`, `Проекта "${name}" нет в ${this.root}.`), 404);
   }
 
   boardPath(name: string): string {
@@ -125,14 +125,14 @@ export class Store {
    */
   mutate<T>(name: string, baseVersion: unknown, command: (board: Board) => T): { board: Board; result: T } {
     if (baseVersion !== undefined && baseVersion !== null && !Number.isInteger(baseVersion)) {
-      throw new Refusal('invalid_version', t('base_version must be an integer.', 'base_version — целое число.'), 400);
+      throw new Refusal('invalid_version', t('base_version must be an integer.', 'base_version - целое число.'), 400);
     }
     const path = this.boardPath(name);
     const board = this.readFile(path);
     if (baseVersion !== undefined && baseVersion !== null && baseVersion !== board.version) {
       throw new Refusal(
         'stale_version',
-        t('The board changed in another window or in the file. This is the fresh version: please try again.', 'Доска изменилась в другом окне или в файле. Показана свежая версия — повторите действие.'),
+        t('The board changed in another window or in the file. This is the fresh version: please try again.', 'Доска изменилась в другом окне или в файле. Показана свежая версия - повторите действие.'),
         409,
       );
     }
@@ -148,7 +148,7 @@ export class Store {
     const path = this.boardPath(name);
     const existing = this.readFile(path);
     if (existing.cards.length + existing.archive.length + existing.trash.length > 0) {
-      throw new Refusal('board_exists', t(`Project "${name}" already has a board with cards (${path}). An import does not write over it.`, `У проекта «${name}» уже есть доска с карточками (${path}) — перенос не пишет поверх.`), 409);
+      throw new Refusal('board_exists', t(`Project "${name}" already has a board with cards (${path}). An import does not write over it.`, `У проекта "${name}" уже есть доска с карточками (${path}) - перенос не пишет поверх.`), 409);
     }
     const problems = validateBoard(board);
     if (problems.length) throw new Refusal('invalid_board', t(`The board did not pass the check: ${problems.join('; ')}`, `Доска не прошла проверку: ${problems.join('; ')}`), 422);
@@ -173,7 +173,7 @@ export class Store {
 
   /** Write the spend log, only for a project with a board: the collector does not create board/ in other projects. */
   writeUsage(name: string, ledger: UsageLedger): void {
-    if (!existsSync(this.boardPath(name))) throw new Refusal('no_board', t(`Project "${name}" has no board, so no spend log is written.`, `У проекта «${name}» нет доски — журнал расхода не пишется.`), 409);
+    if (!existsSync(this.boardPath(name))) throw new Refusal('no_board', t(`Project "${name}" has no board, so no spend log is written.`, `У проекта "${name}" нет доски - журнал расхода не пишется.`), 409);
     writeJson(join(this.projectDir(name), ...USAGE_FILE.split('/')), ledger);
   }
 

@@ -1,8 +1,8 @@
-// Theme-profile slots — the SMALL, SAFE allowlist of semantic/component colour roles a
+// Theme-profile slots - the SMALL, SAFE allowlist of semantic/component colour roles a
 // profile may override. Each slot maps to one approved CSS custom property. Disallowed
 // roles (text, body, danger/warning/success/error, neutral/base surface, global border,
 // disabled, destructive, table rows, component internals) are intentionally NOT slots,
-// so a profile can never override them — the allowlist is the enforcement.
+// so a profile can never override them - the allowlist is the enforcement.
 
 import { t } from '../../i18n';
 import type { ThemeName } from '../foundations/themes';
@@ -44,7 +44,7 @@ export function slotByKey(key: string): ThemeProfileSlot | undefined {
 }
 
 /** Roles a profile must NEVER override (documented; structurally enforced by the
- *  allowlist — none of these is a slot key or a slot cssVar). */
+ *  allowlist - none of these is a slot key or a slot cssVar). */
 export const DISALLOWED_ROLE_VARS: readonly string[] = [
   '--semantic-color-text-primary',
   '--semantic-color-text-secondary',

@@ -248,7 +248,7 @@ interface Row {
 export async function readOpencode(dbPath: string): Promise<SessionTrace[]> {
   // The built-in module is taken from Node itself, past the bundler: vite-node (tests, scripts) does not know node:sqlite.
   const sqlite = process.getBuiltinModule?.('node:sqlite') as typeof import('node:sqlite') | undefined;
-  if (!sqlite) throw new Error(t('opencode keeps its sessions in SQLite: Node 22.5 or newer is needed (node:sqlite).', 'opencode хранит сессии в SQLite — нужен Node 22.5 или новее (node:sqlite).'));
+  if (!sqlite) throw new Error(t('opencode keeps its sessions in SQLite: Node 22.5 or newer is needed (node:sqlite).', 'opencode хранит сессии в SQLite - нужен Node 22.5 или новее (node:sqlite).'));
   const { DatabaseSync } = sqlite;
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {

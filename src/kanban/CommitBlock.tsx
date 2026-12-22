@@ -54,7 +54,7 @@ export function CommitBlock({ id, commit }: { readonly id: string; readonly comm
           >
             {t('Commit', 'Закоммитить')}
           </CtbButton>
-          <span className={styles.recordWhere}>{t('The commit stays with you; "Push" sends it to GitHub.', 'Коммит остаётся у вас; на GitHub его уносит «Отправить».')}</span>
+          <span className={styles.recordWhere}>{t('The commit stays with you; "Push" sends it to GitHub.', 'Коммит остаётся у вас; на GitHub его уносит "Отправить".')}</span>
         </div>
       )}
       {said === null ? null : (

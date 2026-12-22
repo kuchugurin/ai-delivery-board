@@ -150,12 +150,12 @@ export async function readGit(projectDir: string): Promise<GitState> {
   // commits the joint question fails, and then the folder is asked about alone.
   const where = await git(projectDir, ['rev-parse', '--show-toplevel', 'HEAD', '--abbrev-ref', 'HEAD']);
   const top = where.ok ? where : await git(projectDir, ['rev-parse', '--show-toplevel']);
-  if (!top.ok) return failed(t('The project is not in git, so commit and push are not available here.', 'Проект не в git — коммит и отправка с доски недоступны.'));
+  if (!top.ok) return failed(t('The project is not in git, so commit and push are not available here.', 'Проект не в git - коммит и отправка с доски недоступны.'));
   const topDir = top.out.split(/\r?\n/)[0]?.trim() ?? '';
   if (!samePath(topDir, projectDir)) {
-    return failed(t(`The project folder is not the root of its repository (git root: ${topDir}). The board does not commit here: it would land in another history.`, `Папка проекта — не корень своего репозитория (корень git: ${topDir}). Коммит с доски не делается: он ушёл бы в чужую историю.`));
+    return failed(t(`The project folder is not the root of its repository (git root: ${topDir}). The board does not commit here: it would land in another history.`, `Папка проекта - не корень своего репозитория (корень git: ${topDir}). Коммит с доски не делается: он ушёл бы в чужую историю.`));
   }
-  if (!where.ok) return failed(t('The repository has no commits yet. Make the first one in a terminal.', 'В репозитории ещё нет коммитов — первый делается из терминала.'));
+  if (!where.ok) return failed(t('The repository has no commits yet. Make the first one in a terminal.', 'В репозитории ещё нет коммитов - первый делается из терминала.'));
   const [, head, ref] = where.out.trim().split(/\r?\n/);
   const branch = ref && ref !== 'HEAD' ? ref : null;
   const [upstreamRun, aheadRun, logRun, rawRun, treeRun, trackedRun, ignoredRun] = await Promise.all([
@@ -221,9 +221,9 @@ export function commitState(card: Pick<Card, 'id' | 'record'>, state: GitState):
   const subject = subjectOf(message);
   if (latest && latest.subject === subject) return done(latest);
   if (CARD_IN_SUBJECT.exec(subject)?.[1] !== card.id) {
-    return { kind: 'none', reason: t(`The commit subject does not name this card first: there is no "${card.id}" in it.`, `Заголовок сообщения коммита не называет карточку первой: в нём нет «${card.id}».`) };
+    return { kind: 'none', reason: t(`The commit subject does not name this card first: there is no "${card.id}" in it.`, `Заголовок сообщения коммита не называет карточку первой: в нём нет "${card.id}".`) };
   }
-  if (state.branch === null) return { kind: 'none', reason: t('git is not on a branch, so the board does not commit.', 'git не на ветке — коммит с доски не делается.') };
+  if (state.branch === null) return { kind: 'none', reason: t('git is not on a branch, so the board does not commit.', 'git не на ветке - коммит с доски не делается.') };
   if (state.staged.length === 0) {
     return { kind: 'none', reason: t('The card files are not staged. The agent stages them when it finishes.', 'Файлы карточки не положены в индекс git: агент кладёт их туда, кончая работу.') };
   }
@@ -237,9 +237,9 @@ export function gitView(board: Board, state: GitState): GitView {
   const problem =
     state.problem ??
     (state.branch === null
-      ? t('git is not on a branch: nothing to push.', 'git не на ветке — отправлять нечего.')
+      ? t('git is not on a branch: nothing to push.', 'git не на ветке - отправлять нечего.')
       : state.upstream === null
-        ? t(`Branch ${state.branch} has no upstream. Make the first push in a terminal.`, `У ветки ${state.branch} нет пары на GitHub — первый пуш делается из терминала.`)
+        ? t(`Branch ${state.branch} has no upstream. Make the first push in a terminal.`, `У ветки ${state.branch} нет пары на GitHub - первый пуш делается из терминала.`)
         : null);
   return {
     branch: state.branch,
@@ -261,7 +261,7 @@ export type GitOutcome =
   | { readonly kind: 'changed'; readonly message: string }
   | { readonly kind: 'refused'; readonly message: string };
 
-const busy = (): GitOutcome => ({ kind: 'changed', message: t('git is busy with another command from the board. Wait for it and try again.', 'git занят другой командой с доски — дождитесь её и повторите.') });
+const busy = (): GitOutcome => ({ kind: 'changed', message: t('git is busy with another command from the board. Wait for it and try again.', 'git занят другой командой с доски - дождитесь её и повторите.') });
 
 async function exclusive(run: () => Promise<GitOutcome>): Promise<GitOutcome> {
   if (gitBusy) return busy();
@@ -288,12 +288,12 @@ export function commitCard(
     const card = board.cards.find((c) => c.id === id);
     if (!card) return { kind: 'refused', message: t(`Card ${id} is not on the board.`, `Карточки ${id} на доске нет.`) };
     if (!ACCEPTED_STAGES.includes(card.stage)) {
-      return { kind: 'refused', message: t(`Only an accepted card (Release, Retro) is committed from the board, and ${card.id} is in ${stageTitle(card.stage)}.`, `Коммит с доски — только у принятой карточки (Release, Retro), а ${card.id} стоит в ${stageTitle(card.stage)}.`) };
+      return { kind: 'refused', message: t(`Only an accepted card (Release, Retro) is committed from the board, and ${card.id} is in ${stageTitle(card.stage)}.`, `Коммит с доски - только у принятой карточки (Release, Retro), а ${card.id} стоит в ${stageTitle(card.stage)}.`) };
     }
     const state = await readGit(projectDir);
     if (state.problem !== null) return { kind: 'refused', message: state.problem };
     if (state.index !== shown.index || state.head !== shown.head) {
-      return { kind: 'changed', message: t('The index or the last commit changed while this was open. It has been read again: check the list of files.', 'Индекс git или последний коммит изменились, пока окно было открыто, — окно перечитано: проверьте список файлов.') };
+      return { kind: 'changed', message: t('The index or the last commit changed while this was open. It has been read again: check the list of files.', 'Индекс git или последний коммит изменились, пока окно было открыто, - окно перечитано: проверьте список файлов.') };
     }
     const view = commitState(card, state);
     if (view.kind === 'done') return { kind: 'refused', message: t(`${card.id} is already committed: ${view.short}.`, `${card.id} уже закоммичена: ${view.short}.`) };
@@ -316,7 +316,7 @@ export function commitCard(
       rmSync(dir, { recursive: true, force: true });
     }
     const after = await git(projectDir, ['rev-parse', '--short', 'HEAD']);
-    return { kind: 'done', said: t(`Committed: ${after.ok ? after.out.trim() : 'done'} — ${cardLabel(card)}.`, `Закоммичено: ${after.ok ? after.out.trim() : 'коммит записан'} — ${cardLabel(card)}.`) };
+    return { kind: 'done', said: t(`Committed: ${after.ok ? after.out.trim() : 'done'} - ${cardLabel(card)}.`, `Закоммичено: ${after.ok ? after.out.trim() : 'коммит записан'} - ${cardLabel(card)}.`) };
   });
 }
 
@@ -382,15 +382,15 @@ const BRANCH = /^(?!-)[\w./-]+$/;
 
 /** Plain words instead of git output for common refusals. */
 function pushRefusal(message: string, timedOut: boolean): string {
-  if (timedOut) return t(`GitHub did not answer in ${PUSH_TIMEOUT_MS / 1000} seconds, so the push was stopped. The number on Push will show what is left.`, `GitHub не ответил за ${PUSH_TIMEOUT_MS / 1000} секунд — отправка прервана. Число у «Отправить» после перечитывания покажет, что не ушло.`);
+  if (timedOut) return t(`GitHub did not answer in ${PUSH_TIMEOUT_MS / 1000} seconds, so the push was stopped. The number on Push will show what is left.`, `GitHub не ответил за ${PUSH_TIMEOUT_MS / 1000} секунд - отправка прервана. Число у "Отправить" после перечитывания покажет, что не ушло.`);
   if (/rejected|non-fast-forward|fetch first/i.test(message)) {
-    return t('GitHub refused: it has commits you do not. Pull them in a terminal and push again. The board never rewrites history.', 'GitHub не принял: там есть коммиты, которых нет у вас. Подтяните их в терминале и отправьте снова — с доски история не переписывается.');
+    return t('GitHub refused: it has commits you do not. Pull them in a terminal and push again. The board never rewrites history.', 'GitHub не принял: там есть коммиты, которых нет у вас. Подтяните их в терминале и отправьте снова - с доски история не переписывается.');
   }
   if (/could not resolve host|unable to access|failed to connect|connection (?:timed out|refused)/i.test(message)) {
     return t(`No connection to GitHub: ${message.split('\n')[0]}`, `Нет связи с GitHub: ${message.split('\n')[0]}`);
   }
   if (/authentication|could not read username|permission|403|gh auth|not logged/i.test(message)) {
-    return t(`GitHub does not know you: check "gh auth status" in a terminal. Git said: ${message.split('\n')[0]}`, `GitHub вас не узнал — проверьте в терминале «gh auth status». Git сказал: ${message.split('\n')[0]}`);
+    return t(`GitHub does not know you: check "gh auth status" in a terminal. Git said: ${message.split('\n')[0]}`, `GitHub вас не узнал - проверьте в терминале "gh auth status". Git сказал: ${message.split('\n')[0]}`);
   }
   return t(`git did not push: ${message.split('\n')[0]}`, `git не отправил: ${message.split('\n')[0]}`);
 }
@@ -400,11 +400,11 @@ export function pushProject(projectDir: string, head: unknown, ask: VisibilityLo
   return exclusive(async () => {
     const state = await readGit(projectDir);
     if (state.problem !== null) return { kind: 'refused', message: state.problem };
-    if (state.branch === null) return { kind: 'refused', message: t('git is not on a branch: nothing to push.', 'git не на ветке — отправлять нечего.') };
+    if (state.branch === null) return { kind: 'refused', message: t('git is not on a branch: nothing to push.', 'git не на ветке - отправлять нечего.') };
     if (state.upstream === null) {
-      return { kind: 'refused', message: t(`Branch ${state.branch} has no upstream. Make the first push in a terminal.`, `У ветки ${state.branch} нет пары на GitHub — первый пуш делается из терминала.`) };
+      return { kind: 'refused', message: t(`Branch ${state.branch} has no upstream. Make the first push in a terminal.`, `У ветки ${state.branch} нет пары на GitHub - первый пуш делается из терминала.`) };
     }
-    if (state.head !== head) return { kind: 'changed', message: t('The commits changed while this was open. The list has been read again.', 'Коммиты изменились, пока окно было открыто, — список перечитан.') };
+    if (state.head !== head) return { kind: 'changed', message: t('The commits changed while this was open. The list has been read again.', 'Коммиты изменились, пока окно было открыто, - список перечитан.') };
     if (state.ahead.length === 0) return { kind: 'refused', message: t('Nothing to push: everything is already there.', 'Нечего отправлять: всё уже на GitHub.') };
     const exposed = await exposedInCommits(projectDir);
     if (typeof exposed === 'string') {
@@ -419,7 +419,7 @@ export function pushProject(projectDir: string, head: unknown, ask: VisibilityLo
     const remoteName = remote.ok ? remote.out.trim() : '';
     const mergeRef = merge.ok ? merge.out.trim() : '';
     if (!BRANCH.test(remoteName) || !/^refs\/heads\/(?!-)[\w./-]+$/.test(mergeRef) || mergeRef.includes('..')) {
-      return { kind: 'refused', message: t(`The upstream of ${state.branch} is written in a way the board cannot read: "${remoteName}" / "${mergeRef}".`, `Пара ветки ${state.branch} записана в git не так, как доска умеет читать: «${remoteName}» / «${mergeRef}».`) };
+      return { kind: 'refused', message: t(`The upstream of ${state.branch} is written in a way the board cannot read: "${remoteName}" / "${mergeRef}".`, `Пара ветки ${state.branch} записана в git не так, как доска умеет читать: "${remoteName}" / "${mergeRef}".`) };
     }
     // The token comes from gh: Git Credential Manager would wait for a login window that the server cannot open.
     const run = await git(

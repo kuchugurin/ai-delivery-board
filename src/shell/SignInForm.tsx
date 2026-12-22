@@ -80,7 +80,7 @@ export function SignInForm({ onSignedIn }: Props) {
         <ol className={styles.signInSteps}>
           <li>
             {t('Find the window', 'Найдите окно')} <strong>{PRODUCT}</strong>.{' '}
-            {t('It is the terminal where the board was started: a window of its own on the taskbar, or the Terminal tab of your IDE.', 'Это терминал, где запустили доску: отдельное окно на панели задач или вкладка «Терминал» в вашей IDE.')}
+            {t('It is the terminal where the board was started: a window of its own on the taskbar, or the Terminal tab of your IDE.', 'Это терминал, где запустили доску: отдельное окно на панели задач или вкладка "Терминал" в вашей IDE.')}
           </li>
           <li>
             {t('Take the last line', 'Возьмите самую нижнюю строку')} <strong>Sign-in code / код входа</strong>.

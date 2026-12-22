@@ -50,7 +50,7 @@ function leadOf(text: string): RecordBlock[] {
   const rest = m[2].trim();
   if (rest === '') return [{ kind: 'heading', text: head }];
   if (rest.startsWith('·')) return [{ kind: 'heading', text: head, where: rest.replace(/^·\s*/, '') }];
-  return [{ kind: 'heading', text: head }, { kind: 'paragraph', text: rest.replace(/^[:—]\s*/, '') }];
+  return [{ kind: 'heading', text: head }, { kind: 'paragraph', text: rest.replace(/^(?:[:\u2014]|-(?=\s))\s*/, '') }];
 }
 
 /** The last item of the block, continued by an indented line. */

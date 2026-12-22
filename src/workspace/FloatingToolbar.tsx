@@ -12,7 +12,7 @@ export interface FloatingToolbarProps {
   readonly label: string;
   readonly orientation?: 'horizontal' | 'vertical';
   /** Quiet variant: drops the floating pill chrome (border/bg/padding) for an inline surface-local cluster
-   *  on non-canvas surfaces — same icon-action language, no isolated "white pill island". */
+   *  on non-canvas surfaces - same icon-action language, no isolated "white pill island". */
   readonly quiet?: boolean;
   readonly className?: string;
 }

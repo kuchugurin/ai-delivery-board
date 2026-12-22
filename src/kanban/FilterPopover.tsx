@@ -54,7 +54,7 @@ export function FilterPopover() {
           ))}
         </fieldset>
         {picker('section', t('Section', 'Раздел'), filter.section, (section) => update({ section }))}
-        {picker('ok_owner', t('Who says OK', 'Владелец «ок»'), filter.owner, (owner) => update({ owner }))}
+        {picker('ok_owner', t('Who says OK', 'Владелец "ок"'), filter.owner, (owner) => update({ owner }))}
         <div className={styles.filterPair}>
           <fieldset className={styles.filterGroup}>
             <legend className={styles.filterLegend}>{t('Task size', 'Размер задачи')}</legend>

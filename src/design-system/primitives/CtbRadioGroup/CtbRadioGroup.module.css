@@ -11,7 +11,7 @@
     font-size: var(--component-field-font-size);
     font-weight: var(--component-field-label-weight);
     line-height: var(--font-line-height-snug);
-    /* ANCHOR FOR "(i)" — the same as in the other fields (see `CtbFieldInfo/withFieldInfo.module.css`). Without the
+    /* ANCHOR FOR "(i)" - the same as in the other fields (see `CtbFieldInfo/withFieldInfo.module.css`). Without the
        anchor the positioning is invalid, and the icon falls under the segments, to the left edge. */
     inline-size: max-content;
     max-inline-size: 100%;
@@ -135,7 +135,7 @@
 
   /* --- "segmented" variant: one strip of joined buttons, the selected one is filled --- */
 
-  /* Hidden label: `(i)` stands after the strip, and the group leaves room for it — the same `--ctb-field-info-reserve`
+  /* Hidden label: `(i)` stands after the strip, and the group leaves room for it - the same `--ctb-field-info-reserve`
      contract as in the other fields with a hidden label (withFieldInfo). */
   .group[data-variant='segmented'] {
     padding-inline-end: var(--ctb-field-info-reserve, 0px);

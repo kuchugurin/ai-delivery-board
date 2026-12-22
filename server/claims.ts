@@ -153,12 +153,12 @@ export class Claims {
     if (!c || !this.#alive(c) || Claims.#is(c, who)) return;
     const minutes = Math.floor((this.#now() - c.last) / 60_000);
     const by = c.by ?? t('another agent', 'другой агент');
-    const why = c.reason === null ? '' : t(` It took the card over: "${c.reason}".`, ` Он забрал карточку: «${c.reason}».`);
+    const why = c.reason === null ? '' : t(` It took the card over: "${c.reason}".`, ` Он забрал карточку: "${c.reason}".`);
     throw new Refusal(
       'card_taken',
       t(
         `${card} is being worked on by ${by}; its last write was ${minutes} min ago.${why} Take another card. If this is your own work and you lost the claim, or the human told you to take the card over, take it with take_over and say why.`,
-        `Над ${card} работает ${by}; последняя запись — ${minutes} мин назад.${why} Возьмите другую карточку. Если это ваша же работа и ключ потерян или человек велел забрать карточку, возьмите её с take_over и напишите почему.`,
+        `Над ${card} работает ${by}; последняя запись - ${minutes} мин назад.${why} Возьмите другую карточку. Если это ваша же работа и ключ потерян или человек велел забрать карточку, возьмите её с take_over и напишите почему.`,
       ),
       409,
     );
@@ -195,7 +195,7 @@ export class Claims {
 export function cleanTakeOver(v: unknown): string | null {
   if (v === undefined || v === null) return null;
   const said = typeof v === 'string' ? v.split(/\s+/).filter(Boolean).join(' ') : '';
-  if (!/[\p{L}\p{N}]/u.test(said)) throw new Refusal('reason_required', t('take_over must say in one line why you take the card from another agent.', 'take_over — одной строкой, почему вы забираете карточку у другого агента.'));
-  if (said.length > REASON_MAX) throw new Refusal('reason_too_long', t(`take_over: no longer than ${REASON_MAX} characters.`, `take_over — не длиннее ${REASON_MAX} знаков.`));
+  if (!/[\p{L}\p{N}]/u.test(said)) throw new Refusal('reason_required', t('take_over must say in one line why you take the card from another agent.', 'take_over - одной строкой, почему вы забираете карточку у другого агента.'));
+  if (said.length > REASON_MAX) throw new Refusal('reason_too_long', t(`take_over: no longer than ${REASON_MAX} characters.`, `take_over - не длиннее ${REASON_MAX} знаков.`));
   return said;
 }

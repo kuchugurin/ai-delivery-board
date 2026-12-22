@@ -1,4 +1,4 @@
-// CtbPopover — CANDIDATE primitive. React Aria boundary.
+// CtbPopover - CANDIDATE primitive. React Aria boundary.
 // A non-modal popover: a focusable trigger Button opens a floating panel that
 // does NOT trap focus or block the page behind it. Dismisses on outside click
 // and Escape (RAC default). Collision handling (flip/shift) is RAC default.
@@ -40,7 +40,7 @@ export interface CtbPopoverProps {
    */
   triggerLabel?: string;
   /**
-   * TRIGGER LOOK. `field` (default) — a labelled control: border, background and padding of a field. `icon` — an
+   * TRIGGER LOOK. `field` (default) - a labelled control: border, background and padding of a field. `icon` - an
    * ACTION ICON with the same calm look as `CtbIconButton`: 28px, no border, background only under the pointer. It
    * lives IN THE PRIMITIVE so that consumers do not each reset the field frame around an icon on their own.
    */

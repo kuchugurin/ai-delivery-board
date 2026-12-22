@@ -162,7 +162,7 @@ export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = fals
             </span>
           ) : null}
           {says('ok_owner') && card.ok_owner !== '' ? (
-            <span className={styles.cardOwner} title={t(`OK is said by: ${card.ok_owner}`, `Слово «ок» за: ${card.ok_owner}`)}>
+            <span className={styles.cardOwner} title={t(`OK is said by: ${card.ok_owner}`, `Слово "ок" за: ${card.ok_owner}`)}>
               <CtbIcon name="user" size="sm" />
               <span className={styles.cardOwnerName}>{card.ok_owner}</span>
             </span>
@@ -171,7 +171,7 @@ export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = fals
             {says('work') && committed ? (
               <span
                 className={styles.cardHash}
-                title={`${t('Commit', 'Коммит')} ${committed.short}: ${committed.subject} — ${committed.pushed ? t('on GitHub', 'на GitHub') : t('not pushed', 'не отправлен')}`}
+                title={`${t('Commit', 'Коммит')} ${committed.short}: ${committed.subject} - ${committed.pushed ? t('on GitHub', 'на GitHub') : t('not pushed', 'не отправлен')}`}
               >
                 {committed.short}
               </span>

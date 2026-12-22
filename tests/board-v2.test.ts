@@ -9,6 +9,7 @@ import {
   emptyBoard,
   moveCard,
   restoreCard,
+  sectionsOf,
   shelveCard,
   updateCard,
   upgradeBoard,
@@ -82,7 +83,7 @@ describe('archive and trash', () => {
     expect(code(() => shelveCard(b, 'K-001', 'archive', null, NOW, HUMAN))).toBe('archive_only_accepted');
     expect(code(() => shelveCard(b, 'K-001', 'trash', '  ', NOW))).toBe('reason_required');
     expect(code(() => shelveCard(b, 'K-001', 'trash', 'two\nlines', NOW))).toBe('invalid_reason');
-    const s = shelveCard(b, 'K-001', 'trash', 'duplicate of «K-002»', NOW);
+    const s = shelveCard(b, 'K-001', 'trash', 'duplicate of "K-002"', NOW);
     expect(s.shelf).toEqual({ at: NOW, from: 'inbox', reason: 'duplicate of "K-002"' });
     expect(b.cards).toEqual([]);
     expect(b.trash.map((c) => c.id)).toEqual(['K-001']);
@@ -149,11 +150,11 @@ describe('the journal holds the word of a human', () => {
     moveCard(b, 'K-002', 'discovery', 'K-001', NOW, HUMAN);
     expect(b.journal).toHaveLength(1);
     expect(b.journal[0]).toMatchObject({ id: 'J-1', card: 'K-002', kind: 'move', from: 'inbox', to: 'discovery', before: 'K-001' });
-    expect(b.journal[0].text).toBe('20.10.2026 12:00 — K-002 (Second): Inbox → Discovery, перед K-001 (First)');
+    expect(b.journal[0].text).toBe('20.10.2026 12:00 - K-002 (Second): Inbox → Discovery, перед K-001 (First)');
     moveCard(b, 'K-002', 'discovery', 'K-001', NOW, HUMAN);
     expect(b.journal).toHaveLength(1);
     shelveCard(b, 'K-001', 'trash', 'duplicate', LATER, HUMAN);
-    expect(b.journal[0].text).toBe('20.10.2026 13:30 — K-001 (First): Discovery → корзина: "duplicate"');
+    expect(b.journal[0].text).toBe('20.10.2026 13:30 - K-001 (First): Discovery → корзина: "duplicate"');
     expect(validateBoard(b)).toEqual([]);
   });
 
@@ -182,6 +183,19 @@ describe('record fields', () => {
     );
     expect(c).toMatchObject({ state: 'built', next: 'check it', section: 'Billing', record: '**What it is.** Text', source: { system: 'tracker', ref: 'T-242' } });
     expect(code(() => updateCard(b, c.id, { source: null }, NOW))).toBe('source_immutable');
+  });
+
+  it('a new section is a short topic; a long name that is already on the board stays valid', () => {
+    const b = emptyBoard();
+    const long = 'Checkout, as decided on the call with the bank (2026-10-04)';
+    createCard(b, { title: 'x', section: 'Checkout' }, NOW);
+    for (const attempt of [() => createCard(b, { title: 'y', section: long }, NOW), () => updateCard(b, 'K-001', { section: long }, NOW), () => updateCard(b, 'K-001', { section: long }, NOW, HUMAN)]) {
+      expect(attempt).toThrow(expect.objectContaining({ code: 'section_too_long', message: expect.stringContaining('Уже есть на доске: Checkout.') }));
+    }
+    b.cards[0].section = long; // this is how it came from another board
+    updateCard(b, 'K-001', { section: long, state: 'edited' }, NOW);
+    createCard(b, { title: 'z', section: long }, NOW);
+    expect(sectionsOf(b.cards)).toEqual([[long, 2]]);
   });
 
   it('a card imported past Inbox without criteria can be edited, but it goes no further', () => {

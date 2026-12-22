@@ -42,7 +42,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `version` | integer ≥ 0 | grows with every write; a write with a stale `base_version` is refused (409) |
 | `next_number` | integer ≥ 1 | number of the next card; numbers are not reused |
 | `next_journal` | integer ≥ 1 | number of the next journal line |
-| `wip` | `{plan, build}` | WIP limits, integers 1–99, 3 and 3 by default |
+| `wip` | `{plan, build}` | WIP limits, integers 1-99, 3 and 3 by default |
 | `accept_by` | `page` or `word`, optional | who takes a card into Release (section 6, rule 4); without it, `page` |
 | `cards` | `Card[]` | cards on the board; the order within a stage is the order in the list |
 | `archive` | `ShelvedCard[]` | accepted work taken off the board, newest first |
@@ -54,7 +54,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | `K-001` | permanent number; `docs/pdlc/<id>/` refers to it |
-| `title` | string 1–200 | title |
+| `title` | string 1-200 | title |
 | `track` | `trivial \| small \| full` | task size: how much process the card needs. On the page it is called Task size, and `full` is shown as Large; the field and the value keep their first names |
 | `data_class` | `public \| internal \| confidential \| personal` | data class |
 | `criteria` | `{text, done}[]`, up to 50 | acceptance criteria; `done` means verified |
@@ -64,10 +64,10 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `stage` | stage | see section 5 |
 | `state` | string up to 500 | what is true about the work now |
 | `next` | string up to 500 | what comes next |
-| `section` | string up to 120 | backlog topic |
+| `section` | string up to 120 | backlog topic. The API refuses a new name over 40 characters; a name that is already on the board or in the archive stays valid |
 | `record` | text up to 50,000 | the task record in sections (section 8), with the commit message in a ` ```commit ` block |
 | `source` | `null` or `{system, ref}` | where it was imported from; set on creation, never changed |
-| `estimate_tokens` | integer 0–10¹² or `null`, optional | estimated spend in tokens; without it, a forecast from history (section 12) |
+| `estimate_tokens` | integer 0-10¹² or `null`, optional | estimated spend in tokens; without it, a forecast from history (section 12) |
 | `pull_requests` | up to 20 integers, optional | numbers of pull requests that do not name the card themselves (section 9) |
 | `created_at`, `updated_at` | local ISO time | |
 | `history` | `{at, from, to, word?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by the agent that moved the card to Release |
@@ -124,7 +124,7 @@ The board checks these on every write through the API. "A human" is someone sign
    says OK or, once the card has ever been in Build, rewrite or remove a criterion. It can add criteria and check them. On an
    accepted card an agent edits only `state`, `next`, `section`, `estimate_tokens` and `pull_requests`.
 7. **Archive**: accepted work only, by **a human**. **Trash**: from any stage with a reason of up to 200 characters;
-   accepted work goes there only by **a human**. A card returns to the end of the stage it left, under rules 1–2.
+   accepted work goes there only by **a human**. A card returns to the end of the stage it left, under rules 1-2.
 8. **Only a human deletes**, from the board or the trash. The archive is not deleted. The number is not reused.
 9. **One place.** A card is in exactly one list: `cards`, `archive` or `trash`.
 10. **An empty move** writes nothing.
@@ -136,7 +136,7 @@ The board checks these on every write through the API. "A human" is someone sign
     This is an agreement between agents, not a lock: any of them may take a card over with a one-line reason. The reason goes
     to the agent that lost the card, and the log marks the takeover.
 
-An imported file may break rules 1–2: the rules apply to moves, not to what is already there.
+An imported file may break rules 1-2: the rules apply to moves, not to what is already there.
 
 ## 7. Who writes, and how
 
@@ -351,5 +351,7 @@ For every open card and every agent, the first that exists:
 3. the median of accepted cards of the same size, if there are at least 3;
 4. the median of all accepted cards.
 
-`GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total` and `tracks`. Set an estimate with
+`GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total`, `tracks` and
+`weeks` (spend by the week a session ended in, from its Monday). A card there has `section` and `accepted_at`: when it last
+entered Release, `null` if it is not accepted. Set an estimate with
 `PATCH …/cards/<id>` and `{patch: {estimate_tokens}}`; a wrong value gets `422 invalid_estimate`.

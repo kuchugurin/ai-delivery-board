@@ -71,8 +71,8 @@ Something went wrong? See [If something is wrong](docs/wiki/en/first-steps.md#if
 - **Your way of looking.** Quiet cards that say only what you ask for, one search for every tab, filters, rows by section, task size or person, colours you can switch off, a list with columns you can size.
 - **Pull requests.** A card finds its pull request on GitHub by the card id and shows its state and checks.
 - **A publication gate.** Cards with confidential or personal data are not committed or pushed to a public repository.
-- **Costs.** Tokens and dollars per card, read from the logs of Claude Code, Codex and opencode, and what the open cards will
-  cost with each agent.
+- **Costs.** Read from the logs of Claude Code, Codex and opencode: what an accepted task usually costs, how much went into
+  accepted work and how much past it, which cards are dearer than usual, and what the open ones will cost with each agent.
 - **English and Russian**, switched in the header.
 
 ## Settings

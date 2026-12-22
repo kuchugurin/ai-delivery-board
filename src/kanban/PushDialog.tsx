@@ -20,7 +20,7 @@ export function PushDialog() {
       ? t('Everything is already on GitHub.', 'Всё уже на GitHub.')
       : t(
           `To GitHub, branch ${git.branch}: ${pluralCommits(n)}. A push cannot be taken back: the commits become visible in the repository.`,
-          `На GitHub, ветка ${git.branch}: ${pluralCommits(n)}. Отправленное назад не забирается — коммиты станут видны в репозитории.`,
+          `На GitHub, ветка ${git.branch}: ${pluralCommits(n)}. Отправленное назад не забирается - коммиты станут видны в репозитории.`,
         ));
   const close = () => openShelfView(null);
 

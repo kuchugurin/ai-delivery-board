@@ -11,7 +11,7 @@
     font-weight: var(--component-field-label-weight);
     line-height: var(--font-line-height-snug);
     color: var(--semantic-color-text-primary);
-    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field — see
+    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field - see
        `CtbFieldInfo/withFieldInfo.module.css` for the reason. `max-content` is required: a block label spanning the
        whole field has its right edge AT the field edge, so anchoring to it would bring back the detached icon. */
     inline-size: max-content;

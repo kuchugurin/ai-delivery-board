@@ -161,7 +161,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
               </span>
               {/* A project opened by a link is shown even if it is not in the list. */}
               <TenantPicker tenants={tenants.tenants.filter((x) => x.listed || x.name === tenant)} selected={tenant} onSelect={setTenant} />
-              <ProjectListEditor tenants={tenants.tenants} onChange={changeListed} onClose={settleList} />
+              <ProjectListEditor tenants={tenants.tenants} root={tenants.projects_root} onOpen={loadTenants} onChange={changeListed} onClose={settleList} />
             </>
           ) : null}
         </>

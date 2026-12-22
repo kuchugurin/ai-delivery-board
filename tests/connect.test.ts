@@ -71,7 +71,7 @@ it('another port or language changes only that; what the owner added stays', { t
   expect(JSON.parse(read('.mcp.json')).mcpServers.kanban).toEqual({ type: 'http', headers: { 'Accept-Language': 'ru' }, url: URL_.replace('7771', '8080') });
   expect(read('.codex/config.toml')).toBe(`[mcp_servers.kanban]\nurl = "${URL_.replace('7771', '8080')}"\n`);
   expect(read('CLAUDE.md').match(/kanban:start/g)).toHaveLength(1);
-  expect(read('CLAUDE.md')).toContain('Задачи — на доске');
+  expect(read('CLAUDE.md')).toContain('Задачи - на доске');
   // The usual port in the command, another one in the files: they are still ours to take out.
   await connect(...ALL, '--remove', '--write');
   expect(FILES.filter((f) => existsSync(path(f)))).toEqual(['CLAUDE.md', '.gitignore']);

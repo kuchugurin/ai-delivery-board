@@ -78,14 +78,14 @@ export function projectFile(projectDir: string, rel: string | null): ProjectFile
   }
   const inside = relative(root, real);
   if (inside === '' || inside.split(sep)[0] === '..' || isAbsolute(inside)) {
-    throw new Refusal('file_outside', t('The file leads outside the project folder.', 'Файл ведёт за пределы папки проекта — не открывается.'), 403);
+    throw new Refusal('file_outside', t('The file leads outside the project folder.', 'Файл ведёт за пределы папки проекта - не открывается.'), 403);
   }
   // A link inside the project may lead to a closed place, so the name rules apply to the real path too.
   denyByName(inside.split(sep), ofTheBoard);
 
   const body = withFile(real, READ, (fd, st) => {
-    if (!st.isFile()) throw new Refusal('file_not_file', t(`${segments.join('/')} is not a file.`, `${segments.join('/')} — не файл.`), 400);
-    if (st.size > MAX_PROJECT_FILE) throw new Refusal('file_too_large', t(`The file is larger than ${MAX_PROJECT_FILE / 1024 / 1024} MB. Open it in the project folder.`, `Файл больше ${MAX_PROJECT_FILE / 1024 / 1024} МБ — откройте его в папке проекта.`), 413);
+    if (!st.isFile()) throw new Refusal('file_not_file', t(`${segments.join('/')} is not a file.`, `${segments.join('/')} - не файл.`), 400);
+    if (st.size > MAX_PROJECT_FILE) throw new Refusal('file_too_large', t(`The file is larger than ${MAX_PROJECT_FILE / 1024 / 1024} MB. Open it in the project folder.`, `Файл больше ${MAX_PROJECT_FILE / 1024 / 1024} МБ - откройте его в папке проекта.`), 413);
     return readFileSync(fd);
   });
 

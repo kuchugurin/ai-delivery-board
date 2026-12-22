@@ -39,7 +39,7 @@ export function listedTenants(store: Store, path: string): ListedTenant[] {
 /** Add a project to the list or remove it. The project's own files are not touched. */
 export function setListed(store: Store, path: string, name: string, listed: unknown): void {
   store.projectDir(name); // no such folder: 404
-  if (typeof listed !== 'boolean') throw new Refusal('invalid_listed', t('listed must be true or false.', 'listed — true или false.'), 400);
+  if (typeof listed !== 'boolean') throw new Refusal('invalid_listed', t('listed must be true or false.', 'listed - true или false.'), 400);
   const before = readList(path) ?? store.tenants().filter((x) => x.has_board).map((x) => x.name);
   const rest = before.filter((n) => n !== name);
   writeJson(path, { projects: listed ? [...rest, name].sort((a, b) => a.localeCompare(b, 'ru')) : rest });

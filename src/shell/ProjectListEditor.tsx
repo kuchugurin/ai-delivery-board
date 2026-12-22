@@ -9,13 +9,17 @@ import styles from './Shell.module.css';
 
 export interface ProjectListEditorProps {
   readonly tenants: readonly TenantInfo[];
+  /** The folder the projects are in. */
+  readonly root: string;
+  /** The folders are read again: one may have been made a minute ago. */
+  readonly onOpen: () => void;
   readonly onChange: (name: string, listed: boolean) => Promise<void>;
   readonly onClose: () => void;
 }
 
 const rank = (x: TenantInfo) => (x.listed ? 0 : x.has_board ? 1 : 2);
 
-export function ProjectListEditor({ tenants, onChange, onClose }: ProjectListEditorProps) {
+export function ProjectListEditor({ tenants, root, onOpen, onChange, onClose }: ProjectListEditorProps) {
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   // The order is taken on opening, checked ones first, so a row does not slip from under the pointer.
@@ -23,6 +27,7 @@ export function ProjectListEditor({ tenants, onChange, onClose }: ProjectListEdi
 
   const onOpenChange = (open: boolean) => {
     if (!open) return onClose();
+    onOpen();
     setQuery('');
     setError(null);
     setOrder(new Map(tenants.map((x) => [x.name, rank(x)])));
@@ -59,6 +64,7 @@ export function ProjectListEditor({ tenants, onChange, onClose }: ProjectListEdi
           ))}
           {rows.length === 0 ? <span className={styles.projectMeta}>{t('No such folder', 'Такой папки нет')}</span> : null}
         </div>
+        <span className={`${styles.projectMeta} ${styles.projectRoot}`}>{t(`Folders of ${root}. Make a new one there, and it appears here.`, `Папки из ${root}. Создайте там новую, и она появится здесь.`)}</span>
         {error !== null ? (
           <span className={styles.projectError} role="alert">
             {error}

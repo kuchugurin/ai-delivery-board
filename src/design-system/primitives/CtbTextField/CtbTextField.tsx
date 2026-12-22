@@ -1,6 +1,6 @@
-// CtbTextField — CANDIDATE primitive. React Aria boundary.
+// CtbTextField - CANDIDATE primitive. React Aria boundary.
 // Compact single-line field: Label + Input (+ optional description + FieldError).
-// Restrained, dense layout — label is visually stronger than the placeholder.
+// Restrained, dense layout - label is visually stronger than the placeholder.
 
 import {
   TextField as AriaTextField,
@@ -21,7 +21,7 @@ export interface CtbTextFieldProps {
   /**
    * Keep the label as the field's accessible name but stop painting it. For a control edited INSIDE a table
    * cell the COLUMN HEADER is the visible label, so repeating it above the input is noise that also multiplies
-   * the row height. Never a placeholder substitute — `label` stays required and no placeholder is implied.
+   * the row height. Never a placeholder substitute - `label` stays required and no placeholder is implied.
    */
   labelHidden?: boolean;
   /** Optional `(i)` explanation affordance rendered beside the label (e.g. a CtbFieldInfo). */

@@ -1,10 +1,10 @@
-// CtbPanelToggle — CANDIDATE pattern. The single canonical expand/collapse control
+// CtbPanelToggle - CANDIDATE pattern. The single canonical expand/collapse control
 // for the shell's docked panels.
 //
 // Built on CtbIconButton so target size, radius, hover, focus-visible and disabled
 // behaviour are byte-identical to every other compact icon action. It renders the
-// canonical DOCKED-PANEL glyph — a rectangle with a divided section: `panel-left` for
-// the left navigation, the mirrored `panel-right` for the right contextual panel —
+// canonical DOCKED-PANEL glyph - a rectangle with a divided section: `panel-left` for
+// the left navigation, the mirrored `panel-right` for the right contextual panel -
 // NEVER a chevron or an arrow. The open/collapsed state is conveyed by aria-expanded,
 // the state-specific accessible name + tooltip, and a restrained active surface (not
 // colour-only). There is no second toggle implementation: the global RIGHT panel reuses

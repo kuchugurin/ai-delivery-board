@@ -1,4 +1,4 @@
-// Who owns a cell — the CELL CURSOR or a control inside the cell.
+// Who owns a cell - the CELL CURSOR or a control inside the cell.
 // WHY A CONSUMER CANNOT DECIDE THIS. Range selection listens NATIVELY on the table root, while React attaches its
 // handlers to the application root, i.e. HIGHER in the tree. A `stopPropagation` in a cell handler arrives when the
 // table has already taken the event: it cannot be stopped from inside the cell. So the rule lives here, at the source
@@ -33,7 +33,7 @@ const CONTROL_SELECTOR = [
 ].join(', ');
 
 /**
- * Whether the cell holds a control. The cell itself does not count as one — otherwise a pressable row would take the
+ * Whether the cell holds a control. The cell itself does not count as one - otherwise a pressable row would take the
  * whole table with it.
  */
 export function ctbCellHoldsControl(cell: Element): boolean {

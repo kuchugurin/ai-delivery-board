@@ -14,7 +14,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The line between the view toggles and the zoom group — the same hairline as the other separators of the bar. */
+/* The line between the view toggles and the zoom group - the same hairline as the other separators of the bar. */
 .separator {
   inline-size: var(--border-width-hair);
   align-self: stretch;

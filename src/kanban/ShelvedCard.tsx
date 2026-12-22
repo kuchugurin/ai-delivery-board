@@ -129,7 +129,7 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
           {card.section ? <Row name={t('Section', 'Раздел')}>{card.section}</Row> : null}
           <Row name={t('Task size', 'Размер задачи')}>{trackTitle(card.track)}</Row>
           <Row name={t('Data class', 'Класс данных')}>{dataClassTitle(card.data_class)}</Row>
-          {card.ok_owner ? <Row name={t('Who says OK', 'Владелец «ок»')}>{card.ok_owner}</Row> : null}
+          {card.ok_owner ? <Row name={t('Who says OK', 'Владелец "ок"')}>{card.ok_owner}</Row> : null}
           {spend && totalTokens(spend.tokens) > 0 ? (
             <Row name={t('Spent', 'Потрачено')}>
               {formatTokens(totalTokens(spend.tokens))} {t('tokens', 'токенов')} · {moneyPhrase(spend)}

@@ -94,7 +94,7 @@
     color: var(--component-shell-panel-muted-fg);
   }
 
-  /* The body scrolls inside itself — the page under the window never scrolls. */
+  /* The body scrolls inside itself - the page under the window never scrolls. */
   .body {
     flex: 1 1 auto;
     min-block-size: 0;
@@ -124,7 +124,7 @@
     border-block-start: var(--border-width-hair) solid var(--component-shell-panel-header-border);
   }
 
-  /* Edges and corners: a grab strip one token wide with no colour of its own — the window already has a border. */
+  /* Edges and corners: a grab strip one token wide with no colour of its own - the window already has a border. */
   .resizer {
     position: absolute;
     z-index: 1;

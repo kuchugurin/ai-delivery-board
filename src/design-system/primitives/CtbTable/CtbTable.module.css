@@ -14,7 +14,7 @@
   }
 
   .columnHeader {
-    /* CONTAINING BLOCK FOR THE HIDDEN LABEL — prevents the page from growing wider. `.srOnlyLabel` is absolutely
+    /* CONTAINING BLOCK FOR THE HIDDEN LABEL - prevents the page from growing wider. `.srOnlyLabel` is absolutely
        positioned; without a positioned ancestor its containing block is the INITIAL one, the window, and the
        `overflow` of the table's scrolling wrapper does not clip it. It stays at its absolute coordinate and stretches
        `documentElement`: the WHOLE PAGE starts to scroll together with the rail and the header. Visible only when the
@@ -32,7 +32,7 @@
     cursor: pointer;
   }
   /* Opt-in per column (`labelWrap`): the header may take a second line. For tables whose tracks are flexible so
-     the register fits its container — there a one-line header holds the track open at its own text width. */
+     the register fits its container - there a one-line header holds the track open at its own text width. */
   .columnHeader[data-label-wrap='true'] {
     /* pre-line: a line break in the name is a line break too ("Claude Code⏎Opus 5.5⏎subscription"). */
     white-space: pre-line;
@@ -56,7 +56,7 @@
 
   /* `labelHidden` columns: the label stays in the DOM and the accessibility tree (so the column is announced and
      the header is never empty) but paints nothing and contributes no intrinsic width, letting an icon-only
-     action column be sized by its declared `width`. The clip technique is deliberate — `display: none` /
+     action column be sized by its declared `width`. The clip technique is deliberate - `display: none` /
      `visibility: hidden` would strip the name from assistive technology. */
   .srOnlyLabel {
     position: absolute;
@@ -156,7 +156,7 @@
 
   /* Structure, not decoration. A dense register was hard to track across because every column read with the
      same weight and the rows were separated by an almost-invisible line: the eye had no anchor and no rhythm.
-     Three restrained rules fix that without adding zebra striping, vertical grid lines or an outer frame —
+     Three restrained rules fix that without adding zebra striping, vertical grid lines or an outer frame -
      all three remain prohibited for this primitive:
        1. the ROW HEADER (the record's name) carries the row, so it is the one column with emphasis;
        2. long values are clamped to a single line, so a row is one line high and rows stay comparable;
@@ -173,7 +173,7 @@
   }
 
   /* One line per row. A wrapped cell used to make one row three times taller than its neighbours, which is
-     what turned a correct table into an unreadable one. The full value stays reachable — consumers already
+     what turned a correct table into an unreadable one. The full value stays reachable - consumers already
      put it on the cell's `title`. */
   .cell > * {
     overflow: hidden;
@@ -213,7 +213,7 @@
     --ctb-cell-edge-l: var(--border-width-thick);
   }
 
-  /* THE ANCHOR — the active cell: inside the range but NOT filled, as in Excel. It says where the area grows from and
+  /* THE ANCHOR - the active cell: inside the range but NOT filled, as in Excel. It says where the area grows from and
      where the next input goes. */
   .cell[data-ctb-cell-anchor] {
     background: var(--semantic-color-surface);
@@ -235,9 +235,9 @@
     color: var(--semantic-color-text-secondary);
   }
 
-  /* OPT-IN body-only scroll — `bodyScroll` only.
+  /* OPT-IN body-only scroll - `bodyScroll` only.
      Everything below is gated on [data-body-scroll='true'], so the default table keeps the whole-table scroll wrapper.
-     Structure is UNCHANGED — one <table role=grid> with one thead + one tbody rowgroup, one column collection, one
+     Structure is UNCHANGED - one <table role=grid> with one thead + one tbody rowgroup, one column collection, one
      React Aria state. Only the layout mode changes: the table becomes a grid whose column tracks come from the single
      derived --ctb-table-cols, and BOTH rowgroups take those very tracks through `subgrid`. That is what keeps the
      header and body aligned: they are not two grids that happen to agree, they are literally the same tracks, sized by
@@ -288,7 +288,7 @@
   /* THE ROW HEIGHT IS FIXED ONLY FOR VIRTUALISED TABLES (`data-ctb-fixed-rows`).
      Virtualisation is impossible without a known height: to know which rows are visible and how far to shift the rest,
      the height of a row not drawn yet is needed. But a common height cuts the second line of two-line cells in half,
-     so only a table that needs virtualisation gets it. For that one it is no loss: the primitive's rule is "one row —
+     so only a table that needs virtualisation gets it. For that one it is no loss: the primitive's rule is "one row -
      one line", and long values are cut with an ellipsis. */
   .scroll[data-ctb-fixed-rows] tbody tr {
     block-size: var(--component-table-row-height);
@@ -379,7 +379,7 @@
     z-index: 3;
   }
 
-  /* The edge of the frozen area is shown by a line — otherwise numbers slide onto the row names with no border. */
+  /* The edge of the frozen area is shown by a line - otherwise numbers slide onto the row names with no border. */
   .scroll[data-body-scroll='true'] [data-ctb-frozen-edge] {
     border-inline-end: var(--border-width-hair) solid var(--component-table-row-border);
   }

@@ -27,13 +27,13 @@ export const PDLC_DIR = 'docs/pdlc';
 
 // `hint` is a getter: the text is read in the language of whoever asks, not of the module load.
 export const STAGES = [
-  { id: 'inbox', title: 'Inbox', get hint() { return t('Incoming: a request or an idea. It leaves only with acceptance criteria.', 'Входящее: запрос или идея. Дальше — только с критериями приёмки.'); } },
+  { id: 'inbox', title: 'Inbox', get hint() { return t('Incoming: a request or an idea. It leaves only with acceptance criteria.', 'Входящее: запрос или идея. Дальше - только с критериями приёмки.'); } },
   { id: 'discovery', title: 'Discovery', get hint() { return t('Understand the task: whose problem, why, what already exists.', 'Понять задачу: чья проблема, зачем, что уже есть.'); } },
   { id: 'design', title: 'Design', get hint() { return t('The solution and its boundary: how it will work.', 'Решение и его граница: как будет устроено.'); } },
   { id: 'plan', title: 'Plan', get hint() { return t('Steps, and a check that the work fits. WIP limit.', 'Шаги и проверка, что работа влезает. WIP-лимит.'); } },
   { id: 'build', title: 'Build', get hint() { return t('In progress. WIP limit.', 'Делается. WIP-лимит.'); } },
   { id: 'verify', title: 'Verify', get hint() { return t('Checked against the acceptance criteria.', 'Проверка по критериям приёмки.'); } },
-  { id: 'release', title: 'Release', get hint() { return t('Accepted: a human said OK.', 'Выпущено: человек сказал «ок».'); } },
+  { id: 'release', title: 'Release', get hint() { return t('Accepted: a human said OK.', 'Выпущено: человек сказал "ок".'); } },
   { id: 'retro', title: 'Retro', get hint() { return t('What we learned. The card is closed.', 'Что узнали. Карточка закрыта.'); } },
 ] as const;
 
@@ -98,7 +98,7 @@ export const ARTIFACTS = [
   { file: 'review.md', before: 'release', sensitive: false, get title() { return t('Code and security review', 'Ревью кода и безопасности'); } },
 ] as const;
 export type ArtifactFile = (typeof ARTIFACTS)[number]['file'];
-/** `draft` — the file is there but still a template: too short or with a TODO left in it. */
+/** `draft` - the file is there but still a template: too short or with a TODO left in it. */
 export type ArtifactState = 'ok' | 'draft' | 'missing';
 
 export const LIMITS = {
@@ -108,6 +108,8 @@ export const LIMITS = {
   owner: 100,
   line: 500,
   section: 120,
+  /** The name of a new section. An older, longer one stays valid: cards may keep it and join it. */
+  newSection: 40,
   record: 50_000,
   reason: 200,
   /** What the human said when they accepted the work, quoted by an agent. */
@@ -442,9 +444,9 @@ const FIELD_KEYS = new Set(['title', 'track', 'data_class', 'criteria', 'ok_owne
 
 function line(data: Record<string, unknown>, key: string, max: number, label: string): string {
   const v = data[key];
-  if (typeof v !== 'string') throw new Refusal(`invalid_${key}`, t(`${label} must be a string.`, `${label} — строка.`));
+  if (typeof v !== 'string') throw new Refusal(`invalid_${key}`, t(`${label} must be a string.`, `${label} - строка.`));
   const s = squash(v);
-  if (s.length > max) throw new Refusal(`${key}_too_long`, t(`${label}: no longer than ${max} characters.`, `${label} — не длиннее ${max} знаков.`));
+  if (s.length > max) throw new Refusal(`${key}_too_long`, t(`${label}: no longer than ${max} characters.`, `${label} - не длиннее ${max} знаков.`));
   return s;
 }
 
@@ -459,41 +461,41 @@ export function cleanFields(data: unknown, partial: boolean): CardInput {
     out.title = line(data, 'title', LIMITS.title, t('Title', 'Название'));
   }
   if ('track' in data) {
-    if (!oneOf(TRACKS, data.track)) throw new Refusal('invalid_track', t('Task size (track) must be trivial, small or full (Large on the page).', 'Размер задачи (track) — trivial, small или full (на странице Large).'));
+    if (!oneOf(TRACKS, data.track)) throw new Refusal('invalid_track', t('Task size (track) must be trivial, small or full (Large on the page).', 'Размер задачи (track) - trivial, small или full (на странице Large).'));
     out.track = data.track;
   }
   if ('data_class' in data) {
     if (!oneOf(DATA_CLASSES, data.data_class)) {
-      throw new Refusal('invalid_data_class', t(`Data class must be one of: ${DATA_CLASSES.map((d) => d.id).join(', ')}.`, `Класс данных — один из: ${DATA_CLASSES.map((d) => d.id).join(', ')}.`));
+      throw new Refusal('invalid_data_class', t(`Data class must be one of: ${DATA_CLASSES.map((d) => d.id).join(', ')}.`, `Класс данных - один из: ${DATA_CLASSES.map((d) => d.id).join(', ')}.`));
     }
     out.data_class = data.data_class;
   }
   if ('criteria' in data) out.criteria = cleanCriteria(data.criteria);
-  if ('ok_owner' in data) out.ok_owner = line(data, 'ok_owner', LIMITS.owner, t('Who says OK', 'Владелец слова «ок»'));
+  if ('ok_owner' in data) out.ok_owner = line(data, 'ok_owner', LIMITS.owner, t('Who says OK', 'Владелец слова "ок"'));
   if ('state' in data) out.state = line(data, 'state', LIMITS.line, t('State', 'Состояние'));
   if ('next' in data) out.next = line(data, 'next', LIMITS.line, t('Next', 'Что дальше'));
   if ('section' in data) out.section = line(data, 'section', LIMITS.section, t('Section', 'Раздел'));
   if ('record' in data) {
-    if (typeof data.record !== 'string') throw new Refusal('invalid_record', t('The task record must be a string.', 'Запись задачи — строка.'));
+    if (typeof data.record !== 'string') throw new Refusal('invalid_record', t('The task record must be a string.', 'Запись задачи - строка.'));
     const record = data.record.replace(/\r\n?/g, '\n').replace(/\s+$/, '');
-    if (record.length > LIMITS.record) throw new Refusal('record_too_long', t(`The task record: no longer than ${LIMITS.record} characters.`, `Запись задачи — не длиннее ${LIMITS.record} знаков.`));
+    if (record.length > LIMITS.record) throw new Refusal('record_too_long', t(`The task record: no longer than ${LIMITS.record} characters.`, `Запись задачи - не длиннее ${LIMITS.record} знаков.`));
     out.record = record;
   }
   if ('estimate_tokens' in data) {
     const e = data.estimate_tokens;
     if (e === null) out.estimate_tokens = null;
     else if (isInt(e) && e >= 0 && e <= LIMITS.estimateMax) out.estimate_tokens = e === 0 ? null : e;
-    else throw new Refusal('invalid_estimate', t('The estimate must be a whole number of tokens from 0 to a trillion, or null.', 'Оценка расхода — целое число токенов от 0 до триллиона или null.'));
+    else throw new Refusal('invalid_estimate', t('The estimate must be a whole number of tokens from 0 to a trillion, or null.', 'Оценка расхода - целое число токенов от 0 до триллиона или null.'));
   }
   if ('pull_requests' in data) {
     const list = data.pull_requests;
     if (!Array.isArray(list) || list.length > LIMITS.pulls || !list.every((n) => isInt(n) && n >= 1 && n <= 1e9)) {
-      throw new Refusal('invalid_pull_requests', t(`Pull requests are a list of up to ${LIMITS.pulls} numbers, such as [14].`, `Pull request'ы — список номеров, до ${LIMITS.pulls}, например [14].`));
+      throw new Refusal('invalid_pull_requests', t(`Pull requests are a list of up to ${LIMITS.pulls} numbers, such as [14].`, `Pull request'ы - список номеров, до ${LIMITS.pulls}, например [14].`));
     }
     out.pull_requests = [...new Set(list as number[])];
   }
   if ('date' in data) {
-    if (typeof data.date !== 'string' || !isValidDate(data.date)) throw new Refusal('invalid_date', t('The date must look like YYYY-MM-DD.', 'Дата — в виде ГГГГ-ММ-ДД.'));
+    if (typeof data.date !== 'string' || !isValidDate(data.date)) throw new Refusal('invalid_date', t('The date must look like YYYY-MM-DD.', 'Дата - в виде ГГГГ-ММ-ДД.'));
     out.date = data.date;
   }
   if ('stage' in data) {
@@ -508,17 +510,17 @@ export function cleanFields(data: unknown, partial: boolean): CardInput {
         system: line(s, 'system', LIMITS.sourceField, t('Source system', 'Источник: система')),
         ref: line(s, 'ref', LIMITS.sourceField, t('Source number', 'Источник: номер')),
       };
-    } else throw new Refusal('invalid_source', t('Source must be null or {system, ref} with non-empty strings.', 'Источник — null или {system, ref} непустыми строками.'));
+    } else throw new Refusal('invalid_source', t('Source must be null or {system, ref} with non-empty strings.', 'Источник - null или {system, ref} непустыми строками.'));
   }
   return out;
 }
 
 function cleanCriteria(raw: unknown): Criterion[] {
-  if (!Array.isArray(raw)) throw new Refusal('invalid_criteria', t('Acceptance criteria must be a list.', 'Критерии приёмки — список.'));
+  if (!Array.isArray(raw)) throw new Refusal('invalid_criteria', t('Acceptance criteria must be a list.', 'Критерии приёмки - список.'));
   const out: Criterion[] = [];
   for (const item of raw) {
     const c = typeof item === 'string' ? { text: item, done: false } : item;
-    if (!isObj(c) || typeof c.text !== 'string') throw new Refusal('invalid_criteria', t('A criterion must be a string or {text, done}.', 'Критерий приёмки — строка или {text, done}.'));
+    if (!isObj(c) || typeof c.text !== 'string') throw new Refusal('invalid_criteria', t('A criterion must be a string or {text, done}.', 'Критерий приёмки - строка или {text, done}.'));
     const text = squash(c.text);
     if (!text) continue;
     if (text.length > LIMITS.criterion) throw new Refusal('criterion_too_long', t(`A criterion is longer than ${LIMITS.criterion} characters.`, `Критерий длиннее ${LIMITS.criterion} знаков.`));
@@ -530,20 +532,20 @@ function cleanCriteria(raw: unknown): Criterion[] {
 
 /** The trash reason: one line. Typographic quotes become straight ones, since autocorrect puts them in by itself. */
 export function cleanReason(reason: unknown): string {
-  const said = (typeof reason === 'string' ? reason : '').trim().replace(/[«»„“”]/g, '"');
-  if (said === '') throw new Refusal('reason_required', t('The trash needs a one-line reason: why this is not being done.', 'В корзину — с причиной одной строкой: почему не делаем.'));
-  if (/\p{Cc}/u.test(said)) throw new Refusal('invalid_reason', t('The reason must be a single line, without line breaks.', 'Причина — одна строка: без переводов строк.'));
-  if (said.length > LIMITS.reason) throw new Refusal('reason_too_long', t(`The reason can have up to ${LIMITS.reason} characters; this one has ${said.length}.`, `Причина — до ${LIMITS.reason} знаков, а в ней ${said.length}.`));
+  const said = (typeof reason === 'string' ? reason : '').trim().replace(/[\u00ab\u00bb\u201c-\u201e]/g, '"');
+  if (said === '') throw new Refusal('reason_required', t('The trash needs a one-line reason: why this is not being done.', 'В корзину - с причиной одной строкой: почему не делаем.'));
+  if (/\p{Cc}/u.test(said)) throw new Refusal('invalid_reason', t('The reason must be a single line, without line breaks.', 'Причина - одна строка: без переводов строк.'));
+  if (said.length > LIMITS.reason) throw new Refusal('reason_too_long', t(`The reason can have up to ${LIMITS.reason} characters; this one has ${said.length}.`, `Причина - до ${LIMITS.reason} знаков, а в ней ${said.length}.`));
   return said;
 }
 
 /** The human's words, quoted by an agent: one line, as said. Empty when there are none. */
 function cleanWord(word: unknown): string {
   if (word === undefined || word === null) return '';
-  if (typeof word !== 'string') throw new Refusal('invalid_word', t('word must be a string: what the human said.', 'word — строка: что сказал человек.'), 400);
+  if (typeof word !== 'string') throw new Refusal('invalid_word', t('word must be a string: what the human said.', 'word - строка: что сказал человек.'), 400);
   const said = squash(word);
   if (!/[\p{L}\p{N}]/u.test(said)) return ''; // invisible characters and bare punctuation are not a word
-  if (said.length > LIMITS.word) throw new Refusal('word_too_long', t(`Quote up to ${LIMITS.word} characters: the sentence in which the human accepted the work.`, `Цитата — до ${LIMITS.word} знаков: фраза, которой человек принял работу.`));
+  if (said.length > LIMITS.word) throw new Refusal('word_too_long', t(`Quote up to ${LIMITS.word} characters: the sentence in which the human accepted the work.`, `Цитата - до ${LIMITS.word} знаков: фраза, которой человек принял работу.`));
   return said;
 }
 
@@ -587,7 +589,7 @@ function wipRefusal(board: Board, stage: StageId): Refusal | null {
     'wip_limit',
     t(
       `${stageTitle(stage)} already holds ${stageCards(board, stage).length} of ${limit}: the WIP limit. Finish or return one of its cards first.`,
-      `В ${stageTitle(stage)} уже ${stageCards(board, stage).length} из ${limit} — WIP-лимит. Сначала доведите или верните одну из карточек.`,
+      `В ${stageTitle(stage)} уже ${stageCards(board, stage).length} из ${limit} - WIP-лимит. Сначала доведите или верните одну из карточек.`,
     ),
   );
 }
@@ -618,7 +620,7 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
         'word_required',
         t(
           'This project accepts work on the word of a human. Quote in word what they said about this card. If they have not said it, leave the card in Verify and ask.',
-          'В этом проекте работу принимают по слову человека. Процитируйте в word, что он сказал об этой карточке. Если не говорил — оставьте карточку в Verify и спросите.',
+          'В этом проекте работу принимают по слову человека. Процитируйте в word, что он сказал об этой карточке. Если не говорил - оставьте карточку в Verify и спросите.',
         ),
         403,
       );
@@ -668,7 +670,7 @@ function agentEditRefusal(card: Card, fields: Partial<CardFields>): Refusal | nu
     return humanOnly('Only a human makes the task size smaller.', 'Уменьшить размер задачи может только человек.');
   }
   if (fields.ok_owner !== undefined && card.ok_owner !== '' && fields.ok_owner !== card.ok_owner) {
-    return humanOnly('Only a human changes who says OK.', 'Сменить того, кто говорит «ок», может только человек.');
+    return humanOnly('Only a human changes who says OK.', 'Сменить того, кто говорит "ок", может только человек.');
   }
   if (fields.criteria !== undefined && buildStarted(card)) {
     const kept = new Set(fields.criteria.map((c) => c.text));
@@ -687,7 +689,7 @@ export function findCard(board: Board, id: string): Card {
   if (card) return card;
   const shelf = (['archive', 'trash'] as const).find((s) => board[s].some((c) => c.id === id));
   if (shelf) throw new Refusal('card_shelved', t(`Card ${id} is in the ${shelf}: return it to the board first.`, `Карточка ${id} лежит в ${shelf === 'archive' ? 'архиве' : 'корзине'}: сначала верните её на доску.`), 409);
-  throw new Refusal('card_not_found', t(`Card ${id} is not on the board. It may have been deleted in another window.`, `Карточки ${id} нет на доске — возможно, её удалили в другом окне.`), 404);
+  throw new Refusal('card_not_found', t(`Card ${id} is not on the board. It may have been deleted in another window.`, `Карточки ${id} нет на доске - возможно, её удалили в другом окне.`), 404);
 }
 
 function appendToStage(cards: Card[], card: Card, stage: StageId): void {
@@ -715,7 +717,7 @@ function journal(board: Board, actor: Actor, entry: Omit<JournalEntry, 'id' | 't
   const before = entry.before === null ? null : board.cards.find((c) => c.id === entry.before) ?? null;
   const where = before === null ? '' : t(`, before ${cardLabel(before)}`, `, перед ${cardLabel(before)}`);
   const route = entry.from === entry.to ? `${placeTitle(entry.to)}${where || t(', to the end', ', в конец')}` : `${placeTitle(entry.from)} → ${placeTitle(entry.to)}${where}`;
-  const text = `${stamp(entry.at)} — ${cardLabel(card)}: ${route}${entry.reason === null ? '' : `: "${entry.reason}"`}`;
+  const text = `${stamp(entry.at)} - ${cardLabel(card)}: ${route}${entry.reason === null ? '' : `: "${entry.reason}"`}`;
   board.journal.unshift({ id: `J-${board.next_journal}`, text, ...entry });
   board.next_journal += 1;
 }
@@ -724,8 +726,34 @@ function journal(board: Board, actor: Actor, entry: Omit<JournalEntry, 'id' | 't
 // Each command changes the given board in place. The store hands it a copy and writes the file only if the command did
 // not refuse, so a refusal damages nothing.
 
+/** The sections of the board and how many cards each holds, the largest first. */
+export function sectionsOf(cards: readonly Card[]): [string, number][] {
+  const n = new Map<string, number>();
+  for (const c of cards) if (c.section !== '') n.set(c.section, (n.get(c.section) ?? 0) + 1);
+  return [...n].sort(([, a], [, b]) => b - a);
+}
+
+/**
+ * A section gathers cards, so its name is a short topic. Without a limit it turns into a note: a date, a reason, a quote, and
+ * then a second section for the same topic. That text belongs to the record of the card.
+ */
+function checkSection(board: Board, name: string | undefined): void {
+  if (name === undefined || name.length <= LIMITS.newSection) return;
+  const known = sectionsOf([...board.cards, ...board.archive]).map(([s]) => s);
+  if (known.includes(name)) return;
+  const short = known.filter((s) => s.length <= LIMITS.newSection).slice(0, 15).join(', ');
+  throw new Refusal(
+    'section_too_long',
+    t(
+      `The name of a new section: a short topic, up to ${LIMITS.newSection} characters. Dates, reasons and quotes go into the record.${short === '' ? '' : ` Already on the board: ${short}.`}`,
+      `Название нового раздела - короткая тема, до ${LIMITS.newSection} знаков. Даты, причины и цитаты - в запись карточки.${short === '' ? '' : ` Уже есть на доске: ${short}.`}`,
+    ),
+  );
+}
+
 export function createCard(board: Board, data: unknown, now: string): Card {
   const fields = cleanFields(data, false);
+  checkSection(board, fields.section);
   if (fields.stage !== undefined && fields.stage !== 'inbox') {
     throw new Refusal('create_in_inbox', t('A new card starts in Inbox.', 'Новая карточка заводится в Inbox.'));
   }
@@ -759,6 +787,7 @@ export function createCard(board: Board, data: unknown, now: string): Card {
 export function updateCard(board: Board, id: string, patch: unknown, now: string, gate: Gate = AGENT_GATE): Card {
   const card = findCard(board, id);
   const { stage = card.stage, source, ...fields } = cleanFields(patch, true);
+  checkSection(board, fields.section);
   if (source !== undefined) throw new Refusal('source_immutable', t('The source is set when the card is created and does not change.', 'Источник карточки задаётся при заведении и не меняется.'));
   if (gate.actor !== 'human') {
     const refusal = agentEditRefusal(card, fields);
@@ -791,7 +820,7 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
   const to = stage as StageId;
   const before = beforeId ?? null;
   if (before !== null) {
-    if (typeof before !== 'string') throw new Refusal('invalid_before', t('before_id must be a card id or null.', 'before_id — id карточки или null.'), 400);
+    if (typeof before !== 'string') throw new Refusal('invalid_before', t('before_id must be a card id or null.', 'before_id - id карточки или null.'), 400);
     if (findCard(board, before).stage !== to) {
       throw new Refusal('before_not_in_stage', t(`Card ${before} is not in ${stageTitle(to)}.`, `Карточка ${before} стоит не в ${stageTitle(to)}.`));
     }
@@ -871,7 +900,7 @@ export function deleteCard(board: Board, id: string, gate: Gate = AGENT_GATE): v
 /** The agent has used these journal lines, so they go. An unknown id is refused: removing the wrong line is worse than none. */
 export function ackJournal(board: Board, ids: unknown): number {
   if (!Array.isArray(ids) || ids.length === 0 || ids.some((x) => typeof x !== 'string')) {
-    throw new Refusal('invalid_ids', t('ids must be a non-empty list of journal line ids (J-1, J-2, ...).', 'ids — непустой список номеров строк журнала (J-1, J-2, …).'), 400);
+    throw new Refusal('invalid_ids', t('ids must be a non-empty list of journal line ids (J-1, J-2, ...).', 'ids - непустой список номеров строк журнала (J-1, J-2, …).'), 400);
   }
   const missing = (ids as string[]).filter((x) => !board.journal.some((j) => j.id === x));
   if (missing.length) throw new Refusal('journal_not_found', t(`No such journal lines: ${missing.join(', ')}. Read the journal again.`, `Строк журнала нет: ${missing.join(', ')}. Перечитайте журнал.`), 404);
@@ -883,13 +912,13 @@ export function setWip(board: Board, stage: unknown, limit: unknown, gate: Gate 
   requireHuman(gate, 'Only a human changes a WIP limit.', 'WIP-лимит меняет только человек.');
   if (typeof stage !== 'string' || !isWipStage(stage)) throw new Refusal('not_wip_stage', t('Only Plan and Build have a WIP limit.', 'WIP-лимит есть только у Plan и Build.'));
   if (!isInt(limit) || !wipOk(limit)) {
-    throw new Refusal('invalid_wip', t(`A WIP limit is a whole number from ${LIMITS.wipMin} to ${LIMITS.wipMax}.`, `WIP-лимит — целое число от ${LIMITS.wipMin} до ${LIMITS.wipMax}.`));
+    throw new Refusal('invalid_wip', t(`A WIP limit is a whole number from ${LIMITS.wipMin} to ${LIMITS.wipMax}.`, `WIP-лимит - целое число от ${LIMITS.wipMin} до ${LIMITS.wipMax}.`));
   }
   board.wip[stage] = limit;
 }
 
 export function setAcceptMode(board: Board, mode: unknown, gate: Gate = AGENT_GATE): void {
   requireHuman(gate, 'Only a human decides who may accept work.', 'Кто может принимать работу, решает только человек.');
-  if (!oneOf(ACCEPT_MODES, mode)) throw new Refusal('invalid_accept_by', t('accept_by must be page or word.', 'accept_by — page или word.'), 400);
+  if (!oneOf(ACCEPT_MODES, mode)) throw new Refusal('invalid_accept_by', t('accept_by must be page or word.', 'accept_by - page или word.'), 400);
   board.accept_by = mode;
 }

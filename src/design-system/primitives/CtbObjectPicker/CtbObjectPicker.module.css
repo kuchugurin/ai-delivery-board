@@ -12,7 +12,7 @@
     font-size: var(--component-field-font-size);
     font-weight: var(--component-field-label-weight);
     line-height: var(--font-line-height-snug);
-    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field — see
+    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field - see
        `CtbFieldInfo/withFieldInfo.module.css` for the reason. `max-content` is required: a block label spanning the
        whole field has its right edge AT the field edge, so anchoring to it would bring back the detached icon. */
     inline-size: max-content;
@@ -21,7 +21,7 @@
   }
 
   /* `labelHidden`: the label stays in the DOM and the accessibility tree (so the field keeps its accessible
-     name) but paints nothing — the exact technique CtbSelect / CtbTextField already use, for a control edited
+     name) but paints nothing - the exact technique CtbSelect / CtbTextField already use, for a control edited
      INSIDE a table cell where the column header is the visible label. `display: none` / `visibility: hidden`
      would strip the name from assistive technology. A placeholder is NOT a substitute for a label. */
   .srOnlyLabel {
@@ -43,7 +43,7 @@
     width: 100%;
     min-inline-size: 0;
     height: var(--component-field-height);
-    /* Room at the inline end for the `(i)` when the label is not painted — see `withFieldInfo.module.css`.
+    /* Room at the inline end for the `(i)` when the label is not painted - see `withFieldInfo.module.css`.
        Unset elsewhere, so the shell keeps its plain geometry. */
     padding-inline-end: var(--ctb-field-info-reserve, 0px);
     background: var(--component-field-bg);

@@ -8,11 +8,11 @@ import type { ReactNode } from 'react';
 import styles from './CanvasWorkspace.module.css';
 
 export interface CanvasWorkspaceProps {
-  /** Floating icon toolbar — top-left overlay (create / primary actions). */
+  /** Floating icon toolbar - top-left overlay (create / primary actions). */
   readonly toolbar?: ReactNode;
-  /** Floating controls — top-right overlay (zoom / fit / reset / layers). */
+  /** Floating controls - top-right overlay (zoom / fit / reset / layers). */
   readonly controls?: ReactNode;
-  /** Floating tray dock — bottom overlay (e.g. unplaced items). */
+  /** Floating tray dock - bottom overlay (e.g. unplaced items). */
   readonly tray?: ReactNode;
   /** The canvas / viewport (fills the frame). */
   readonly children: ReactNode;

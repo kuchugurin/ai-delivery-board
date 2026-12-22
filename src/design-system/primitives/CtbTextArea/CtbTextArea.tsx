@@ -1,6 +1,6 @@
-// CtbTextArea — CANDIDATE primitive. React Aria boundary.
+// CtbTextArea - CANDIDATE primitive. React Aria boundary.
 // Multi-line field: Label + TextArea (+ optional description + FieldError).
-// Shares the field geometry of CtbTextField; vertical resize only — not a
+// Shares the field geometry of CtbTextField; vertical resize only - not a
 // full editor surface.
 
 import {

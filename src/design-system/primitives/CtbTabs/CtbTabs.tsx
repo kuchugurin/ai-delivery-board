@@ -1,4 +1,4 @@
-// CtbTabs — CANDIDATE primitive. React Aria boundary.
+// CtbTabs - CANDIDATE primitive. React Aria boundary.
 // Visual rules: NO underline, NO decorative line under the tab row, NO uppercase, NO pill. The active tab is signalled
 // by stronger text colour + weight and a subtle selected surface, and is visually attached to the panel surface below.
 // Inactive tabs use secondary text colour.

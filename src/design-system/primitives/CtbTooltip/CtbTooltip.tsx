@@ -1,11 +1,11 @@
-// CtbTooltip — CANDIDATE primitive. React Aria boundary.
+// CtbTooltip - CANDIDATE primitive. React Aria boundary.
 // A descriptive overlay that appears on hover AND keyboard focus (RAC default),
-// after a short delay. Carries no interactive content — purely informational.
+// after a short delay. Carries no interactive content - purely informational.
 //
 // NOTE: `TooltipTrigger` requires its child to be a focusable element so the
 // tooltip can surface on keyboard focus. Pass a RAC `Button` (or any element
 // that forwards focus/hover props and renders a focusable DOM node) as the
-// single child — a plain styled <div> will not receive focus and the tooltip
+// single child - a plain styled <div> will not receive focus and the tooltip
 // will only appear on hover.
 //
 // TWO KINDS OF TRIGGER (`anchor`). `TooltipTrigger` hands its hover/focus props down through React Aria's
@@ -13,7 +13,7 @@
 // one) reads that context. A canvas object does not: the page draws it as a plain <button> positioned from its
 // own data, and it can never become a CtbButton without inheriting control chrome it must not have.
 // `anchor="element"` wraps such a child in RAC `Focusable`, which clones it with those props and merges the
-// refs. Without it a canvas would be left with the native `title` attribute — a browser tooltip with its own
+// refs. Without it a canvas would be left with the native `title` attribute - a browser tooltip with its own
 // delay, its own OS look and no keyboard surface, i.e. a second visual language for a role the platform has
 // already settled.
 
@@ -31,12 +31,12 @@ export type CtbTooltipPlacement = 'top' | 'bottom' | 'start' | 'end';
 
 /**
  * What the trigger child is:
- *  · `control` (default) — a Design System / React Aria control that already consumes the focusable context;
- *  · `element` — a plain focusable DOM element (e.g. a <button> the page draws on a canvas).
+ *  · `control` (default) - a Design System / React Aria control that already consumes the focusable context;
+ *  · `element` - a plain focusable DOM element (e.g. a <button> the page draws on a canvas).
  */
 export type CtbTooltipAnchor = 'control' | 'element';
 
-/** What React Aria's `Focusable` accepts as its single child — a host element it can clone with the props. */
+/** What React Aria's `Focusable` accepts as its single child - a host element it can clone with the props. */
 type FocusableChild = ComponentProps<typeof Focusable>['children'];
 
 export interface CtbTooltipProps {
@@ -48,7 +48,7 @@ export interface CtbTooltipProps {
   delay?: number;
   /** Placement of the tooltip relative to the trigger. */
   placement?: CtbTooltipPlacement;
-  /** Trigger kind — see CtbTooltipAnchor. Defaults to a Design System control. */
+  /** Trigger kind - see CtbTooltipAnchor. Defaults to a Design System control. */
   anchor?: CtbTooltipAnchor;
   className?: string;
 }
@@ -66,7 +66,7 @@ export function CtbTooltip({
   const portalContainer = useFullscreenPortalContainer();
   return (
     <TooltipTrigger delay={delay}>
-      {/* `Focusable` types its child as a HOST element (a plain <button>, <a>, …) — exactly what
+      {/* `Focusable` types its child as a HOST element (a plain <button>, <a>, …) - exactly what
           `anchor="element"` documents, and what the shared `children: ReactElement` prop cannot express for
           both modes at once. Asserted once, here; React Aria re-checks it at runtime and warns in development
           if the child is not focusable. */}
@@ -78,8 +78,8 @@ export function CtbTooltip({
         className={[styles.tooltip, className].filter(Boolean).join(' ')}
         UNSTABLE_portalContainer={portalContainer}
       >
-        {/* SHARED overlay-arrow pattern — geometrically identical to the one in CtbIconButton.tsx (same 8×8 filled
-            triangle; `fill` closes the path either way). Duplicated on purpose, not a second unique graphic — see the
+        {/* SHARED overlay-arrow pattern - geometrically identical to the one in CtbIconButton.tsx (same 8×8 filled
+            triangle; `fill` closes the path either way). Duplicated on purpose, not a second unique graphic - see the
             note in CtbIconButton.tsx. Keep the two byte-identical. */}
         <OverlayArrow className={styles.arrow}>
           <svg width={8} height={8} viewBox="0 0 8 8" aria-hidden="true">

@@ -44,7 +44,7 @@ All of this changes only what you see, and only in this browser.
 ## Once a week
 
 - Archive what was released. Write one line in Retro: what to do differently.
-- Costs tab: press collect. On the left is what the work has cost and which cards took the most; on the right is what the open
-  cards will cost, and a press on another agent compares.
+- Costs tab: press **Count again**. Look at three things: what waits for your OK, what went past the cards, and what is dearer
+  than usual. Under **Agents** you see what the open work would cost with another one.
 - Trash what has been in Inbox for a month. The reason stays with the card. **Trash** (an icon in the header) shows for each card why, when and by
   whom it was dropped, and everything that was in it.

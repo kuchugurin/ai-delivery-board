@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import {
   AGENT_GATE,
   DATA_CLASSES,
+  LIMITS,
   Refusal,
   STAGES,
   TRACKS,
@@ -22,6 +23,7 @@ import {
   isWipStage,
   moveCard,
   moveRefusal,
+  sectionsOf,
   shelveCard,
   stageCards,
   updateCard,
@@ -55,6 +57,7 @@ type Run = (who: Writer, args: Args, pulls: Pulls) => Json | Promise<Json>;
 const LINE = 160;
 const QUEUE = 10;
 const IN_WORK = 15;
+const SECTIONS = 30;
 const PAGE = 20;
 const PAGE_MAX = 100;
 /** How long an agent waits for GitHub. Then it gets what the board knew before. */
@@ -136,6 +139,8 @@ async function start(who: Writer, _a: Args, pulls: Pulls): Promise<Json> {
     wip: Object.fromEntries(WIP_STAGES.map((s) => [s, `${stageCards(board, s).length} of ${board.wip[s]}`])),
     inbox_top: inbox.slice(0, QUEUE).map((c) => compact({ id: c.id, title: c.title, section: c.section })),
     inbox_total: inbox.length,
+    // A new card joins a topic that is there. Without this list every agent names its own.
+    sections: Object.fromEntries(sectionsOf(board.cards).slice(0, SECTIONS)),
   };
 }
 
@@ -315,7 +320,7 @@ const CARD_FIELDS = {
   track: str('Task size: how much process the work needs. full is what people see as Large, and asks for four documents. An agent can only make it heavier', TRACKS.map((x) => x.id)),
   data_class: str('The most sensitive data the work touches. An agent can only raise it', DATA_CLASSES.map((x) => x.id)),
   ok_owner: str('Who accepts the work'),
-  section: str('Topic of the backlog'),
+  section: str(`Topic of the backlog. Take one from sections of start; a new one is a short topic, up to ${LIMITS.newSection} characters, without dates, reasons or quotes: those go into the record`),
   state: str('What is true about the work now, one line'),
   next: str('What comes next, one line'),
   estimate_tokens: int('Expected spend in tokens. 0 removes the estimate', 0, 1_000_000_000_000),

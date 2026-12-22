@@ -1,4 +1,4 @@
-// CtbBreadcrumbs — CANDIDATE primitive. React Aria boundary.
+// CtbBreadcrumbs - CANDIDATE primitive. React Aria boundary.
 // A compact breadcrumb trail wrapped in a <nav> landmark. The last item is the
 // current page (RAC sets aria-current="page") and is never a link. When the trail
 // exceeds maxItems, the middle collapses into a non-interactive ellipsis item.

@@ -382,7 +382,7 @@ export function remainingOf(card: Pick<CardEconomics, 'actual'>, forecast: Agent
   return { tokens: left, api_usd: forecast.api_usd === null ? null : whole === 0 ? 0 : (forecast.api_usd * left) / whole };
 }
 
-function median(xs: number[]): number {
+export function median(xs: number[]): number {
   if (xs.length === 0) return 0;
   const s = [...xs].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
@@ -447,7 +447,10 @@ function forecastFor(card: Card, agent: AgentProfile, history: HistoryCard[], co
 export interface CardEconomics {
   readonly id: string;
   readonly title: string;
+  readonly section: string;
   readonly track: TrackId;
+  /** When a human accepted it last; `null`: not accepted, or the board does not know when. */
+  readonly accepted_at: string | null;
   /** The stage on the board, `archive` or `trash`; `null`: the card is gone (deleted), but its spend remains. */
   readonly place: string | null;
   readonly actual: Spend;
@@ -463,6 +466,13 @@ export interface TrackStat {
   readonly median_api_usd: number;
 }
 
+/** What the sessions that ended in this week cost. */
+export interface WeekSpend {
+  /** Monday, YYYY-MM-DD. */
+  readonly start: string;
+  readonly api_usd: number;
+}
+
 export interface EconomicsReport {
   readonly tenant: string;
   readonly config: EconomicsConfig;
@@ -472,10 +482,30 @@ export interface EconomicsReport {
   readonly unattributed: Spend;
   readonly total: Spend;
   readonly tracks: TrackStat[];
+  /** Oldest first, only the weeks with spend. */
+  readonly weeks: WeekSpend[];
+}
+
+/** The Monday of the week of a date, YYYY-MM-DD. */
+export function mondayOf(iso: string): string {
+  const day = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return day.toISOString().slice(0, 10);
+}
+
+function weeksOf(ledger: UsageLedger, config: EconomicsConfig): WeekSpend[] {
+  const weeks = new Map<string, number>();
+  for (const s of ledger.sessions) {
+    const usd = s.parts.reduce((sum, p) => sum + (p.cost_usd ?? priceTokens(p.tokens, config.models[p.model]) ?? 0), 0);
+    // A log cut short may have no time of its last answer.
+    const at = s.ended_at || s.started_at;
+    if (usd > 0 && DATE_RE.test(at.slice(0, 10))) weeks.set(mondayOf(at), (weeks.get(mondayOf(at)) ?? 0) + usd);
+  }
+  return [...weeks].sort(([a], [b]) => (a < b ? -1 : 1)).map(([start, api_usd]) => ({ start, api_usd }));
 }
 
 /** A card with spend joins the forecast history once it is accepted: Release, Retro or the archive. */
-const isAccepted = (place: string) => place === 'archive' || ACCEPTED_STAGES.includes(place as Card['stage']);
+export const isAccepted = (place: string) => place === 'archive' || ACCEPTED_STAGES.includes(place as Card['stage']);
 
 export function economicsReport(tenant: string, board: Board, ledger: UsageLedger, config: EconomicsConfig): EconomicsReport {
   const { byCard: spend, total } = spendOf(ledger, config, tenant);
@@ -491,7 +521,9 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
   const cards: CardEconomics[] = all.map(({ card, place }) => ({
     id: card.id,
     title: card.title,
+    section: card.section,
     track: card.track,
+    accepted_at: isAccepted(place) ? (card.history.filter((h) => h.to === 'release').at(-1)?.at ?? null) : null,
     place,
     actual: spend.get(card.id) ?? emptySpend(),
     estimate_tokens: card.estimate_tokens ?? null,
@@ -500,7 +532,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
   // Spend on ids that are no longer on the board (deleted): the money is gone, so it is shown.
   const known = new Set(all.map((x) => x.card.id));
   for (const [id, s] of spend) {
-    if (id !== '' && !known.has(id)) cards.push({ id, title: '', track: 'small', place: null, actual: s, estimate_tokens: null, forecast: [] });
+    if (id !== '' && !known.has(id)) cards.push({ id, title: '', section: '', track: 'small', accepted_at: null, place: null, actual: s, estimate_tokens: null, forecast: [] });
   }
 
   const tracks: TrackStat[] = (['trivial', 'small', 'full'] as const).map((track) => {
@@ -516,6 +548,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     unattributed: spend.get('') ?? emptySpend(),
     total,
     tracks,
+    weeks: weeksOf(ledger, config),
   };
 }
 
@@ -532,9 +565,12 @@ export function formatTokens(n: number): string {
 
 /** "$12.40", "$0.03", "<$0.01". */
 export function formatUsd(v: number | null): string {
-  if (v === null) return '—';
+  if (v === null) return '-';
   if (v > 0 && v < 0.01) return t('<$0.01', '<$0,01');
   return `$${v.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+/** For a glance: "$1,137", "$14", "$0.40": cents only where there is nothing else. */
+export const formatUsdShort = (v: number | null): string => (v === null || (v > 0 && v < 1) ? formatUsd(v) : `$${v.toLocaleString(locale(), { maximumFractionDigits: 0 })}`);
 
 export const billingTitle = (b: Billing): string => (b === 'subscription' ? t('subscription', 'подписка') : 'API');

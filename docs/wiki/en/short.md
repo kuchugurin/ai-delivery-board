@@ -14,6 +14,18 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | Release | **You** | The work is accepted. Press Commit in the card window, then the cloud at the top | |
 | Retro | **You** | Write down what you learned. You may skip it and put the card in the archive at once | |
 
+## Projects
+
+| Question | Answer |
+|---|---|
+| What is a project? | A folder on your computer. The board takes the folders that lie next to its own |
+| How do I add one to the list? | <!--edit--> The pencil next to the project name: tick the folder |
+| How do I make a new one? | Create a folder next to the board, or clone a repository there. It is under the pencil at once |
+| Where are its cards? | In the project itself, in its folder `board`. It appears with the first card |
+| How do I connect an agent to it? | In the folder of the board: `npm run connect -- <project> --write`, then start the agent again |
+| How do I take it off the list? | <!--edit--> Untick it. The cards stay: tick it again and they are back |
+| My projects are in another folder | Start the board with `KANBAN_PROJECTS_ROOT` set to that folder. How to write it is in the README |
+
 ## Where to press
 
 | You want to | Where |
@@ -23,12 +35,11 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | Edit, move or put away | <!--more--> The three dots on the card, or the right mouse button |
 | See only some of the cards | <!--filter--> Filter |
 | Switch the colours off | <!--palette--> Colours of the cards |
-| Rows, zoom, what the cards say | <!--view--> View |
+| Rows, groups, zoom, what the cards say | <!--view--> View |
 | Bring a card back | <!--archive--> Archive and Trash at the top |
 | Change a limit, let agents accept | <!--edit--> The pencil at Plan, Build and Release; it comes with the mouse |
 | Learn what was done without you | The tab What's new |
-| Learn what it costs | The tab Costs: spent on the left, forecast on the right |
-| Connect an agent | In the folder of the board: `npm run connect -- <project> --write`, then start the agent again |
+| Learn what it costs | The tab Costs: the usual price of a task, where the money went, what is ahead |
 
 ## Icons and words
 

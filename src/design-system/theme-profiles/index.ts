@@ -1,4 +1,4 @@
-// Theme profiles — CANDIDATE platform capability (architecture only).
+// Theme profiles - CANDIDATE platform capability (architecture only).
 // Public boundary: schema, allowed slots, validation/contrast, demo profiles and the
 // CSS-variable mapping. The application owns runtime selection and applies validated
 // overrides at its root boundary. Not stable; there is no full editor yet.

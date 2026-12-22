@@ -67,7 +67,7 @@ export function Guide() {
         description={lead}
         footer={
           <>
-            <span className={styles.more}>{t('More in the folder of the board: docs/wiki/en', 'Подробнее — в папке доски: docs/wiki/ru')}</span>
+            <span className={styles.more}>{t('More in the folder of the board: docs/wiki/en', 'Подробнее - в папке доски: docs/wiki/ru')}</span>
             <CtbButton variant="primary" onPress={() => setOpen(false)}>
               {t('Close', 'Закрыть')}
             </CtbButton>

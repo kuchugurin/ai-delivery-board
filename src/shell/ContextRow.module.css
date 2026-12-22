@@ -1,7 +1,7 @@
 @layer components {
   /* Top-anchored control lanes: the breadcrumbs (left) and the shell controls
      (right) each occupy their own canonical control lane. The row is flex-start so a
-     narrow workspace that wraps the breadcrumbs grows the LEFT lane only — the right
+     narrow workspace that wraps the breadcrumbs grows the LEFT lane only - the right
      controls (opener / fullscreen) stay pinned to the lane centreline and never drift
      from the rail and panel toggles. No vertical padding: the lanes provide the
      height, and the bottom hairline sits outside the lane content box. */

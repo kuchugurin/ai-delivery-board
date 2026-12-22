@@ -44,7 +44,7 @@
     cursor: not-allowed;
   }
 
-  /* Calm count badge — a small NEUTRAL pill (open-items count). Never a severity/alert colour. Drawn INSIDE the
+  /* Calm count badge - a small NEUTRAL pill (open-items count). Never a severity/alert colour. Drawn INSIDE the
      button's border box: whatever contains the control clips what is drawn around it, so a pill hanging outside on
      negative insets is cut by the edge of a toolbar and overlaps the icon beside it. The accessible name carries the
      count too. */

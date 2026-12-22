@@ -16,7 +16,7 @@ export const DEMO_THEME_PROFILES: readonly ThemeProfile[] = [
       return t('System profile', 'Системный профиль');
     },
     get description() {
-      return t('No overrides: the base light or dark theme as it is.', 'Без переопределений — базовая светлая/тёмная тема как есть.');
+      return t('No overrides: the base light or dark theme as it is.', 'Без переопределений - базовая светлая/тёмная тема как есть.');
     },
     baseThemes: ['light', 'dark'],
     slots: {},
@@ -64,7 +64,7 @@ export const DEMO_THEME_PROFILES: readonly ThemeProfile[] = [
       return t('Cold blue', 'Холодный синий');
     },
     get description() {
-      return t('A cool blue accent. Light base only.', 'Прохладный синий акцент. В этом срезе — только светлая база.');
+      return t('A cool blue accent. Light base only.', 'Прохладный синий акцент. В этом срезе - только светлая база.');
     },
     baseThemes: ['light'],
     get ownerNote() {

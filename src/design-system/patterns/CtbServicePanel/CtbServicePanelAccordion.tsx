@@ -1,9 +1,9 @@
-// CtbServicePanelAccordion — CANDIDATE content primitive for the right service panel.
+// CtbServicePanelAccordion - CANDIDATE content primitive for the right service panel.
 //
 // A canonical VERTICAL accordion that structures panel content into collapsible sections
 // (e.g. how-to / methodology / selected item / diagnostics / trace / downstream / constraints).
 // Multi-open: every section seeds its own default-open state and re-seeds when `resetKey` changes
-// (e.g. when the selected item changes). Presentation-only — no business content, no inputs, no
+// (e.g. when the selected item changes). Presentation-only - no business content, no inputs, no
 // record editor. Consumers structure their panel content with this so no route invents its
 // own panel disclosure layout. Accessible: each header is a real <button aria-expanded aria-controls>
 // inside a heading; each body is a labelled region toggled with the `hidden` attribute.
@@ -37,7 +37,7 @@ const seedOpen = (items: readonly CtbServicePanelAccordionItem[]): Set<string> =
 export function CtbServicePanelAccordion({ items, resetKey, className }: CtbServicePanelAccordionProps) {
   const baseId = useId();
   const [openIds, setOpenIds] = useState<Set<string>>(() => seedOpen(items));
-  // Re-seed from defaultOpen when the reset key changes — the React-recommended "adjust state during
+  // Re-seed from defaultOpen when the reset key changes - the React-recommended "adjust state during
   // render" pattern (no effect): e.g. selecting a different worksheet item re-opens the right sections.
   const [prevKey, setPrevKey] = useState(resetKey);
   if (resetKey !== prevKey) {

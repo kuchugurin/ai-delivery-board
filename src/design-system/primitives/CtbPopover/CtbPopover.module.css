@@ -14,7 +14,7 @@
     cursor: pointer;
   }
 
-  /* ACTION ICON — the same look as `CtbIconButton`, to the pixel: control size, radius, transparent border, background
+  /* ACTION ICON - the same look as `CtbIconButton`, to the pixel: control size, radius, transparent border, background
      only under the pointer. The icon has no frame of its own: a frame reads as an input field around an icon. */
   .triggerIcon {
     display: inline-flex;

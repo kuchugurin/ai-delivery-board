@@ -1,4 +1,4 @@
-// CtbErrorState — CANDIDATE state pattern. A restrained inline error block (not
+// CtbErrorState - CANDIDATE state pattern. A restrained inline error block (not
 // oversized): a decorative alert glyph, a title, optional description, and an
 // optional recovery action. Domain-agnostic; copy is supplied by the consumer.
 

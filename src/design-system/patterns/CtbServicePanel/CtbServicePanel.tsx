@@ -1,4 +1,4 @@
-// CtbServicePanel — CANDIDATE pattern. The single right-hand surface of the platform: the card of the selected record,
+// CtbServicePanel - CANDIDATE pattern. The single right-hand surface of the platform: the card of the selected record,
 // its context and its editor.
 // It is a FLOATING WINDOW (`CtbFloatingWindow`), not a docked column: a docked panel shares the width with the working
 // surface, so opening a card squeezes the register behind it.
@@ -22,7 +22,7 @@ export interface CtbServicePanelProps {
   title: string;
   /** Optional short neutral context line under the title. */
   contextLine?: string;
-  /** Window position and size — held and remembered by the shell. */
+  /** Window position and size - held and remembered by the shell. */
   geometry: CtbWindowGeometry;
   minWidth: number;
   maxWidth: number;

@@ -125,7 +125,7 @@
         "to": { "$ref": "#/$defs/place" },
         "before": { "type": ["string", "null"] },
         "reason": { "type": ["string", "null"] },
-        "text": { "type": "string", "description": "The same line in words: \"20.10.2026 14:03 — K-002 (…): Plan → Build\"." }
+        "text": { "type": "string", "description": "The same line in words: \"20.10.2026 14:03 - K-002 (…): Plan → Build\"." }
       }
     }
   }

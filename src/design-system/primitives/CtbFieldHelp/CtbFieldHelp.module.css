@@ -1,5 +1,5 @@
 @layer components {
-  /* Quiet (i) trigger: blends with the surface — no border, no filled square. A calm
+  /* Quiet (i) trigger: blends with the surface - no border, no filled square. A calm
      muted glyph that brightens on hover/focus, sized to sit on the label's line. */
   .trigger {
     display: inline-flex;
@@ -35,7 +35,7 @@
     justify-content: center;
   }
 
-  /* Popover panel — anchored near the field (RAC collision flip/shift), capped width. */
+  /* Popover panel - anchored near the field (RAC collision flip/shift), capped width. */
   .popover {
     max-inline-size: min(22rem, 86vw);
     background: var(--component-popover-bg);

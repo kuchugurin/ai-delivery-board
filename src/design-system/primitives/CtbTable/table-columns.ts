@@ -1,4 +1,4 @@
-// CtbTable — arithmetic of the COLUMN WINDOW. Pure, without DOM or React, for the same reason as the row window: jsdom
+// CtbTable - arithmetic of the COLUMN WINDOW. Pure, without DOM or React, for the same reason as the row window: jsdom
 // has no layout, so "which columns are visible now" cannot be tested through real scrolling.
 // WHY. The cost of a re-render is linear in the number of CELLS, about 0.4 ms each. The row window limits one factor;
 // in a wide table (dozens of columns, of which a third fits the screen) the other one makes every scroll step render
@@ -23,7 +23,7 @@ export interface CtbColumnWindow {
 }
 
 /**
- * Parse a declared width into pixels. `null` — the width is not in pixels (`auto`, `minmax(...)`, `1fr`).
+ * Parse a declared width into pixels. `null` - the width is not in pixels (`auto`, `minmax(...)`, `1fr`).
  * Column virtualisation must KNOW the widths: the position of a column is the sum of the previous ones. A guess would
  * silently shift every column to the right.
  */
@@ -35,7 +35,7 @@ export function ctbColumnWidthPx(width: string | undefined): number | null {
 
 /**
  * Compute the column window.
- * `widths` — widths of ALL columns in order, including the frozen ones; `frozen` — how many leading columns are frozen
+ * `widths` - widths of ALL columns in order, including the frozen ones; `frozen` - how many leading columns are frozen
  * (they are never virtualised: they are always on the screen). A `null` among the widths means "cannot be computed":
  * no window is built and all columns are drawn.
  * Columns do not need as much overscan as rows: they are wider and fewer, and one extra on each side covers smooth
@@ -51,7 +51,7 @@ export function ctbColumnWindow(
   const px = widths as readonly number[];
   const start = Math.max(0, Math.min(frozen, px.length));
   if (start >= px.length) return null;
-  // The visible width is not measured yet (first frame, hidden tab) — no window: everything is drawn rather than an
+  // The visible width is not measured yet (first frame, hidden tab) - no window: everything is drawn rather than an
   // invented part.
   if (clientWidth <= 0) return null;
 

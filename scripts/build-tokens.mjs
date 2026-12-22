@@ -1,4 +1,4 @@
-// Design system — Style Dictionary token build.
+// Design system - Style Dictionary token build.
 //
 // Produces deterministic generated outputs (no timestamps). References are
 // emitted as CSS custom-property references (var(--ref)) so the cascade
@@ -18,7 +18,7 @@ const SRC = resolve(TOKENS_DIR, 'source');
 export const DEFAULT_OUT = resolve(TOKENS_DIR, 'generated');
 
 const HEADER = [
-  '/* GENERATED FILE — DO NOT EDIT BY HAND.',
+  '/* GENERATED FILE - DO NOT EDIT BY HAND.',
   '   Regenerate with: npm run tokens',
   '   Source: src/design-system/foundations/tokens/source',
   '   Pipeline: Style Dictionary (deterministic, no timestamps). */',

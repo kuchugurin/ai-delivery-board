@@ -1,4 +1,4 @@
-// CtbTable — CANDIDATE primitive. React Aria table semantics (no TanStack).
+// CtbTable - CANDIDATE primitive. React Aria table semantics (no TanStack).
 // Generic, data-driven; no business adapters, no editing, no pagination.
 // Visual rules: strong heading text + one strong line under the heading row,
 // almost-invisible row separators, no vertical grid lines, no outer frame,
@@ -48,13 +48,13 @@ export interface CtbTableColumn {
   /**
    * Keep `label` as the column's accessible name but stop it being painted, so the column is sized by `width`
    * instead of by its text. For icon-only action columns: assistive technology still announces the column, the
-   * header is never empty, and no second header is introduced. Default false — existing columns are unaffected.
+   * header is never empty, and no second header is introduced. Default false - existing columns are unaffected.
    */
   labelHidden?: boolean;
   /**
    * Let this column's HEADER wrap onto a second line. Default false: a header stays on one line, which is what keeps a
    * scrolling register scannable.
-   * It exists for the opposite sizing intent — a table whose tracks are flexible (`minmax(px, fr)`) so it FITS its
+   * It exists for the opposite sizing intent - a table whose tracks are flexible (`minmax(px, fr)`) so it FITS its
    * container instead of scrolling sideways. There a one-line header is a floor: a two-word header would hold ~150px
    * open in a track that has 100px to give, and the text would spill over its neighbour. Wrapping lowers that floor to
    * the longest single word. Per COLUMN, not per table: only the long headers need it.
@@ -87,7 +87,7 @@ export interface CtbTableSort {
 export type CtbTableSelection = 'all' | Set<string>;
 
 /**
- * SELECTED RANGE — a rectangle named by ids, not coordinates.
+ * SELECTED RANGE - a rectangle named by ids, not coordinates.
  * Ids on purpose: a row index is its place in the DRAWN set and changes with scrolling, filtering or sorting. Whatever
  * a consumer computes over the range must be computed over records, not over places on the screen.
  */
@@ -113,7 +113,7 @@ export interface CtbTableProps {
   /**
    * OPT-IN (default false): fixed column header + vertical scrolling ONLY inside the body rowgroup.
    *
-   * Still exactly one React Aria Table, one collection, one column model, one header — the body rowgroup simply
+   * Still exactly one React Aria Table, one collection, one column model, one header - the body rowgroup simply
    * becomes the single vertical scroll viewport instead of the outer wrapper. Header and body share ONE column
    * track computation via CSS subgrid, so they cannot drift. Callers must give the table a bounded height
    * (e.g. a `minmax(0, 1fr)` grid row); the header takes `auto`, the body takes the rest.
@@ -126,7 +126,7 @@ export interface CtbTableProps {
   /**
    * Optional stable data attributes for one row, e.g. `{ 'data-x-record': row.id }`.
    *
-   * A row is one record, and a consumer needs to address that record — for automation, for a test, for a
+   * A row is one record, and a consumer needs to address that record - for automation, for a test, for a
    * scoped selector. Cells cannot carry it: a fact spans several cells, so hanging the hook on one of them
    * would silently narrow what "the row" means. Returned keys are spread onto the row element as-is; the
    * table itself reads none of them and holds no opinion about their naming.
@@ -155,7 +155,7 @@ export interface CtbTableProps {
    */
   cellSelection?: boolean;
   /**
-   * What is selected, by row and column ids. `null` — the selection is cleared.
+   * What is selected, by row and column ids. `null` - the selection is cleared.
    * Called when the GESTURE ENDS (mouse button released, key pressed), not for every cell passed: one drag crosses
    * hundreds of cells, and calling the consumer for each would bring back the very re-render that painting on the DOM
    * avoids.
@@ -211,7 +211,7 @@ export interface CtbTableProps {
  * Offsets of the frozen columns: `left` for each, the sum of the declared widths of the previous ones. No second
  * column model: the same `width` that already defines the grid tracks.
  * The sum is done in `calc`, not in numbers: a width is a CSS string (`220px`, `minmax(96px, 1.3fr)`), and parsing it
- * into pixels would mean an own CSS parser for something the browser does itself. `null` at a position — a column with
+ * into pixels would mean an own CSS parser for something the browser does itself. `null` at a position - a column with
  * no declared width: the freezing stops there, because the offset of all the next ones is unknown.
  */
 export function ctbFrozenOffsets(columns: CtbTableColumn[], count: number): (string | null)[] {
@@ -221,7 +221,7 @@ export function ctbFrozenOffsets(columns: CtbTableColumn[], count: number): (str
     offsets.push(widths.length === 0 ? '0px' : `calc(${widths.join(' + ')})`);
     const width = columns[i].width;
     if (width === undefined) {
-      // No width — nothing more to compute. This column is still frozen (its offset is known), the next ones are not.
+      // No width - nothing more to compute. This column is still frozen (its offset is known), the next ones are not.
       for (let j = i + 1; j < Math.min(count, columns.length); j += 1) offsets.push(null);
       return offsets;
     }
@@ -249,7 +249,7 @@ function ctbPaintCellSelection(
   const walk = (rect: CtbCellRect, visit: (cell: Element, row: number, column: number) => void): void => {
     for (let row = rect.top; row <= rect.bottom; row += 1) {
       const rowEl = rowEls.get(row);
-      if (rowEl === undefined) continue; // the row is not drawn (row window) — nothing to paint
+      if (rowEl === undefined) continue; // the row is not drawn (row window) - nothing to paint
       for (let column = rect.left; column <= rect.right; column += 1) {
         const cell = rowEl.children[column];
         if (cell !== undefined) visit(cell, row, column);
@@ -279,7 +279,7 @@ function ctbPaintCellSelection(
 }
 
 /**
- * ONE derived column-track string, generated from the SAME `columns` the header and body already render — never
+ * ONE derived column-track string, generated from the SAME `columns` the header and body already render - never
  * a second column model and never a per-consumer template in CSS. A column keeps its declared `width`; the rest
  * stay content-sized (`auto`), which is what `table-layout: auto` did before.
  */
@@ -362,7 +362,7 @@ export function CtbTable({
 
   /**
    * The columns that are ACTUALLY drawn: frozen, left spacer, visible, right spacer. Below this point `columns` is not
-   * used at all — not in the grid tracks, the header or the cells: there is one column model, and this is it.
+   * used at all - not in the grid tracks, the header or the cells: there is one column model, and this is it.
    */
   const drawnColumns: CtbTableColumn[] =
     columnWin === null
@@ -405,10 +405,10 @@ export function CtbTable({
      scrollbar and their tracks cannot diverge. */
 
   // In opt-in mode the body rowgroup IS the scroll viewport, so it should carry an accessible name. React Aria's
-  // TableBody does not forward aria-label to the <tbody>, so it is applied to the real element after render —
+  // TableBody does not forward aria-label to the <tbody>, so it is applied to the real element after render -
   // naming the existing rowgroup, never adding a second element or a duplicate role. React Aria builds its
   // collection in a first pass and emits the real <tbody> in a second internal commit that does not re-render
-  // this component, so the name is applied as soon as the element appears and the observer then disconnects —
+  // this component, so the name is applied as soon as the element appears and the observer then disconnects -
   // it watches only for that one element, never rows or cells, and never runs again.
   useEffect(() => {
     const root = rootRef.current;
@@ -536,7 +536,7 @@ export function CtbTable({
       if (notify) emit();
     };
 
-    /** Where the cell under the pointer is. `null` — not a data cell (a header, an empty state). */
+    /** Where the cell under the pointer is. `null` - not a data cell (a header, an empty state). */
     const locate = (target: EventTarget | null): CtbCellPoint | null => {
       if (!(target instanceof Element)) return null;
       const cell = target.closest('th, td');
@@ -609,7 +609,7 @@ export function CtbTable({
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       /* KEYS IN A FIELD BELONG TO THE FIELD. The listener is native and stands on the table root: it sees the key
-         before React and, by stopping propagation, would cancel the handler of an open editor — Escape would not
+         before React and, by stopping propagation, would cancel the handler of an open editor - Escape would not
          cancel the value and arrows would not move the caret inside it. */
       if (
         event.target instanceof Element &&
@@ -648,7 +648,7 @@ export function CtbTable({
       root.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerup', onPointerUp);
       root.removeAttribute('data-ctb-cell-dragging');
-      // The mode was switched off or the table unmounted — the frame goes with it instead of staying on the cells.
+      // The mode was switched off or the table unmounted - the frame goes with it instead of staying on the cells.
       ctbPaintCellSelection(root, paintedRef.current, null, null);
       cursorRef.current = null;
       paintedRef.current = null;
@@ -683,7 +683,7 @@ export function CtbTable({
   const frozen = bodyScroll && frozenColumns > 0 ? ctbFrozenOffsets(drawnColumns, frozenColumns) : [];
   const lastFrozen = frozen.reduce((last, offset, i) => (offset === null ? last : i), -1);
 
-  /** Attributes of a frozen cell — the same for the header and the data cell: it is one column. */
+  /** Attributes of a frozen cell - the same for the header and the data cell: it is one column. */
   const frozenProps = (index: number): Record<string, unknown> => {
     const offset = frozen[index];
     if (offset === undefined || offset === null) return {};
@@ -750,7 +750,7 @@ export function CtbTable({
   const hasEdge = (index: number) => resizable && drawnColumns[index]?.fixed !== true && drawnColumns[index + 1] !== undefined && drawnColumns[index + 1].fixed !== true;
 
   /**
-   * The place of a row in the DRAWN set — the cell cursor finds a cell by it without asking React. Built ONLY in its
+   * The place of a row in the DRAWN set - the cell cursor finds a cell by it without asking React. Built ONLY in its
    * own mode: a table without it must not pay for a map over hundreds of rows on every render.
    */
   const rowIndex = cellSelection ? new Map(items.map((row, index) => [row.id, index])) : null;
@@ -783,7 +783,7 @@ export function CtbTable({
           bodyScroll
             ? ({
                 '--ctb-table-cols': columnTracks(drawnColumns),
-                // WINDOW SPACERS: the place of rows that are not drawn now. They keep the scrollbar length right —
+                // WINDOW SPACERS: the place of rows that are not drawn now. They keep the scrollbar length right -
                 // without them a list of five hundred rows would claim to be sixty rows tall.
                 '--ctb-rows-before': `${spacers.before}px`,
                 '--ctb-rows-after': `${spacers.after}px`,
@@ -815,7 +815,7 @@ export function CtbTable({
               data-label-wrap={col.labelWrap ? 'true' : undefined}
               data-group={col.group ? groupEdges.get(col.id) : undefined}
               // In grid mode the declared `width` IS the column's grid TRACK (see `columnTracks`), so putting it
-              // on the header cell as well would be a second, weaker copy of the same fact — and an invalid one
+              // on the header cell as well would be a second, weaker copy of the same fact - and an invalid one
               // for any track value that is not a plain length (`minmax(96px, 1.3fr)`). Native table mode keeps
               // it, because there the header cell is the only place a column width can be stated.
               style={!bodyScroll && col.width ? { width: col.width } : undefined}

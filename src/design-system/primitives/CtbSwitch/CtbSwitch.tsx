@@ -1,4 +1,4 @@
-// CtbSwitch — CANDIDATE primitive. React Aria boundary.
+// CtbSwitch - CANDIDATE primitive. React Aria boundary.
 // A binary on/off toggle. Keyboard operable; the label is clickable.
 
 import type { ReactNode } from 'react';

@@ -1,4 +1,4 @@
-// CtbFormSection — CANDIDATE composite. Groups form fields under an optional
+// CtbFormSection - CANDIDATE composite. Groups form fields under an optional
 // heading + description and arranges them in a responsive 1- or 2-column grid.
 // Presentational and domain-agnostic; it owns no form state.
 

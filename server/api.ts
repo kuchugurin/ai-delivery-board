@@ -153,13 +153,13 @@ function version(body: Json, query: Query): unknown {
   const q = query.get('base_version');
   if (q === null) return undefined;
   const n = Number(q);
-  if (!Number.isInteger(n)) throw new Refusal('invalid_version', t('base_version must be an integer.', 'base_version — целое число.'), 400);
+  if (!Number.isInteger(n)) throw new Refusal('invalid_version', t('base_version must be an integer.', 'base_version - целое число.'), 400);
   return n;
 }
 
 function humanOnly(actor: Actor): void {
   if (actor !== 'human') {
-    throw new Refusal('human_only', t('Commit and push are made by a human on the board page, not by a script.', 'Коммит и отправка — только рукой человека со страницы доски, не из скрипта.'), 403);
+    throw new Refusal('human_only', t('Commit and push are made by a human on the board page, not by a script.', 'Коммит и отправка - только рукой человека со страницы доски, не из скрипта.'), 403);
   }
 }
 
@@ -397,7 +397,7 @@ async function handle(store: Store, options: Services, req: IncomingMessage, res
   try {
     const guard = localOnly(req);
     if (!guard.host) return send(res, 403, error('bad_host', t('The board answers only on 127.0.0.1.', 'Доска отвечает только на 127.0.0.1.')));
-    if (method !== 'GET' && !guard.origin) return send(res, 403, error('bad_origin', t('Writes come only from the board page or without Origin.', 'Запись — только со страницы доски или без Origin.')));
+    if (method !== 'GET' && !guard.origin) return send(res, 403, error('bad_origin', t('Writes come only from the board page or without Origin.', 'Запись - только со страницы доски или без Origin.')));
     const token = req.headers['x-kanban-session'];
     const fromPage = req.headers.origin !== undefined;
     const signedIn = options.sessions?.valid(typeof token === 'string' ? token : undefined) ?? false;
@@ -462,7 +462,7 @@ async function session({ sessions, signIn }: Services, req: IncomingMessage, res
   }
   if (method !== 'POST') return send(res, 405, error('method', t('This method is not supported.', 'Метод не поддерживается.')));
   if (!sessions || req.headers.origin === undefined) {
-    return send(res, 403, error('human_only', t('Sign-in is for a human on the board page.', 'Вход — для человека на странице доски.')));
+    return send(res, 403, error('human_only', t('Sign-in is for a human on the board page.', 'Вход - для человека на странице доски.')));
   }
   const given = await readBody(req);
   let opened: string;
@@ -480,7 +480,7 @@ async function session({ sessions, signIn }: Services, req: IncomingMessage, res
 async function signInWays({ signIn: ways, sessions }: Services, req: IncomingMessage, res: ServerResponse, method: string, path: string, signedIn: boolean, token: string | undefined): Promise<void> {
   if (method === 'GET' && path === '/api/sign-in') return send(res, 200, { ...ways.ways() });
   const origin = req.headers.origin;
-  if (origin === undefined) return send(res, 403, error('human_only', t('Sign-in is for a human on the board page.', 'Вход — для человека на странице доски.')));
+  if (origin === undefined) return send(res, 403, error('human_only', t('Sign-in is for a human on the board page.', 'Вход - для человека на странице доски.')));
   if (method === 'POST' && path === '/api/sign-in/challenge') return send(res, 200, { challenge: ways.challenge() });
   if (!signedIn) return send(res, 401, error('sign_in_required', t('Sign in first.', 'Сначала войдите.')));
   const device = /^\/api\/sign-in\/devices\/([\w-]+)$/.exec(path)?.[1];

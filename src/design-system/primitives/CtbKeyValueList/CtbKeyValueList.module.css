@@ -1,7 +1,7 @@
 @layer components {
   /* Two aligned columns: the label column sizes to its widest label (shared across all rows via one grid), the value
      column takes the remaining space and wraps. No enclosing card, no fill, no zebra, no separators. The list responds
-     to its OWN container width — at a narrow panel each fact stays one row, label and value stay distinct, and long
+     to its OWN container width - at a narrow panel each fact stays one row, label and value stay distinct, and long
      values wrap in the value column without overlapping the label.
      One grid aligns ONE list. A panel holding several lists gets as many value columns as it has lists, and the eye
      reads several tables instead of one. `--ctb-key-value-label-column` is the hook that fixes that: a container sets
@@ -31,7 +31,7 @@
     overflow-wrap: anywhere;
   }
 
-  /* Optional semantic value tone — existing status/text tokens only, never a decorative hue. */
+  /* Optional semantic value tone - existing status/text tokens only, never a decorative hue. */
   .value[data-tone='muted'] {
     color: var(--semantic-color-text-muted);
   }

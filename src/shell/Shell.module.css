@@ -75,6 +75,12 @@
     color: var(--semantic-color-text-secondary);
   }
 
+  /* A path has no spaces to break at. */
+  .projectRoot {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   .projectError {
     overflow-wrap: anywhere;
     color: var(--semantic-color-status-critical-fg);

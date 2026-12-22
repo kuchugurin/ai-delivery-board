@@ -52,7 +52,7 @@ function forecastBasis(data: CardEconomics): string {
   if (bases.has('all')) {
     return t(`median of all accepted cards: there are fewer than ${MIN_HISTORY} of size ${track}.`, `медиана всех принятых карточек: размера ${track} среди них меньше ${MIN_HISTORY}.`);
   }
-  const own = bases.has('agent_track') ? t('; an agent with enough such tasks of its own uses those', '; у агента, у которого таких задач достаточно, — по ним') : '';
+  const own = bases.has('agent_track') ? t('; an agent with enough such tasks of its own uses those', '; у агента, у которого таких задач достаточно, - по ним') : '';
   return `${t(`median of accepted cards of size ${track}`, `медиана принятых карточек размера ${track}`)}${own}.`;
 }
 
@@ -126,12 +126,12 @@ export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
   const how =
     t(
       'Actual comes from the agent logs: session tokens go to the card the agent touched next through the board API. ',
-      'Факт — из логов агентов: токены сессии отходят карточке, которую агент тронул через API доски следующей. ',
+      'Факт - из логов агентов: токены сессии отходят карточке, которую агент тронул через API доски следующей. ',
     ) +
-    (forecast && data ? `${t('Forecast:', 'Прогноз —')} ${forecastBasis(data)} ` : '') +
+    (forecast && data ? `${t('Forecast:', 'Прогноз -')} ${forecastBasis(data)} ` : '') +
     t(
       'Amounts are at API prices; a subscription does not pay per token, so its number is for comparison.',
-      'Суммы — по цене API; у подписки за токены не платим, её цифра — для сравнения.',
+      'Суммы - по цене API; у подписки за токены не платим, её цифра - для сравнения.',
     );
   return (
     <section className={kanban.viewSection} aria-label={t('Economics', 'Экономика')} data-kanban-economics={data?.id}>

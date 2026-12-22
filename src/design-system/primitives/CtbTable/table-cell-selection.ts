@@ -1,4 +1,4 @@
-// CtbTable — arithmetic of the CELL CURSOR: selecting a rectangle of cells, as in Excel.
+// CtbTable - arithmetic of the CELL CURSOR: selecting a rectangle of cells, as in Excel.
 // PURE, without DOM or React: everything here is integer geometry (where the anchor is, where the focus is, which
 // cells are inside, which edges to draw), and testing it through a rendered table would test React Aria instead of
 // this logic. Work with elements lives in `CtbTable.tsx`.
@@ -44,7 +44,7 @@ export interface CtbCellEdges {
 
 const clamp = (value: number, max: number): number => Math.max(0, Math.min(value, max));
 
-/** Clamp a point to the grid. `null` — there is no grid and nowhere for the cursor to stand. */
+/** Clamp a point to the grid. `null` - there is no grid and nowhere for the cursor to stand. */
 export function ctbClampPoint(point: CtbCellPoint, bounds: CtbGridBounds): CtbCellPoint | null {
   if (bounds.rows <= 0 || bounds.columns <= 0) return null;
   return { row: clamp(point.row, bounds.rows - 1), column: clamp(point.column, bounds.columns - 1) };
@@ -97,7 +97,7 @@ export function ctbCellEdges(rect: CtbCellRect, row: number, column: number): Ct
   };
 }
 
-/** The edges as one string — this is how they go into an attribute and are read by the `~=` selector. */
+/** The edges as one string - this is how they go into an attribute and are read by the `~=` selector. */
 export function ctbCellEdgeToken(edges: CtbCellEdges): string {
   return [
     edges.top ? 'top' : '',
@@ -124,7 +124,7 @@ export const CTB_CELL_CURSOR_KEYS: readonly string[] = [
 ];
 
 /**
- * Where the cursor goes on a key press. `null` — not our key, the table handles it itself.
+ * Where the cursor goes on a key press. `null` - not our key, the table handles it itself.
  * `extend` (Shift is pressed) moves ONLY the focus: the anchor stays where it started and the range grows from it.
  * Without Shift both points move and the selection becomes one cell again.
  * Reaching the edge does NOT wrap to the next row, as in Excel: "right of the last column" is the edge, not the start
@@ -167,7 +167,7 @@ export function ctbCellCursorAfterKey(
   if (focus === null) return null;
   const anchor = extend ? ctbClampPoint(cursor.anchor, bounds) : focus;
   if (anchor === null) return null;
-  // The cursor is AT THE EDGE — no move. Returning "the same" is not allowed: the consumer would take it for a
+  // The cursor is AT THE EDGE - no move. Returning "the same" is not allowed: the consumer would take it for a
   // selection change and report it again on every repeat of a held arrow key.
   if (anchor.row === cursor.anchor.row && anchor.column === cursor.anchor.column
     && focus.row === cursor.focus.row && focus.column === cursor.focus.column) {

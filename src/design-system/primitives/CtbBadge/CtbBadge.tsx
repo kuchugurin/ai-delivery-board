@@ -1,4 +1,4 @@
-// CtbBadge — CANDIDATE primitive. Restrained status label. Neutral is default;
+// CtbBadge - CANDIDATE primitive. Restrained status label. Neutral is default;
 // semantic variants are for genuine status, not decorative metadata colouring.
 
 import type { ReactNode } from 'react';

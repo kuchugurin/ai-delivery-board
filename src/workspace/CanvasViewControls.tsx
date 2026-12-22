@@ -1,4 +1,4 @@
-// CanvasViewControls — ONE view bar for EVERY canvas of the platform.
+// CanvasViewControls - ONE view bar for EVERY canvas of the platform.
 // Assembled per canvas, the same corner drifts apart: different glyphs and names for "fit", zoom as a number in one
 // place and a word in another, a different order of − and +, one "reset" icon for several different actions.
 // WHAT IS HERE: zoom out · zoom as a number · zoom in · fit, in this order, with one set of labels and icons.
@@ -38,7 +38,7 @@ export interface CanvasViewControlsProps {
   readonly zoomOutDisabled?: boolean;
   readonly zoomInDisabled?: boolean;
   /**
-   * Toggles of the canvas VIEW itself (layers, link style, totals) — before the zoom group, behind a separator.
+   * Toggles of the canvas VIEW itself (layers, link style, totals) - before the zoom group, behind a separator.
    */
   readonly children?: ReactNode;
   readonly hooks?: CanvasViewControlsHooks;

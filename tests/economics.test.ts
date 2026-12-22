@@ -268,7 +268,7 @@ describe('files', () => {
     expect(formatTokens(48_200)).toBe('48 тыс');
     expect(formatUsd(12.4)).toBe('$12,40');
     expect(formatUsd(0.001)).toBe('<$0,01');
-    expect(formatUsd(null)).toBe('—');
+    expect(formatUsd(null)).toBe('-');
   });
 
   it('and in English', () => {

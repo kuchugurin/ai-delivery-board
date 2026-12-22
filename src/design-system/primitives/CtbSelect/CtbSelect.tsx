@@ -1,4 +1,4 @@
-// CtbSelect — CANDIDATE primitive. React Aria boundary.
+// CtbSelect - CANDIDATE primitive. React Aria boundary.
 // A field-styled trigger that opens a listbox popover BELOW the trigger,
 // edge-aligned to its start. Resting state carries no decorative colour.
 
@@ -26,9 +26,9 @@ export interface CtbSelectItem {
   id: string;
   label: string;
   isDisabled?: boolean;
-  /** A short word for the `icon` variant — the full option name does not fit there. */
+  /** A short word for the `icon` variant - the full option name does not fit there. */
   short?: string;
-  /** A quiet explanation in the same list row — a word or two, not a paragraph. */
+  /** A quiet explanation in the same list row - a word or two, not a paragraph. */
   hint?: string;
   /** A line after the option: separates the default option from the others. */
   dividerAfter?: boolean;
@@ -39,7 +39,7 @@ export interface CtbSelectProps {
   /**
    * Keep the label as the field's accessible name but stop painting it. For a control edited INSIDE a table
    * cell the COLUMN HEADER is the visible label, so repeating it above the input is noise that also multiplies
-   * the row height. Never a placeholder substitute — `label` stays required and no placeholder is implied.
+   * the row height. Never a placeholder substitute - `label` stays required and no placeholder is implied.
    */
   labelHidden?: boolean;
   /** Optional `(i)` explanation affordance rendered beside the label (e.g. a CtbFieldInfo). */
@@ -54,15 +54,15 @@ export interface CtbSelectProps {
   isDisabled?: boolean;
   isInvalid?: boolean;
   /**
-   * What kind of control it looks like. `field` (default) — a FORM FIELD: label above, full-width box, field height.
-   * `toolbar` — for a FLOATING CANVAS BAR: the same list, but with the height and language of the icon button next to
+   * What kind of control it looks like. `field` (default) - a FORM FIELD: label above, full-width box, field height.
+   * `toolbar` - for a FLOATING CANVAS BAR: the same list, but with the height and language of the icon button next to
    * it. A form field placed in an icon bar gives a frame inside a frame, is a third taller than its neighbours and
    * reads as an empty input although it shows the SELECTED value. The label is hidden by `labelHidden`, and the
    * accessible name remains.
    */
   variant?: 'field' | 'toolbar' | 'icon';
   /**
-   * `icon` — an ICON CHOICE in a column header or a bar: a glyph, next to it a SHORT word of the selected option
+   * `icon` - an ICON CHOICE in a column header or a bar: a glyph, next to it a SHORT word of the selected option
    * (`short`) and a quiet fill meaning "not the default". While the default is selected the word is not drawn
    * (`valueHidden`) and the icon looks like its neighbours. The variant is controlled: the word is taken from
    * `selectedKey`.

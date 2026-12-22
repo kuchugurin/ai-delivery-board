@@ -10,7 +10,8 @@ import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, hasCri
 import type { Board, Card, StageId } from '../domain/board';
 import type { BoardMeta, GitView } from '../api/client';
 import { ago, holderName, pullTrouble, pullWords } from './pulls';
-import { t, word } from '../i18n';
+import { t } from '../i18n';
+import { inStage } from './age';
 import { ArtifactsBlock } from './ArtifactsBlock';
 import { CardForm } from './CardForm';
 import { CommitBlock } from './CommitBlock';
@@ -153,15 +154,6 @@ interface CardViewProps {
   readonly refused: string | null;
 }
 
-const DAY = 86_400_000;
-
-/** How long the card has been in its stage: since the last move into it, or since it was created. */
-function inStage(card: Card): string {
-  const since = [...card.history].reverse().find((h) => h.to === card.stage)?.at ?? card.created_at;
-  const n = Math.max(0, Math.floor((Date.now() - Date.parse(since)) / DAY));
-  return n === 0 ? t('less than a day', 'меньше дня') : `${n} ${word(n, ['day', 'days'], ['день', 'дня', 'дней'])}`;
-}
-
 function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: CardViewProps) {
   const { moveCard, updateCard, shelveCard, freeCard, claims, pulls, saving, economics, economicsError, gateOf } = useKanban();
   const [error, setError] = useState<string | null>(null);
@@ -174,7 +166,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
 
   const stageItems = STAGES.map((s) => {
     const refusal = s.id === card.stage ? null : moveRefusal(board, card, s.id, gateOf(card.id));
-    return { id: s.id, label: refusal ? `${s.title} — ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal?.message ?? s.hint };
+    return { id: s.id, label: refusal ? `${s.title} - ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal?.message ?? s.hint };
   });
   const done = card.criteria.filter((c) => c.done).length;
   const held = claims[card.id];
@@ -253,11 +245,11 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
             </tr>
             <tr>
               <th scope="row">{t('Section', 'Раздел')}</th>
-              <td>{card.section || <span className={styles.factNote}>—</span>}</td>
+              <td>{card.section || <span className={styles.factNote}>-</span>}</td>
             </tr>
             <tr>
-              <th scope="row">{t('Who says OK', 'Владелец «ок»')}</th>
-              <td>{card.ok_owner || <span className={styles.factNote}>—</span>}</td>
+              <th scope="row">{t('Who says OK', 'Владелец "ок"')}</th>
+              <td>{card.ok_owner || <span className={styles.factNote}>-</span>}</td>
             </tr>
             {said === null ? null : (
               <tr data-prose="" data-kanban-accepted-word="">
@@ -311,7 +303,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
               void shelveCard(card.id, 'trash', reason).then(report);
             }}
           >
-            <CtbTextField label={t('Why it is not being done', 'Почему не делаем')} description={t('One line. It stays with the card in the trash.', 'Одна строка — она останется рядом с карточкой в корзине.')} value={reason} onChange={setReason} />
+            <CtbTextField label={t('Why it is not being done', 'Почему не делаем')} description={t('One line. It stays with the card in the trash.', 'Одна строка - она останется рядом с карточкой в корзине.')} value={reason} onChange={setReason} />
             <div className={styles.shelfActions}>
               <CtbButton variant="destructive" size="sm" type="submit" isDisabled={reason.trim() === '' || saving}>
                 {t('Move to the trash', 'Убрать в корзину')}
@@ -353,7 +345,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
             ))}
           </div>
         ) : (
-          <p className={styles.gateNote}>{t('No criteria, so the card will not leave Inbox. Add them with the pencil above.', 'Критериев нет — карточка не уйдёт дальше Inbox. Добавить — карандашом вверху окна.')}</p>
+          <p className={styles.gateNote}>{t('No criteria, so the card will not leave Inbox. Add them with the pencil above.', 'Критериев нет - карточка не уйдёт дальше Inbox. Добавить - карандашом вверху окна.')}</p>
         )}
       </section>
 

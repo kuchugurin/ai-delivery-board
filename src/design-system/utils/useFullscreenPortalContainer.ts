@@ -1,4 +1,4 @@
-// useFullscreenPortalContainer — shared Design-System overlay/portal utility.
+// useFullscreenPortalContainer - shared Design-System overlay/portal utility.
 //
 // React Aria portals its Popover overlay into a default container (document.body / the nearest
 // UNSTABLE_PortalProvider), which sits OUTSIDE `document.fullscreenElement`. When a region is presented via the

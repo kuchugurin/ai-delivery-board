@@ -1,7 +1,7 @@
-// withFieldInfo — the shared field ↔ `(i)` layout. The CtbFieldInfo `(i)` sits in a slot at the field's
+// withFieldInfo - the shared field ↔ `(i)` layout. The CtbFieldInfo `(i)` sits in a slot at the field's
 // top-right, on the label's line, OUTSIDE the control's own React/DOM subtree. Keeping it outside the control is
 // what lets a CLICK on the `(i)` open its field-help popover instead of the control's own overlay (a Select
-// listbox, a date calendar). Layout only — Foundation, never product CSS.
+// listbox, a date calendar). Layout only - Foundation, never product CSS.
 
 import type { KeyboardEvent, ReactNode } from 'react';
 import styles from './withFieldInfo.module.css';
@@ -23,7 +23,7 @@ export function withFieldInfo(
   info: ReactNode | undefined,
   /**
    * The control paints no label. Then the field's top-right IS the control's top-right, and the `(i)` would sit
-   * ON the control's own affordance — a select's chevron, a date picker's calendar button. The slot moves to the
+   * ON the control's own affordance - a select's chevron, a date picker's calendar button. The slot moves to the
    * control's inline end and the control reserves the room (see `--ctb-field-info-reserve`).
    */
   labelHidden?: boolean,

@@ -25,7 +25,7 @@ export function parseHex(value: string): Rgb | null {
 /**
  * Canonicalise a hex colour to lowercase `#rrggbb`. Accepts `#rgb` (expanded) and
  * `#rrggbb`; trims surrounding whitespace. Returns null for anything that is not a
- * valid hex colour — callers MUST reject (never apply) a null result. This is the
+ * valid hex colour - callers MUST reject (never apply) a null result. This is the
  * single normalisation used by the theme-profile editor so the runtime only ever
  * stores/compares the long-form value.
  */

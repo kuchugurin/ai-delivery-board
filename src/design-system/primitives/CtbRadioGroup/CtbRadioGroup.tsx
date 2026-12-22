@@ -1,4 +1,4 @@
-// CtbRadioGroup — CANDIDATE primitive. React Aria boundary.
+// CtbRadioGroup - CANDIDATE primitive. React Aria boundary.
 // A labelled set of mutually exclusive radios. The filled dot is the state signal.
 
 import {
@@ -30,14 +30,14 @@ export interface CtbRadioGroupProps {
   onChange?: (value: string) => void;
   orientation?: 'vertical' | 'horizontal';
   /**
-   * `segmented` — the options stand in one strip of joined buttons, the selected one is filled: for a few mutually
+   * `segmented` - the options stand in one strip of joined buttons, the selected one is filled: for a few mutually
    * exclusive values that should be visible at once rather than in a list. The semantics are the same radio group:
    * arrows move between options, one choice. Always horizontal.
    */
   variant?: 'radio' | 'segmented';
   /** The label is not painted but remains the accessible name of the group, as in `CtbSelect`. */
   labelHidden?: boolean;
-  /** The field's `(i)` — the canonical `CtbFieldInfo`, in the same slot as in the other fields. */
+  /** The field's `(i)` - the canonical `CtbFieldInfo`, in the same slot as in the other fields. */
   info?: ReactNode;
   isDisabled?: boolean;
   description?: string;

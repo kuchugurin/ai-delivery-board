@@ -1,5 +1,5 @@
-// CtbButton — CANDIDATE primitive. React Aria boundary.
-// Variants: primary (dark neutral, restrained — not green), secondary (bordered),
+// CtbButton - CANDIDATE primitive. React Aria boundary.
+// Variants: primary (dark neutral, restrained - not green), secondary (bordered),
 // quiet (text), destructive (reserved for explicit destructive confirmation).
 // Resting state carries no decorative colour.
 

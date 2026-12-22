@@ -1,4 +1,4 @@
-// CtbTable — arithmetic of the ROW WINDOW. Pure, without DOM or React, because it cannot be tested otherwise: jsdom
+// CtbTable - arithmetic of the ROW WINDOW. Pure, without DOM or React, because it cannot be tested otherwise: jsdom
 // has no layout, and `clientHeight` is always zero there.
 // THESE ARE NOT PAGES. A page is the user's decision ("show the next hundred") and a break in the list. Here the list
 // is one and continuous: it is just not drawn in full, and scrolling stops at nothing. The primitive still has no
@@ -15,15 +15,15 @@ import { tokens } from '../../foundations/tokens/generated';
 /**
  * THE ROW HEIGHT IS FIXED. Virtualisation is impossible without it: to know which rows are visible and how far to
  * shift the rest, the height of each must be known, and the height of a row not drawn yet cannot be.
- * The price: a row does not stretch for long text. That matches the rule "one row — one line": long values are cut
+ * The price: a row does not stretch for long text. That matches the rule "one row - one line": long values are cut
  * with an ellipsis and the full value is in the tooltip.
- * The number lives in the `component.table.row-height` token; here it is READ, not set again — otherwise the row
+ * The number lives in the `component.table.row-height` token; here it is READ, not set again - otherwise the row
  * height would have two sources.
  */
 export const CTB_TABLE_ROW_HEIGHT_TOKEN = 'component-table-row-height';
 
 /**
- * Row height as a number — the same token, read once. With two sources the CSS would draw one height, the window
+ * Row height as a number - the same token, read once. With two sources the CSS would draw one height, the window
  * arithmetic would use another, and the rows would drift.
  */
 export const CTB_TABLE_ROW_HEIGHT = parseFloat(tokens[CTB_TABLE_ROW_HEIGHT_TOKEN] ?? '') || 36;
@@ -38,7 +38,7 @@ export const CTB_TABLE_ROW_HEIGHT = parseFloat(tokens[CTB_TABLE_ROW_HEIGHT_TOKEN
 
 
 /**
- * Register portion — ONE number for the whole platform. Sixty rows: certainly more than any screen (so the window
+ * Register portion - ONE number for the whole platform. Sixty rows: certainly more than any screen (so the window
  * never looks like a fragment) and well below the volume where a re-render becomes noticeable. A consumer may pass its
  * own number if it has a reason.
  */
@@ -58,14 +58,14 @@ export interface CtbTableRowWindow {
 }
 
 /**
- * OVERSCAN — how many rows are drawn beyond the visible ones, so that scrolling does not expose emptiness. Scrolling
+ * OVERSCAN - how many rows are drawn beyond the visible ones, so that scrolling does not expose emptiness. Scrolling
  * goes frame by frame and a re-render is not instant: without a reserve a fast move shows an empty strip until the new
  * rows are drawn.
  */
 const OVERSCAN = 20;
 
 /**
- * WINDOW STEP — the window moves in BLOCKS, not row by row, which keeps scrolling smooth.
+ * WINDOW STEP - the window moves in BLOCKS, not row by row, which keeps scrolling smooth.
  * Every recalculation of the window is a full rebuild of the React Aria collection; row by row, scrolling one screen
  * would re-render the table a couple of dozen times. While scrolling stays inside a block the window does not change,
  * and the overscan (`OVERSCAN`) keeps those rows already drawn.
@@ -91,7 +91,7 @@ export function ctbTableRowWindow(
   if (total <= 0) return { first: 0, count: 0 };
   if (rowHeight <= 0) return { first: 0, count: total };
 
-  // THE AREA HEIGHT IS NOT MEASURED — draw exactly one portion. Not zero (the list would look empty) and not "portion
+  // THE AREA HEIGHT IS NOT MEASURED - draw exactly one portion. Not zero (the list would look empty) and not "portion
   // plus overscan": overscan makes sense only next to a known visible height.
   if (metrics.clientHeight <= 0) return { first: 0, count: Math.min(total, page) };
 
@@ -107,7 +107,7 @@ export function ctbTableRowWindow(
   return { first, count };
 }
 
-/** How much space the rows BEFORE and AFTER the window take — this keeps the scrollbar length right. */
+/** How much space the rows BEFORE and AFTER the window take - this keeps the scrollbar length right. */
 export function ctbTableRowSpacers(
   total: number,
   window: CtbTableRowWindow,
@@ -121,7 +121,7 @@ export function ctbTableRowSpacers(
 
 /**
  * Signature of the row SET: when it changes, the window returns to the start.
- * The row array is rebuilt on every render, so it cannot be compared by reference — the window would reset every time.
+ * The row array is rebuilt on every render, so it cannot be compared by reference - the window would reset every time.
  * The length and three reference rows are taken: both ends and the middle.
  * THIS IS A HINT, NOT A PROOF. Two different sets of the same length with the same ends and middle give one signature,
  * and the window is not reset. That failure is harmless, while comparing whole sets would walk hundreds of rows on

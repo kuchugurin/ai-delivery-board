@@ -1,8 +1,8 @@
-// CtbKeyValueList — the canonical primitive for structured, read-only facts in right panels.
+// CtbKeyValueList - the canonical primitive for structured, read-only facts in right panels.
 // A two-column definition list: a subdued parameter label and a primary readable value, aligned on one shared label
-// column. Presentation-only — NOT a form, NOT editable, no inputs and no actions. Use it for stable field/value facts
+// column. Presentation-only - NOT a form, NOT editable, no inputs and no actions. Use it for stable field/value facts
 // (assignee, status, date, counts, references, …). Do not use it for narrative prose (guidance, rationale,
-// descriptions) — those stay paragraphs.
+// descriptions) - those stay paragraphs.
 // Semantics: <dl> root, <dt> parameter, <dd> value, laid out on a CSS grid so every row shares one label-column width
 // and long values wrap in the value column without overlapping the label. A missing value renders one canonical
 // placeholder, so a row never disappears and there is no layout shift between loading and resolved values. A value may
@@ -15,7 +15,7 @@ import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import styles from './CtbKeyValueList.module.css';
 
-/** Optional semantic emphasis for a VALUE — mapped to existing status/text tokens only, never a decorative hue. */
+/** Optional semantic emphasis for a VALUE - mapped to existing status/text tokens only, never a decorative hue. */
 export type CtbKeyValueTone = 'default' | 'muted' | 'success' | 'warning' | 'critical';
 
 export interface CtbKeyValueRow {
@@ -31,7 +31,7 @@ export interface CtbKeyValueRow {
   readonly dataRow?: string;
 }
 
-/** A row may be conditionally omitted by passing a falsy entry — those are skipped. */
+/** A row may be conditionally omitted by passing a falsy entry - those are skipped. */
 export type CtbKeyValueRowInput = CtbKeyValueRow | null | undefined | false;
 
 export interface CtbKeyValueListProps {
@@ -44,9 +44,9 @@ export interface CtbKeyValueListProps {
 }
 
 /** One canonical representation for an absent value across every panel. */
-export const KEY_VALUE_MISSING = '—';
+export const KEY_VALUE_MISSING = '-';
 
-/** Only `null` / `undefined` / `''` are "missing" — a numeric `0` (e.g. a count) is a real, kept value. */
+/** Only `null` / `undefined` / `''` are "missing" - a numeric `0` (e.g. a count) is a real, kept value. */
 function isMissing(value: ReactNode): boolean {
   return value === null || value === undefined || value === '';
 }

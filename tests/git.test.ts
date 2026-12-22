@@ -39,7 +39,7 @@ describe('commit from the board', () => {
 
     const done = await call('POST', '/api/tenants/repo/cards/K-001/commit', { index: r.data.git.index, head: r.data.git.head });
     expect(done.status).toBe(200);
-    expect(done.data.said).toMatch(/^Закоммичено: [0-9a-f]+ — K-001 \(Statement import\)\.$/);
+    expect(done.data.said).toMatch(/^Закоммичено: [0-9a-f]+ - K-001 \(Statement import\)\.$/);
     expect(g(repo, 'log', '-1', '--format=%s')).toBe('feat: K-001 импорт выписки');
     expect(g(repo, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort()).toEqual(['board/tasks.json', 'import.ts']);
     expect(g(repo, 'status', '--porcelain')).toBe('?? board/activity.jsonl'); // the activity log is never committed by the board

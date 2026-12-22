@@ -12,7 +12,7 @@
     font-size: var(--component-field-font-size);
     font-weight: var(--component-field-label-weight);
     line-height: var(--font-line-height-snug);
-    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field — see
+    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field - see
        `CtbFieldInfo/withFieldInfo.module.css` for the reason. `max-content` is required: a block label spanning the
        whole field has its right edge AT the field edge, so anchoring to it would bring back the detached icon. */
     inline-size: max-content;
@@ -23,7 +23,7 @@
   /* `labelHidden`: the label stays in the DOM and the accessibility tree (so the field keeps its accessible
      name) but paints nothing. For a control edited INSIDE a table cell, the column header is the visible label
      and repeating it above the input is noise that also triples the row height. The clip technique is the one
-     already accepted for `CtbTableColumn.labelHidden` — `display: none` / `visibility: hidden` would strip the
+     already accepted for `CtbTableColumn.labelHidden` - `display: none` / `visibility: hidden` would strip the
      name from assistive technology. Placeholders are NOT a substitute for a label and none is introduced. */
   .srOnlyLabel {
     position: absolute;
@@ -46,7 +46,7 @@
     width: 100%;
     height: var(--component-field-height);
     padding: 0 var(--component-field-padding-x);
-    /* Room at the inline end for the `(i)` when the label is not painted — see
+    /* Room at the inline end for the `(i)` when the label is not painted - see
        `withFieldInfo.module.css`. Unset elsewhere, so this is the plain field padding. */
     padding-inline-end: calc(var(--component-field-padding-x) + var(--ctb-field-info-reserve, 0px));
     background: var(--component-field-bg);
@@ -168,7 +168,7 @@
     border-color: transparent;
   }
 
-  /* ICON CHOICE (`variant="icon"`): the look of an icon button — 28px tall, no border or fill at rest. With the word
+  /* ICON CHOICE (`variant="icon"`): the look of an icon button - 28px tall, no border or fill at rest. With the word
      of the selected value the width follows the content, and a quiet fill says "not the default". */
   .select[data-variant='icon'] .trigger {
     width: auto;

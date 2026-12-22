@@ -1,0 +1,126 @@
+// What the spend says: where the money went, what a task usually costs, what turned out dearer than usual, what is ahead.
+// A pure module like economics.ts: it reads the report and adds no facts of its own, so every number here can be traced to it.
+import { MIN_HISTORY, isAccepted, median, mondayOf, priceTokens, remainingOf, totalTokens, zeroTokens } from './economics.ts';
+import type { CardEconomics, EconomicsReport } from './economics.ts';
+
+/** What became of the money. `waiting`: the work is done and stands in Verify until a human accepts it. */
+export const FATES = ['accepted', 'waiting', 'open', 'outside', 'dropped'] as const;
+export type Fate = (typeof FATES)[number];
+
+export function fateOf(place: string | null): Fate {
+  if (place === null || place === 'trash') return 'dropped';
+  if (isAccepted(place)) return 'accepted';
+  return place === 'verify' ? 'waiting' : 'open';
+}
+
+export const isOpen = (c: Pick<CardEconomics, 'place'>): boolean => ['waiting', 'open'].includes(fateOf(c.place));
+
+export interface AboveUsual {
+  readonly card: CardEconomics;
+  readonly usual: number;
+  readonly times: number;
+}
+
+export interface Insights {
+  readonly fates: ReadonlyArray<{ readonly id: Fate; readonly usd: number; readonly cards: number }>;
+  /** The largest spend first, then by what is ahead. */
+  readonly sections: ReadonlyArray<{ readonly section: string; readonly spent: number; readonly ahead: number; readonly cards: number }>;
+  /** Without gaps, oldest first, up to the week the ledger was collected in. */
+  readonly weeks: ReadonlyArray<{ readonly start: string; readonly usd: number; readonly accepted: number }>;
+  /** The median of accepted cards with spend; `null` while there are too few of them. */
+  readonly usual: number | null;
+  /** The furthest above the usual cost of their size first, in dollars. */
+  readonly above: readonly AboveUsual[];
+  /** `usd` is `null` when the model of the agent has no price. */
+  readonly ahead: { readonly usd: number | null; readonly tokens: number; readonly known: number; readonly open: number };
+  /** What the tokens were paid for: the context read again, the context read for the first time, the answers. */
+  readonly kinds: { readonly again: number; readonly fresh: number; readonly answers: number };
+}
+
+/** From this many times the usual cost a card is worth a look. */
+export const ABOVE = 2;
+export const WEEKS = 12;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The usual cost of a card of this size, and of any size while its own has too little history. */
+export function usualOf(report: EconomicsReport): (card: Pick<CardEconomics, 'track'>) => number | null {
+  const done = report.cards.filter((c) => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0);
+  const any = done.length >= MIN_HISTORY ? median(done.map((c) => c.actual.api_usd)) : null;
+  return ({ track }) => {
+    const own = report.tracks.find((s) => s.track === track);
+    return own && own.cards >= MIN_HISTORY ? own.median_api_usd : any;
+  };
+}
+
+/** What is left to spend on the open cards if this agent finishes all of them. */
+export function aheadOf(report: EconomicsReport, agentId: string): ReadonlyMap<string, { readonly tokens: number; readonly api_usd: number | null }> {
+  return new Map(
+    report.cards.filter(isOpen).flatMap((c) => {
+      const forecast = c.forecast.find((f) => f.agent === agentId);
+      return forecast ? [[c.id, remainingOf(c, forecast)] as const] : [];
+    }),
+  );
+}
+
+function weeksUpTo(report: EconomicsReport): Insights['weeks'] {
+  const accepted = new Map<string, number>();
+  for (const c of report.cards) if (c.accepted_at !== null) accepted.set(mondayOf(c.accepted_at), (accepted.get(mondayOf(c.accepted_at)) ?? 0) + 1);
+  const spent = new Map(report.weeks.map((w) => [w.start, w.api_usd]));
+  const last = report.ledger_updated_at === '' ? report.weeks.at(-1)?.start : mondayOf(report.ledger_updated_at);
+  if (last === undefined) return [];
+  const weeks = Array.from({ length: WEEKS }, (_, i) => {
+    const start = new Date(Date.parse(`${last}T00:00:00Z`) - (WEEKS - 1 - i) * WEEK_MS).toISOString().slice(0, 10);
+    return { start, usd: spent.get(start) ?? 0, accepted: accepted.get(start) ?? 0 };
+  });
+  const first = weeks.findIndex((w) => w.usd > 0);
+  return first < 0 ? [] : weeks.slice(first);
+}
+
+export function insightsOf(report: EconomicsReport, agentId: string): Insights {
+  const ahead = aheadOf(report, agentId);
+  const usual = usualOf(report);
+  const spent = report.cards.filter((c) => totalTokens(c.actual.tokens) > 0);
+
+  const fates = FATES.map((id) => {
+    const mine = spent.filter((c) => fateOf(c.place) === id);
+    return id === 'outside' ? { id, usd: report.unattributed.api_usd, cards: 0 } : { id, usd: mine.reduce((s, c) => s + c.actual.api_usd, 0), cards: mine.length };
+  });
+
+  const sections = new Map<string, { spent: number; ahead: number; cards: number }>();
+  for (const c of report.cards) {
+    // What was thrown away is one line of its own above, not a part of a topic.
+    if (fateOf(c.place) === 'dropped') continue;
+    const s = sections.get(c.section) ?? { spent: 0, ahead: 0, cards: 0 };
+    sections.set(c.section, { spent: s.spent + c.actual.api_usd, ahead: s.ahead + (ahead.get(c.id)?.api_usd ?? 0), cards: s.cards + 1 });
+  }
+
+  const above = spent
+    .flatMap((card): AboveUsual[] => {
+      const u = usual(card);
+      return u !== null && u > 0 && card.actual.api_usd >= ABOVE * u ? [{ card, usual: u, times: card.actual.api_usd / u }] : [];
+    })
+    .sort((a, b) => b.card.actual.api_usd - b.usual - (a.card.actual.api_usd - a.usual));
+
+  const kinds = { again: 0, fresh: 0, answers: 0 };
+  for (const l of report.total.lines) {
+    const price = report.config.models[l.model];
+    const of = (part: Partial<typeof l.tokens>) => priceTokens({ ...zeroTokens(), ...part }, price) ?? 0;
+    kinds.again += of({ cache_read: l.tokens.cache_read });
+    kinds.fresh += of({ input: l.tokens.input, cache_write_5m: l.tokens.cache_write_5m, cache_write_1h: l.tokens.cache_write_1h });
+    kinds.answers += of({ output: l.tokens.output });
+  }
+
+  const left = [...ahead.values()];
+  const agent = report.config.agents.find((a) => a.id === agentId);
+  const priced = agent !== undefined && report.config.models[agent.model] !== undefined;
+  const history = report.cards.filter((c) => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0);
+  return {
+    fates,
+    sections: [...sections].map(([section, s]) => ({ section, ...s })).filter((s) => s.spent + s.ahead > 0).sort((a, b) => b.spent - a.spent || b.ahead - a.ahead),
+    weeks: weeksUpTo(report),
+    usual: history.length >= MIN_HISTORY ? median(history.map((c) => c.actual.api_usd)) : null,
+    above,
+    ahead: { usd: priced ? left.reduce((s, x) => s + (x.api_usd ?? 0), 0) : null, tokens: left.reduce((s, x) => s + x.tokens, 0), known: left.length, open: report.cards.filter(isOpen).length },
+    kinds,
+  };
+}

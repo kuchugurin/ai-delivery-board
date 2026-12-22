@@ -1,4 +1,4 @@
-// CtbEmptyState — CANDIDATE state pattern. A concise, restrained "nothing here
+// CtbEmptyState - CANDIDATE state pattern. A concise, restrained "nothing here
 // yet" block (no giant illustration, no card, no gradient). Domain-agnostic:
 // copy and any optional action are supplied by the consumer.
 

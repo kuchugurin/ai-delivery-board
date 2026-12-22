@@ -982,6 +982,15 @@
     border-block-end: var(--border-width-hair) solid var(--semantic-color-border-subtle);
   }
 
+  .panelError {
+    flex-basis: 100%;
+  }
+
+  /* A field that takes the focus stops below the bar, with its label, and not under it. */
+  .form :is(input, textarea) {
+    scroll-margin-block-start: calc(2 * var(--space-500) + var(--space-100));
+  }
+
   .panelButtons {
     display: flex;
     align-items: center;
@@ -1407,6 +1416,86 @@
   }
 
   .rowTitle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-75);
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-regular);
+  }
+
+  .rowName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* A heading between the rows: the whole width, so its own cells but one are not drawn. */
+  .registerTable tr[data-kanban-group] {
+    background: var(--semantic-color-surface-secondary);
+  }
+
+  .registerTable tr[data-kanban-group] > :not([role='rowheader']) {
+    display: none;
+  }
+
+  .registerTable tr[data-kanban-group] > [role='rowheader'] {
+    grid-column: 1 / -1;
+  }
+
+  .group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-100);
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .groupCount,
+  .groupNote {
+    color: var(--semantic-color-text-secondary);
+    font-weight: var(--font-weight-regular);
+  }
+
+  .groupNote[data-yours] {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .rowMeter {
+    display: flex;
+    align-items: center;
+    gap: var(--space-100);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rowMeterValue {
+    flex: none;
+    min-inline-size: 3.25rem;
+    text-align: end;
+  }
+
+  .rowMeterTrack {
+    flex: 1 1 auto;
+    block-size: 6px;
+    min-inline-size: 0;
+    overflow: hidden;
+    border-radius: 3px;
+  }
+
+  .rowMeterTrack[data-whole] {
+    background: var(--semantic-color-surface-pressed);
+  }
+
+  .rowMeterTrack[data-whole] + .rowMeterValue {
+    min-inline-size: 2rem;
+  }
+
+  .rowMeterFill {
+    display: block;
+    block-size: 100%;
+    border-radius: inherit;
+    background: var(--semantic-color-mark-1);
+  }
+
+  .rowLarge {
     color: var(--semantic-color-text-primary);
   }
 
@@ -1419,17 +1508,9 @@
   .rowGate {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-25);
+    flex: none;
+    vertical-align: middle;
     color: var(--semantic-color-status-warning-fg);
-  }
-
-  .rowMuted {
-    color: var(--semantic-color-text-muted);
-  }
-
-  .rowMuted {
-    font-family: var(--font-family-mono);
-    font-size: var(--font-size-100);
   }
 
   .rowDot {

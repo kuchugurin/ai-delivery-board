@@ -83,8 +83,8 @@
 
   /**
    * The focus indicator is drawn INSIDE the focused control, never around it.
-   * A near-black 2px ring in the air around a control is clipped by whatever contains it — a table cell that clamps
-   * its text, a tab row, a toolbar — so instead of a ring there is a stray black bar under an input, a black edge
+   * A near-black 2px ring in the air around a control is clipped by whatever contains it - a table cell that clamps
+   * its text, a tab row, a toolbar - so instead of a ring there is a stray black bar under an input, a black edge
    * beside an icon, a fragment in a tab. Different artefact in every container, one cause.
    * Inside its own border box the ring cannot be clipped, cannot collide with a neighbour and cannot be mistaken for a
    * border of the thing next to it. It stays a real 2px high-contrast indicator: keyboard focus must remain visible
@@ -95,11 +95,11 @@
     outline-offset: calc(-1 * var(--border-width-thick));
   }
 
-  /* Platform scrollbar — ONE shared neutral appearance for every scroll region the app owns (nav, central surfaces,
+  /* Platform scrollbar - ONE shared neutral appearance for every scroll region the app owns (nav, central surfaces,
      table scroll, the right side panel, modals, drawers). Narrow, neutral-grey rounded thumb, transparent track,
      subtle hover; never a product colour; visible in light and dark; never fully hidden. Surfaces must NOT redefine
      scrollbar CSS locally.
-     Scope contract: the rules apply ONLY inside the application boundary — never to the browser viewport (html/body)
+     Scope contract: the rules apply ONLY inside the application boundary - never to the browser viewport (html/body)
      or to DOM the app does not own. Every boundary is REPOSITORY-OWNED (an id or a data-ctb marker this codebase
      renders); React Aria implementation attributes (e.g. data-trigger) prove nothing about ownership and must not
      appear here. The boundary set:

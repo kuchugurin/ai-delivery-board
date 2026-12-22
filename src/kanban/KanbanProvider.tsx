@@ -314,7 +314,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       const { collected } = await api.collectUsage();
       loadEconomics();
       const broken = collected.sources.filter((s) => s.error).map((s) => `${s.harness}: ${s.error}`);
-      return { ok: broken.length === 0, message: broken.length ? t(`Not everything could be read: ${broken.join('; ')}`, `Не всё прочиталось — ${broken.join('; ')}`) : null, collected };
+      return { ok: broken.length === 0, message: broken.length ? t(`Not everything could be read: ${broken.join('; ')}`, `Не всё прочиталось - ${broken.join('; ')}`) : null, collected };
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -361,7 +361,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         if (openDialog(null)) openShelfView(shelf, id);
         return;
       }
-      setNotice(t(`Project "${tenant}" has no card ${id}: not on the board, in the archive or in the trash.`, `Карточки ${id} на доске проекта "${tenant}" нет — ни на доске, ни в архиве, ни в корзине.`));
+      setNotice(t(`Project "${tenant}" has no card ${id}: not on the board, in the archive or in the trash.`, `Карточки ${id} на доске проекта "${tenant}" нет - ни на доске, ни в архиве, ни в корзине.`));
     },
     [board, openDialog, openShelfView, tenant],
   );

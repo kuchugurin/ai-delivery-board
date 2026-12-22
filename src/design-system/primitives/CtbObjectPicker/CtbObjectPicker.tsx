@@ -1,13 +1,13 @@
-// CtbObjectPicker — CANDIDATE primitive. React Aria boundary.
+// CtbObjectPicker - CANDIDATE primitive. React Aria boundary.
 // A SEARCHABLE record picker built for constrained panels (e.g. a docked right-side editor): a field-styled input + a
 // toggle that opens a BOUNDED listbox popover. The popover is portaled by React Aria, so it never clips inside a
 // scroll container (a raw <select>/listbox spilled over the form). Each option renders a readable PRIMARY name, a
-// muted SECONDARY meta line, and a muted trace id — never a raw id as the primary label. Resting state carries no
+// muted SECONDARY meta line, and a muted trace id - never a raw id as the primary label. Resting state carries no
 // decorative colour. Domain-agnostic: callers pass {id,label,meta,trace} options derived from their own records.
 // TWO MECHANISMS, ONE CONTRACT. Browse mode (the default) is a React Aria ComboBox. Search-first mode is a React Aria
-// AUTOCOMPLETE — see `SearchFirstPicker` for why they cannot be the same component. Both expose the identical props,
+// AUTOCOMPLETE - see `SearchFirstPicker` for why they cannot be the same component. Both expose the identical props,
 // `data-ctb` hooks and CSS.
-// THIRD: SEARCH IN THE LIST (`searchInList`) — a Select whose open list starts with a visible search field
+// THIRD: SEARCH IN THE LIST (`searchInList`) - a Select whose open list starts with a visible search field
 // (`ListSearchPicker`). Browse mode has search too, but it lives in the field itself: in a narrow table cell it is not
 // visible, and a long open list reads as a list without search.
 
@@ -53,7 +53,7 @@ export interface CtbObjectPickerOption {
 export interface CtbObjectPickerProps {
   label: string;
   /**
-   * Keep the label in the DOM and the accessibility tree but paint nothing — the same contract
+   * Keep the label in the DOM and the accessibility tree but paint nothing - the same contract
    * `CtbSelect` / `CtbTextField` already carry, for a control edited INSIDE a table cell where the column
    * header is the visible label. It exists as a PROP so the hiding is declared by the consumer instead of
    * being clipped by product CSS reaching into this primitive's internals: the `(i)` slot is placed on the
@@ -74,7 +74,7 @@ export interface CtbObjectPickerProps {
   emptyText?: string;
   className?: string;
   /**
-   * The canonical `(i)` field explanation (a CtbFieldInfo), placed in the shared slot BESIDE the label — the same
+   * The canonical `(i)` field explanation (a CtbFieldInfo), placed in the shared slot BESIDE the label - the same
    * affordance CtbTextField / CtbTextArea / CtbSelect / CtbDatePicker already carry. A reference field is the hardest
    * to read correctly without it ("which registry does this point into?"), so the picker must not be the single field
    * primitive that cannot explain itself.
@@ -85,7 +85,7 @@ export interface CtbObjectPickerProps {
   /**
    * Render NO options until the query reaches `minQueryLength`. For pickers over a large record
    * population, where opening a full catalogue and scrolling it is the wrong interaction.
-   * Default `false` — the picker keeps its browse-the-list behaviour.
+   * Default `false` - the picker keeps its browse-the-list behaviour.
    */
   searchFirst?: boolean;
   /** searchFirst only. Meaningful (letters/digits) characters required before searching. Default 2. */
@@ -144,7 +144,7 @@ const meaningfulLength = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '').length;
 
 /**
  * Deterministic relevance for search-first mode. Lower is better; ties break alphabetically then by id, so
- * the same query always produces the same order. No fuzzy matching and no search library — an ordered
+ * the same query always produces the same order. No fuzzy matching and no search library - an ordered
  * substring match is what this population needs.
  */
 function rankOption(o: CtbObjectPickerOption, q: string): number {
@@ -161,7 +161,7 @@ function rankOption(o: CtbObjectPickerOption, q: string): number {
 
 /**
  * Rank, then CAP. Returns the rendered rows plus whether matches were dropped by the cap.
- * Pure, and shared by nothing else — search-first is the only mode that ranks.
+ * Pure, and shared by nothing else - search-first is the only mode that ranks.
  */
 function searchFirstResults(
   options: readonly CtbObjectPickerOption[],
@@ -181,7 +181,7 @@ function searchFirstResults(
   return { visible: ranked.slice(0, maxResults).map((x) => x.o), overflow: ranked.length > maxResults };
 }
 
-/** The option rows — identical markup in both modes. */
+/** The option rows - identical markup in both modes. */
 function renderOption(item: CtbObjectPickerOption) {
   /* THE CREATE ROW IS AN ACTION, NOT A RECORD, and looks different: no second line and no key. Looking like a record
      it would offer to choose something that does not exist yet. */
@@ -200,14 +200,14 @@ function renderOption(item: CtbObjectPickerOption) {
   return (
     <ListBoxItem
       id={item.id}
-      // textValue is the clean NAME — so the collapsed field reads the name (not "name · id"),
+      // textValue is the clean NAME - so the collapsed field reads the name (not "name · id"),
       // and the search filters by name. meta/trace are display-only disambiguators.
       textValue={item.label}
       isDisabled={item.isDisabled}
       className={styles.option}
       data-ctb="object-picker-option"
     >
-      {/* the raw id stays reachable as a hover title / value only — never forced into the visible row. */}
+      {/* the raw id stays reachable as a hover title / value only - never forced into the visible row. */}
       <span className={styles.optionPrimary} title={item.id} data-ctb="object-picker-option-name">{item.label}</span>
       <span className={styles.optionSecondary}>
         {item.meta ? <span className={styles.optionMeta}>{item.meta}</span> : null}
@@ -220,20 +220,20 @@ function renderOption(item: CtbObjectPickerOption) {
 }
 
 /**
- * SEARCH-FIRST MODE — React Aria `Autocomplete`, not `ComboBox`.
+ * SEARCH-FIRST MODE - React Aria `Autocomplete`, not `ComboBox`.
  *
  * WHY A DIFFERENT PRIMITIVE. Search-first needs the first filtered result to be the genuinely ACTIVE
  * option, so Enter commits it. ComboBox cannot do this: `useComboBoxState` clears the focused key on
  * every input change (`if (inputValue !== lastValue) selectionManager.setFocusedKey(null)`), in an
  * effect that runs on every render. It has no auto-focus-first behaviour at all, so after typing
- * `aria-activedescendant` is null and its Enter handler has nothing to select — the keystroke did
+ * `aria-activedescendant` is null and its Enter handler has nothing to select - the keystroke did
  * nothing and fell through to the surrounding board shortcuts. Driving the focused key from outside
  * loses that race by construction, and committing the top result manually would be a fallback that
  * fires while no option is actually active.
  *
  * `Autocomplete` owns exactly this behaviour: it focuses the first item after a filter (its
  * `disableAutoFocusFirst` defaults to false), publishes a real `aria-activedescendant`, and on Enter
- * dispatches a click to the active option — the native selection path.
+ * dispatches a click to the active option - the native selection path.
  */
 function SearchFirstPicker({
   label, labelHidden, description, placeholder, options, selectedKey, onSelectionChange,
@@ -246,7 +246,7 @@ function SearchFirstPicker({
 
   /**
    * `null` = not searching, so the field displays the resolved label of the current value. A string = the user is
-   * typing. Every exit from a search — commit, Escape, blur — returns to `null`, which is what makes Escape and blur
+   * typing. Every exit from a search - commit, Escape, blur - returns to `null`, which is what makes Escape and blur
    * PRESERVE the previous value instead of blanking the field.
    */
   const [draft, setDraft] = useState<string | null>(null);
@@ -268,10 +268,10 @@ function SearchFirstPicker({
   const endSearch = () => { setDraft(null); setOpen(false); };
 
   /**
-   * Abandoning a query restores the field to its current value — it never clears it.
+   * Abandoning a query restores the field to its current value - it never clears it.
    * A blur ends the search ONLY while the result list is closed. With the list open, a blur is not the user leaving:
    * opening the list moves DOM focus into React Aria's portaled overlay, and pressing an option blurs the input with a
-   * null `relatedTarget` before the click lands. Ending the search there unmounted the list mid-click — the selection
+   * null `relatedTarget` before the click lands. Ending the search there unmounted the list mid-click - the selection
    * never happened and the stray click fell through to the board, clearing the card and closing the inspector. While
    * the list is open, dismissal is the Popover's own job (outside press / Escape), which routes back here through
    * `onOpenChange`.
@@ -293,7 +293,7 @@ function SearchFirstPicker({
   };
 
   // The helper is guidance for SEARCHING. Once a value is resolved and the user is not typing, the field is showing
-  // that value, not an unfinished query — repeating "type at least 2 characters" under it is noise.
+  // that value, not an unfinished query - repeating "type at least 2 characters" under it is noise.
   const showHint = tooShort && shortQueryText && (draft !== null || !selectedKey);
 
   return (
@@ -312,7 +312,7 @@ function SearchFirstPicker({
         className={[styles.picker, className].filter(Boolean).join(' ')}
         /*
          * A commit keystroke belongs to this field alone. React Aria intercepts keys only while a
-         * collection is CONNECTED — with no results the list is unmounted, and Enter then leaked to
+         * collection is CONNECTED - with no results the list is unmounted, and Enter then leaked to
          * the board/workspace shortcuts, clearing the card selection and closing the inspector.
          * Bubble phase, so React Aria has already handled the key.
          */
@@ -320,7 +320,7 @@ function SearchFirstPicker({
       >
         <Label className={labelHidden ? styles.srOnlyLabel : styles.label}>{label}</Label>
         <div className={styles.control} ref={controlRef}>
-          {/* Select-on-focus so a resolved value is replaceable by typing straight away — the field
+          {/* Select-on-focus so a resolved value is replaceable by typing straight away - the field
               is permanent, so it must never steal focus by auto-focusing. */}
           <Input
             className={styles.input}
@@ -330,7 +330,7 @@ function SearchFirstPicker({
             onKeyDown={(e) => { if (e.key === 'Escape') endSearch(); }}
             data-ctb="object-picker-input"
           />
-          {/* No open-the-catalogue trigger — there is deliberately no catalogue to open. */}
+          {/* No open-the-catalogue trigger - there is deliberately no catalogue to open. */}
         </div>
         {showHint ? (
           <Text slot="description" className={styles.description} data-ctb="object-picker-hint">{shortQueryText}</Text>
@@ -373,8 +373,8 @@ function SearchFirstPicker({
 }
 
 /**
- * SEARCH-IN-LIST MODE — React Aria `Select` with an `Autocomplete` in its list.
- * Why not ComboBox: there the field IS the search, while people look for a search box where they are looking — in the
+ * SEARCH-IN-LIST MODE - React Aria `Select` with an `Autocomplete` in its list.
+ * Why not ComboBox: there the field IS the search, while people look for a search box where they are looking - in the
  * open list. Why not search-first: that one is silent until two characters, while here the whole list opens and
  * narrows as you type, so it answers "what can be chosen at all" at once.
  * The primitive filters by itself (case-insensitive substring of the name and the second line); the create row is at
@@ -444,7 +444,7 @@ function ListSearchPicker({
           <SearchField aria-label={searchPlaceholder} autoFocus className={styles.search}>
             <CtbIcon name="search" size="sm" className={styles.chevron} />
             {/* ESCAPE CLOSES THE LIST THE FIRST TIME. The search field alone only clears the text on Escape and leaves
-                the list open — and while it is open the whole page under it is inert. */}
+                the list open - and while it is open the whole page under it is inert. */}
             <Input
               className={styles.searchInput}
               placeholder={searchPlaceholder}
@@ -500,8 +500,8 @@ export function CtbObjectPicker({
   const portalContainer = useFullscreenPortalContainer();
 
   // TYPING MUST FILTER. React Aria applies its own filter only to an UNCONTROLLED collection
-  // (`defaultItems`); with a controlled `items` prop — which this picker needs, so the list tracks its source
-  // record set as it changes — the caller owns filtering. Without this the search input accepted text and
+  // (`defaultItems`); with a controlled `items` prop - which this picker needs, so the list tracks its source
+  // record set as it changes - the caller owns filtering. Without this the search input accepted text and
   // changed nothing, which is what the header above has always claimed it does.
   //
   // `defaultItems` is not the fix: it would freeze the collection, and the list must follow live data (a

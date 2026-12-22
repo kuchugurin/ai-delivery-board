@@ -14,7 +14,7 @@
     display: inline-flex;
   }
 
-  /* NO LABEL PAINTED — there is no label line to sit on, so "top-right of the field" is "on top of the control".
+  /* NO LABEL PAINTED - there is no label line to sit on, so "top-right of the field" is "on top of the control".
      The (i) then landed exactly on a select's chevron. It moves onto the control's own line, at its inline end,
      and the control widens its end padding by `--ctb-field-info-reserve` so the order reads: value · chevron · (i).
      The variable is the contract: every control that accepts `labelHidden` reserves by it (CtbSelect,

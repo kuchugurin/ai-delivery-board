@@ -1,7 +1,7 @@
-// CtbDatePicker — CANDIDATE primitive. React Aria boundary.
+// CtbDatePicker - CANDIDATE primitive. React Aria boundary.
 // A visible date field: editable date segments shown inline inside a
 // field-styled group, with a calendar trigger that opens a calendar popover
-// BELOW the field, edge-aligned to its start. Locale-agnostic — RAC reads the
+// BELOW the field, edge-aligned to its start. Locale-agnostic - RAC reads the
 // active locale from context (e.g. an <I18nProvider>), never hardcoded here.
 
 import {
@@ -37,7 +37,7 @@ export interface CtbDatePickerProps {
   /**
    * Keep the label as the field's accessible name but stop painting it. For a control edited INSIDE a table
    * cell the COLUMN HEADER is the visible label, so repeating it above the input is noise that also multiplies
-   * the row height. Never a placeholder substitute — `label` stays required and no placeholder is implied.
+   * the row height. Never a placeholder substitute - `label` stays required and no placeholder is implied.
    */
   labelHidden?: boolean;
   /**

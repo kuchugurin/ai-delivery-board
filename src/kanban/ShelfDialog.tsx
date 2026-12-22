@@ -17,7 +17,7 @@ const texts = (): Record<ShelfId, { title: string; empty: string; description: s
     empty: t('The archive is empty', 'Архив пуст'),
     description: t(
       'Accepted work. "Return to board" puts a card back into the stage it left, with its record.',
-      'Принятое. «Вернуть на доску» ставит карточку обратно в стадию, из которой она ушла, вместе с записью.',
+      'Принятое. "Вернуть на доску" ставит карточку обратно в стадию, из которой она ушла, вместе с записью.',
     ),
   },
   trash: {
@@ -25,7 +25,7 @@ const texts = (): Record<ShelfId, { title: string; empty: string; description: s
     empty: t('The trash is empty', 'Корзина пуста'),
     description: t(
       'Not being done, with a reason. "Return to board" puts a card back; "Delete for good" removes it from the file, and its number is not reused.',
-      'Не делаем — с причиной. «Вернуть на доску» ставит карточку обратно; «Удалить насовсем» убирает её из файла, номер не возвращается.',
+      'Не делаем - с причиной. "Вернуть на доску" ставит карточку обратно; "Удалить насовсем" убирает её из файла, номер не возвращается.',
     ),
   },
 });

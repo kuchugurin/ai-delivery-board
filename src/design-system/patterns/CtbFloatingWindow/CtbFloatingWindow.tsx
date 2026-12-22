@@ -1,4 +1,4 @@
-// CtbFloatingWindow — CANDIDATE pattern. The ONE window of the platform: a frame ON TOP of the working surface,
+// CtbFloatingWindow - CANDIDATE pattern. The ONE window of the platform: a frame ON TOP of the working surface,
 // dragged by its header, resized by its edges and closed with the cross.
 // Menus and panels are windows because docked ones share the width with the working surface: an open card squeezes the
 // register and breaks its tab row.
@@ -170,7 +170,7 @@ export function CtbFloatingWindow({
     if (typeof document !== 'undefined') document.body.style.userSelect = '';
   }, []);
 
-  /** Keyboard: arrows move the window (Shift — a small step); on the size handle they resize it. */
+  /** Keyboard: arrows move the window (Shift - a small step); on the size handle they resize it. */
   const arrows = useCallback(
     (event: ReactKeyboardEvent, mode: 'move' | 'resize') => {
       const delta = event.shiftKey ? Math.max(1, Math.round(step / 4)) : step;

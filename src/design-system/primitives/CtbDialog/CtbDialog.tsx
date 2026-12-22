@@ -1,4 +1,4 @@
-// CtbDialog — CANDIDATE primitive. React Aria boundary.
+// CtbDialog - CANDIDATE primitive. React Aria boundary.
 // A modal dialog: a focusable trigger Button opens a backdrop-dimmed Modal that
 // contains, traps, and returns focus, and closes on Escape (RAC default). The
 // `Heading slot="title"` provides the accessible name. Pass role="alertdialog"
@@ -23,7 +23,7 @@ import styles from './CtbDialog.module.css';
 export interface CtbDialogProps {
   /** Focusable trigger content rendered inside a RAC Button. Omit for a controlled, trigger-less dialog. */
   trigger?: ReactNode;
-  /** Controlled open state (used when there is no visible trigger — the caller owns open/close). */
+  /** Controlled open state (used when there is no visible trigger - the caller owns open/close). */
   isOpen?: boolean;
   /** Called when the dialog requests open/close (Escape, backdrop, close button). */
   onOpenChange?: (isOpen: boolean) => void;
@@ -37,10 +37,10 @@ export interface CtbDialogProps {
   footer?: ReactNode;
   /** Whether clicking the backdrop or pressing Escape dismisses the dialog. */
   isDismissable?: boolean;
-  /** ARIA role — use 'alertdialog' for destructive confirmations. */
+  /** ARIA role - use 'alertdialog' for destructive confirmations. */
   role?: 'dialog' | 'alertdialog';
   /**
-   * WINDOW WIDTH. `default` — 480px, the size of a question or a single field. `wide` — for content that is READ as a
+   * WINDOW WIDTH. `default` - 480px, the size of a question or a single field. `wide` - for content that is READ as a
    * table.
    * In 480px a seven-column table cuts its columns, breaks rows into several lines and gets TWO nested scrollbars.
    * The window can NOT be moved or resized, on purpose: a modal is centred, and dragging would create state (where it

@@ -38,6 +38,7 @@ export function ViewBar({ zoom }: { readonly zoom: Zoom }) {
           <ViewPopover zoom={zoom} />
         </>
       ) : null}
+      {tab === 'register' ? <GroupsPopover /> : null}
       <CtbTextField
         label={t('Search', 'Поиск')}
         labelHidden
@@ -48,6 +49,23 @@ export function ViewBar({ zoom }: { readonly zoom: Zoom }) {
         onChange={(query) => setFilter({ ...filter, query })}
       />
     </FloatingToolbar>
+  );
+}
+
+/** The list is grouped like the board; where the board has no rows, the list goes by stage, which the board shows as columns. */
+function GroupsPopover() {
+  const { view, setView } = useKanban();
+  return (
+    <CtbPopover placement="bottom end" triggerVariant="icon" triggerLabel={t('Groups of the list', 'Группы реестра')} trigger={<CtbIcon name="view" size="sm" />}>
+      <div className={styles.viewPopover} data-kanban-groups="">
+        <CtbRadioGroup
+          label={t('Group by', 'Группировать')}
+          items={GROUPS.map((g) => ({ value: g.id, label: g.id === 'none' ? t('Stage', 'Стадия') : g.title }))}
+          value={view.group}
+          onChange={(v) => setView({ ...view, group: v as GroupBy })}
+        />
+      </div>
+    </CtbPopover>
   );
 }
 
