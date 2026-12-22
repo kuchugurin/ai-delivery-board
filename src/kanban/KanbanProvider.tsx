@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { ApiError, api } from '../api/client';
 import type { ActivityReport, BoardMeta, BoardPayload, CollectReport, EconomicsReport, GitView, Held, PullsReport } from '../api/client';
 import { t } from '../i18n';
+import { isReturn } from '../domain/board';
 import type { AcceptMode, Board, Card, CardFields, CardPatch, Gate, ShelfId, StageId, WipStage } from '../domain/board';
 import { tally } from './digest';
 import { pullTrouble } from './pulls';
@@ -60,6 +61,15 @@ export interface OperationResult {
 
 const OK: OperationResult = { ok: true, message: null };
 
+/** A card on its way back: the move waits until the person has said why. */
+export interface Returning {
+  readonly card: Card;
+  readonly to: StageId;
+  readonly before: string | null;
+  /** Answers whoever asked for the move. */
+  readonly settle: (result: OperationResult) => void;
+}
+
 export interface KanbanContextValue {
   readonly tenant: string;
   readonly status: 'loading' | 'ready' | 'error';
@@ -106,8 +116,13 @@ export interface KanbanContextValue {
   readonly reload: () => void;
   /** Only the title is needed; the server fills in the rest. */
   readonly createCard: (fields: Partial<CardFields> & Pick<CardFields, 'title'>) => Promise<OperationResult>;
-  readonly updateCard: (id: string, patch: CardPatch) => Promise<OperationResult>;
+  /** `reason` is needed when the patch sends the card back (isReturn). */
+  readonly updateCard: (id: string, patch: CardPatch, reason?: string) => Promise<OperationResult>;
+  /** A return first asks the person for the reason; giving up on it is not a failure. */
   readonly moveCard: (id: string, stage: StageId, beforeId: string | null) => Promise<OperationResult>;
+  readonly returning: Returning | null;
+  /** The reason, or `null` to leave the card where it is. */
+  readonly answerReturn: (reason: string | null) => Promise<OperationResult>;
   readonly deleteCard: (id: string) => Promise<OperationResult>;
   readonly setWip: (stage: WipStage, limit: number) => Promise<OperationResult>;
   readonly setAcceptMode: (mode: AcceptMode) => Promise<OperationResult>;
@@ -174,6 +189,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const [filter, setFilter] = useState<KanbanFilter>(EMPTY_FILTER);
   const [view, setViewRaw] = useState<KanbanView>(() => readView(stored(VIEW_KEY)));
   const [dialog, setDialog] = useState<KanbanDialog>(null);
+  const [returning, setReturning] = useState<Returning | null>(null);
   const [shelfView, setShelfView] = useState<KanbanShelfView>(null);
   const [shelfQuery, setShelfQuery] = useState('');
   const [economics, setEconomics] = useState<EconomicsReport | null>(null);
@@ -428,8 +444,24 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         if (made !== undefined && !matchesFilter(made, filter)) setNotice(t(`${made.id} is added to Inbox, but the filter hides it.`, `${made.id} добавлена в Inbox, но её скрывает отбор.`));
         return r;
       },
-      updateCard: (id, patch) => write((v) => api.updateCard(tenant, v, id, patch)),
-      moveCard: (id, stage, beforeId) => write((v) => api.moveCard(tenant, v, id, stage, beforeId)),
+      updateCard: (id, patch, reason) => write((v) => api.updateCard(tenant, v, id, patch, reason)),
+      moveCard: (id, stage, beforeId) => {
+        const card = board?.cards.find((c) => c.id === id);
+        if (card === undefined || !isReturn(card.stage, stage)) return write((v) => api.moveCard(tenant, v, id, stage, beforeId));
+        return new Promise((settle) => setReturning({ card, to: stage, before: beforeId, settle }));
+      },
+      returning,
+      answerReturn: async (reason) => {
+        if (returning === null) return OK;
+        const { card, to, before, settle } = returning;
+        const r = reason === null ? OK : await write((v) => api.moveCard(tenant, v, card.id, to, before, reason));
+        // Refused: the window stays open with the message and what was typed.
+        if (r.ok) {
+          setReturning(null);
+          settle(r);
+        }
+        return r;
+      },
       deleteCard: (id) => write((v) => api.deleteCard(tenant, v, id)),
       setWip: (stage, limit) => write((v) => api.setWip(tenant, v, stage, limit)),
       setAcceptMode: (mode) => write((v) => api.setAcceptMode(tenant, v, mode)),
@@ -451,7 +483,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, board, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
+  }, [activity, activityError, board, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

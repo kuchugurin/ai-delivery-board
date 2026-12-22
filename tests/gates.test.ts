@@ -1,6 +1,6 @@
 // What an agent cannot do, and what a card must have on its way. These rules are the reason the board exists.
 import { describe, expect, it } from 'vitest';
-import { ARTIFACTS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, moveCard, moveRefusal, restoreCard, setAcceptMode, setWip, shelveCard, updateCard } from '../src/domain/board';
+import { ARTIFACTS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, moveCard, moveRefusal, restoreCard, setAcceptMode, setWip, shelveCard, updateCard, validateBoard } from '../src/domain/board';
 import type { Board, Card, StageId } from '../src/domain/board';
 import { AGENT, HUMAN } from './helpers';
 
@@ -23,6 +23,45 @@ function card(stage: StageId, extra: Partial<Card> = {}): Board {
   Object.assign(c, { stage }, extra);
   return b;
 }
+
+describe('a card goes back with a reason', () => {
+  const why = (extra: object = {}) => ({ ...HUMAN, reason: 'The total is wrong', ...extra });
+  it.each([['verify', 'build'], ['verify', 'inbox'], ['release', 'build'], ['retro', 'plan']] as const)('%s to %s', (from, to) => {
+    expect(code(() => moveCard(card(from), 'K-001', to, null, NOW, HUMAN))).toBe('return_reason_required');
+    expect(code(() => updateCard(card(from), 'K-001', { stage: to }, NOW, HUMAN))).toBe('return_reason_required');
+    for (const run of [(b: Board) => moveCard(b, 'K-001', to, null, NOW, why()), (b: Board) => updateCard(b, 'K-001', { stage: to }, NOW, why())]) {
+      const b = card(from);
+      expect(run(b).history).toEqual([{ at: NOW, from, to, reason: 'The total is wrong' }]);
+      // The agent learns it from the journal too.
+      expect(b.journal[0]).toMatchObject({ reason: 'The total is wrong', text: expect.stringContaining('"The total is wrong"') });
+      expect(validateBoard(b)).toEqual([]);
+    }
+  });
+
+  it('an agent owes it as well, and nothing is changed by a refusal', () => {
+    const b = card('verify');
+    expect(code(() => updateCard(b, 'K-001', { stage: 'build', title: 'y' }, NOW, AGENT))).toBe('return_reason_required');
+    expect(b).toEqual(card('verify'));
+    expect(moveCard(b, 'K-001', 'build', null, NOW, { ...AGENT, reason: 'A check failed' }).history[0]?.reason).toBe('A check failed');
+  });
+
+  it('is one real line', () => {
+    for (const [reason, refusal] of [['', 'return_reason_required'], [' \u200b - ', 'return_reason_required'], [7, 'return_reason_required'], ['a\nb', 'invalid_reason'], ['x'.repeat(201), 'reason_too_long']] as const) {
+      expect(code(() => moveCard(card('verify'), 'K-001', 'build', null, NOW, why({ reason })))).toBe(refusal);
+    }
+  });
+
+  it.each([['build', 'plan'], ['release', 'verify'], ['build', 'verify'], ['verify', 'release']] as const)('%s to %s needs none and keeps none', (from, to) => {
+    expect(moveCard(card(from), 'K-001', to, null, NOW, why()).history).toEqual([{ at: NOW, from, to }]);
+  });
+
+  it('a return made before the rule stays valid', () => {
+    const b = card('build', { history: [{ at: NOW, from: 'verify', to: 'build' }] });
+    expect(validateBoard(b)).toEqual([]);
+    Object.assign(b.cards[0]?.history[0] ?? {}, { reason: 7 });
+    expect(validateBoard(b)).toHaveLength(1);
+  });
+});
 
 describe('acceptance is a human act', () => {
   it.each([

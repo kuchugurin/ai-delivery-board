@@ -47,6 +47,8 @@ export interface CtbTextFieldProps {
   autoComplete?: string;
   /** Keyboard on a phone or tablet: `numeric` for a code from an authenticator app. */
   inputMode?: 'text' | 'numeric';
+  /** Only in a dialog opened to fill in this very field. */
+  autoFocus?: boolean;
   className?: string;
 }
 
@@ -69,6 +71,7 @@ export function CtbTextField({
   numeric,
   autoComplete,
   inputMode,
+  autoFocus,
   className,
 }: CtbTextFieldProps) {
   const control = (
@@ -84,6 +87,7 @@ export function CtbTextField({
       isDisabled={isDisabled}
       isReadOnly={isReadOnly}
       isInvalid={isInvalid}
+      autoFocus={autoFocus}
     >
       <Label className={labelHidden ? styles.srOnlyLabel : styles.label}>{label}</Label>
       <Input

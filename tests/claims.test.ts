@@ -139,7 +139,7 @@ describe('the hold ends', () => {
     const review = await tool('take_card', { card: 'K-001' }, 'reviewer');
     expect((await tool('update_card', { card: 'K-001', state: 'x', claim })).refused).toMatch(/^card_taken/);
     expect((await tool('update_card', { card: 'K-001', state: 'x', claim: review.claim })).claim).toBe(review.claim);
-    await human('POST', '/cards/K-001/move', { stage: 'inbox' });
+    await human('POST', '/cards/K-001/move', { stage: 'inbox', reason: 'Not now' });
     expect(await held()).toEqual([]);
     const again = await tool('take_card', { card: 'K-001' });
     await tool('trash_card', { card: 'K-001', reason: 'no', claim: again.claim });
@@ -186,7 +186,7 @@ describe('the hold ends', () => {
   it('when a human sends the card back from its reviewer, the author can go on', async () => {
     await tool('move_card', { card: 'K-001', stage: 'verify' });
     await tool('take_card', { card: 'K-001' }, 'reviewer');
-    await human('POST', '/cards/K-001/move', { stage: 'build' });
+    await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'A test is missing' });
     expect((await tool('update_card', { card: 'K-001', state: 'fixing' })).claim).toBeTruthy();
   });
 });

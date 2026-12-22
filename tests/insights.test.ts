@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { TOKEN_KINDS, economicsReport, formatUsdShort, mondayOf, zeroTokens } from '../src/domain/economics';
 import type { EconomicsConfig, UsageLedger, UsageSession } from '../src/domain/economics';
-import { WEEKS, insightsOf, usualOf } from '../src/domain/insights';
+import { WEEKS, insightsOf, returnsPicture, usualOf } from '../src/domain/insights';
 import { createCard, emptyBoard } from '../src/domain/board';
 import type { Board, Card, StageId, TrackId } from '../src/domain/board';
 import { setLangResolver } from '../src/i18n';
@@ -96,6 +96,23 @@ describe('the usual cost', () => {
     expect([usual({ track: 'small' }), usual({ track: 'full' }), usual({ track: 'trivial' })]).toEqual([10, 40, 25]);
     // 79 is not twice 40. The rest goes by how many dollars are above the usual, not by how many times.
     expect(insights(b, l).above.map((x) => [x.card.id, x.usual, x.times])).toEqual([['K-008', 25, 2.4], ['K-009', 10, 2]]);
+  });
+});
+
+describe('what was sent back', () => {
+  it('counts every return of every card, wherever the card is now, newest first', () => {
+    const b = emptyBoard();
+    const back = (day: string, reason?: string) => ({ at: `2026-11-${day}T10:00:00+03:00`, from: 'verify' as const, to: 'build' as const, ...(reason ? { reason } : {}) });
+    const cards = ['release', 'build', 'verify', 'inbox'].map((s) => add(b, s as StageId));
+    cards[0]?.history.unshift(back('02'), back('04', 'No test'));
+    cards[1]?.history.push(back('03', 'Wrong total'));
+    // Accepted, then only the acceptance taken back.
+    cards[2]?.history.push({ at: NOW, from: 'release', to: 'verify' });
+    const [gone] = b.cards.splice(1, 1);
+    b.trash.push({ ...gone, shelf: { at: NOW, from: 'build', reason: 'no' } });
+    const p = returnsPicture(b);
+    expect(p.list.map((x) => [x.card.id, x.nth, x.move.reason])).toEqual([['K-001', 2, 'No test'], ['K-002', 1, 'Wrong total'], ['K-001', 1, undefined]]);
+    expect([p.cards, p.checked]).toEqual([2, 3]);
   });
 });
 

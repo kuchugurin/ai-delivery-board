@@ -98,6 +98,7 @@ For work with a high price of error keep the first mode.
 |---|---|
 | `human_only` | Stop and ask the human |
 | `word_required` | Ask the human whether they accept the work; quote the answer |
+| `return_reason_required` | Say in `reason` what has to be redone |
 | `criteria_required` | Propose criteria and add them |
 | `artifacts_required` | Finish the files named in the message |
 | `wip_limit` | Finish something first, or ask the human what to put off |

@@ -16,7 +16,7 @@ import {
   CtbTextArea,
   CtbTextField,
 } from '../design-system';
-import { DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isValidDate, localIso, moveRefusal } from '../domain/board';
+import { DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isReturn, isValidDate, localIso, moveRefusal } from '../domain/board';
 import { lang, t } from '../i18n';
 import type { Board, Card, CardFields, Criterion, DataClassId, StageId, TrackId } from '../domain/board';
 import { useKanban } from './KanbanProvider';
@@ -107,6 +107,8 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
   const [error, setError] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [why, setWhy] = useState('');
+  const goesBack = card !== null && isReturn(card.stage, form.stage);
 
   const dirty = snapshot(form) !== initial;
   useEffect(() => {
@@ -163,7 +165,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
     const touched = estimate !== (card?.estimate_tokens ?? null);
     const relinked = JSON.stringify(pulls) !== JSON.stringify(card?.pull_requests ?? []);
     const fields: CardFields = { ...rest, criteria: cleanCriteria(form.criteria), ...(touched ? { estimate_tokens: estimate } : {}), ...(relinked ? { pull_requests: pulls } : {}) };
-    const r = card === null ? await createCard(fields) : await updateCard(card.id, { ...fields, stage });
+    const r = card === null ? await createCard(fields) : await updateCard(card.id, { ...fields, stage }, goesBack ? why : undefined);
     if (r.ok) {
       setUnsaved(false);
       onDone();
@@ -279,6 +281,17 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
           onSelectionChange={(v) => set('stage', v as StageId)}
           isInvalid={gated}
           errorMessage={gated ? t('A card without acceptance criteria does not leave Inbox.', 'Без критериев приёмки карточка не уходит дальше Inbox.') : undefined}
+        />
+      ) : null}
+      {goesBack ? (
+        <CtbTextField
+          label={t('What has to be redone', 'Что переделать')}
+          description={t('One line. It stays in the history of the card, and the agent reads it.', 'Одной строкой. Она останется в истории карточки, и агент её прочтёт.')}
+          value={why}
+          onChange={(v) => {
+            setWhy(v);
+            setError(null);
+          }}
         />
       ) : null}
 

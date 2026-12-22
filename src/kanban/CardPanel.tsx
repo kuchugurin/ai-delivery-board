@@ -8,6 +8,7 @@ import { CtbButton, CtbCheckbox, CtbIconButton, CtbSelect, CtbServicePanel, CtbT
 import type { CtbWindowGeometry } from '../design-system';
 import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, hasCriteria, moveRefusal } from '../domain/board';
 import type { Board, Card, StageId } from '../domain/board';
+import { returnsOf } from '../domain/insights';
 import type { BoardMeta, GitView } from '../api/client';
 import { ago, holderName, pullTrouble, pullWords } from './pulls';
 import { t } from '../i18n';
@@ -161,6 +162,8 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
   const accepted = ACCEPTED_STAGES.includes(card.stage);
   // An agent can only claim that these words were said: whoever said them sees the claim here.
   const said = accepted ? acceptedOnWord(card) : null;
+  const returns = returnsOf(card);
+  const explained = returns.filter((r) => r.reason !== undefined);
   const docsExist = meta?.pdlc_dirs.includes(card.id) ?? false;
   const report = (r: { ok: boolean; message: string | null }) => setError(r.ok ? null : r.message);
 
@@ -255,6 +258,25 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
               <tr data-prose="" data-kanban-accepted-word="">
                 <th scope="row">{t('Accepted by an agent, quoting', 'Принял агент, со слов')}</th>
                 <td>{said}</td>
+              </tr>
+            )}
+            {returns.length === 0 ? null : (
+              <tr data-prose="" data-kanban-returns="">
+                <th scope="row">{t('Sent back', 'Возвращали')}</th>
+                <td>
+                  <ul className={styles.pullList}>
+                    {explained.map((r) => (
+                      <li key={r.at + r.to}>
+                        {r.reason} <span className={styles.factNote}>{formatDate(r.at.slice(0, 10))}</span>
+                      </li>
+                    ))}
+                    {returns.length > explained.length ? (
+                      <li className={styles.factNote}>
+                        {t('without a reason', 'без причины')}: {returns.length - explained.length}
+                      </li>
+                    ) : null}
+                  </ul>
+                </td>
               </tr>
             )}
             <tr>

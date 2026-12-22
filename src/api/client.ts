@@ -98,10 +98,10 @@ export const api = {
   board: (tenant: string) => request<BoardPayload>('GET', `${tenantPath(tenant)}/board`),
   createCard: (tenant: string, version: number, card: Partial<CardFields>) =>
     request<BoardPayload & { readonly card: Card }>('POST', `${tenantPath(tenant)}/cards`, { base_version: version, card }),
-  updateCard: (tenant: string, version: number, id: string, patch: CardPatch) =>
-    request<BoardPayload>('PATCH', cardPath(tenant, id), { base_version: version, patch }),
-  moveCard: (tenant: string, version: number, id: string, stage: StageId, beforeId: string | null) =>
-    request<BoardPayload>('POST', `${cardPath(tenant, id)}/move`, { base_version: version, stage, before_id: beforeId }),
+  updateCard: (tenant: string, version: number, id: string, patch: CardPatch, reason?: string) =>
+    request<BoardPayload>('PATCH', cardPath(tenant, id), { base_version: version, patch, reason }),
+  moveCard: (tenant: string, version: number, id: string, stage: StageId, beforeId: string | null, reason?: string) =>
+    request<BoardPayload>('POST', `${cardPath(tenant, id)}/move`, { base_version: version, stage, before_id: beforeId, reason }),
   shelveCard: (tenant: string, version: number, id: string, shelf: ShelfId, reason: string | null) =>
     request<BoardPayload>('POST', `${cardPath(tenant, id)}/shelve`, { base_version: version, shelf, reason }),
   restoreCard: (tenant: string, version: number, id: string) =>

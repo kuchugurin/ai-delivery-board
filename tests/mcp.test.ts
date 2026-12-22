@@ -186,6 +186,24 @@ describe('the tools', () => {
     ]);
   });
 
+  it('a card that came back tells the next agent why, and an agent that sends one back says why too', async () => {
+    await tool('create_card', { title: 'x', criteria: ['a'] });
+    await tool('move_card', { card: 'K-001', stage: 'verify' });
+    expect((await human('POST', '/cards/K-001/move', { stage: 'build', before_id: null })).data.error.code).toBe('return_reason_required');
+    expect((await human('POST', '/cards/K-001/move', { stage: 'build', before_id: null, reason: 'No test' })).status).toBe(200);
+    expect((await tool('get_card', { card: 'K-001' })).history.at(-1)).toMatchObject({ from: 'verify', to: 'build', reason: 'No test' });
+    expect((await tool('start')).journal[0].text).toContain('"No test"');
+    await tool('move_card', { card: 'K-001', stage: 'verify' });
+    expect((await tool('move_card', { card: 'K-001', stage: 'build' })).refused).toMatch(/^return_reason_required/);
+    expect((await tool('move_card', { card: 'K-001', stage: 'build', reason: 'The test is flaky' })).moved.stage).toBe('build');
+    await human('PATCH', '/cards/K-001', { patch: { stage: 'verify' } });
+    expect((await human('PATCH', '/cards/K-001', { patch: { stage: 'plan' } })).data.error.code).toBe('return_reason_required');
+    expect((await human('PATCH', '/cards/K-001', { patch: { stage: 'plan' }, reason: 'Wrong plan' })).data.card.history.at(-1).reason).toBe('Wrong plan');
+    // The log keeps the code of the refusal, not the words.
+    expect(log().filter((e) => e.refused).map((e) => e.refused)).toEqual(Array(3).fill('return_reason_required'));
+    expect(JSON.stringify(log())).not.toContain('No test');
+  });
+
   it('a move to where the card already is writes nothing and keeps the order, also in Release', async () => {
     for (const title of ['x', 'y']) await tool('create_card', { title, criteria: [title] });
     for (const id of ['K-001', 'K-002']) {

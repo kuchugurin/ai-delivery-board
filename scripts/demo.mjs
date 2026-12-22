@@ -47,6 +47,11 @@ const boards = {
     card(3, 'Account', 'Order history export', 'plan', { track: 'full', data_class: 'personal', next: 'Write the threat model' }),
     card(4, 'Catalog', 'Faster product page', 'build', { state: 'Images are lazy, fonts are next' }),
     card(5, 'Checkout', 'Checkout without an account', 'verify', {
+      history: [
+        { at: ago(4, '16:20'), from: 'build', to: 'verify' },
+        { at: ago(4, '18:05'), from: 'verify', to: 'build', reason: 'The email is still in the order after delivery' },
+        { at: ago(1, '12:21'), from: 'build', to: 'verify' },
+      ],
       track: 'full',
       criteria: [
         { text: 'An order goes through without an account', done: true },

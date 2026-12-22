@@ -20,7 +20,8 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
    look at the quotes: did you say that, and about this card?
 4. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
-5. **Not accepted?** Drag it back to Build and write in Next what is wrong. The agent will see your move in the journal.
+5. **Not accepted?** Drag it back to Build. The board asks what has to be redone; the agent reads your answer in the card and
+   in the journal. All answers together are in Costs, **Returns**: the same reason twice is a rule you have not written down.
 6. **What's new.** The number on the tab counts the cards agents have touched since you last looked. Open **Refusals**: if they
    repeat, an agent misunderstands the process or is trying to get around it. **Full log** is the evidence: who changed what. A
    warning about a broken chain means that the log was edited outside the board.

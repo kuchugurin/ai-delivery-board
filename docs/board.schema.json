@@ -90,7 +90,7 @@
           "items": {
             "type": "object",
             "required": ["at", "from", "to"],
-            "properties": { "at": { "type": "string" }, "from": { "$ref": "#/$defs/place" }, "to": { "$ref": "#/$defs/place" }, "word": { "type": "string", "minLength": 1, "maxLength": 500, "description": "What the human said, quoted by the agent that moved the card to Release on their word." } }
+            "properties": { "at": { "type": "string" }, "from": { "$ref": "#/$defs/place" }, "to": { "$ref": "#/$defs/place" }, "word": { "type": "string", "minLength": 1, "maxLength": 500, "description": "What the human said, quoted by the agent that moved the card to Release on their word." }, "reason": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Why the card was sent back from Verify or from accepted work." } }
           }
         }
       }

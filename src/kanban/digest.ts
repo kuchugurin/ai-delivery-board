@@ -117,6 +117,7 @@ export function refusalWords(code: string): string {
     git_refused: t('git did not do it', 'git этого не сделал'),
     git_changed: t('the files had been changed meanwhile', 'файлы тем временем изменили'),
     reason_required: t('no reason was given', 'не названа причина'),
+    return_reason_required: t('it was not said what has to be redone', 'не сказано, что переделать'),
     title_required: t('the card had no title', 'у карточки нет названия'),
     create_in_inbox: t('a new card starts in Inbox', 'новая карточка заводится в Inbox'),
     card_accepted: t('the card is accepted already', 'карточка уже принята'),

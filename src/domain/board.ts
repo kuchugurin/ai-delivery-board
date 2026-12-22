@@ -136,6 +136,8 @@ export interface StageMove {
   to: Place;
   /** The human's words an agent quoted when it moved the card to Release. Absent when a human moved it. */
   word?: string;
+  /** Why the card was sent back (see isReturn). Absent on other moves and on returns made before the board asked. */
+  reason?: string;
 }
 
 /** Where the card was imported from: the system and its number there ("jira", "ABC-242"). */
@@ -252,6 +254,8 @@ export interface Gate {
   readonly artifacts: readonly string[];
   /** The human's words an agent quotes to accept the work. Counts only on a board with `accept_by: 'word'`. */
   readonly word?: unknown;
+  /** Why the card goes back, one line. Asked for by a return and by nothing else. */
+  readonly reason?: unknown;
 }
 /** The default of every command. It is the strictest one, so a forgotten argument closes a gate rather than opens it. */
 export const AGENT_GATE: Gate = { actor: 'agent', artifacts: [] };
@@ -367,8 +371,8 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (c.source !== null && !(isObj(c.source) && typeof c.source.system === 'string' && typeof c.source.ref === 'string')) {
     p.push(`${at}.source must be null or {system, ref}`);
   }
-  if (!Array.isArray(c.history) || c.history.some((h) => !isObj(h) || typeof h.at !== 'string' || !isPlace(h.from) || !isPlace(h.to) || (h.word !== undefined && typeof h.word !== 'string'))) {
-    p.push(`${at}.history must be a list of {at, from, to} with an optional string word`);
+  if (!Array.isArray(c.history) || c.history.some((h) => !isObj(h) || typeof h.at !== 'string' || !isPlace(h.from) || !isPlace(h.to) || [h.word, h.reason].some((x) => x !== undefined && typeof x !== 'string'))) {
+    p.push(`${at}.history must be a list of {at, from, to} with an optional string word and reason`);
   }
   return id;
 }
@@ -530,10 +534,17 @@ function cleanCriteria(raw: unknown): Criterion[] {
   return out;
 }
 
-/** The trash reason: one line. Typographic quotes become straight ones, since autocorrect puts them in by itself. */
-export function cleanReason(reason: unknown): string {
+const trashNeedsReason = () => new Refusal('reason_required', t('The trash needs a one-line reason: why this is not being done.', 'В корзину - с причиной одной строкой: почему не делаем.'));
+const returnNeedsReason = () =>
+  new Refusal(
+    'return_reason_required',
+    t('A card goes back from Verify or from accepted work with a one-line reason: what has to be redone.', 'Назад из Verify и из принятого карточка идёт с причиной одной строкой: что переделать.'),
+  );
+
+/** A reason: one line. Typographic quotes become straight ones, since autocorrect puts them in by itself. */
+function cleanReason(reason: unknown, missing: () => Refusal): string {
   const said = (typeof reason === 'string' ? reason : '').trim().replace(/[\u00ab\u00bb\u201c-\u201e]/g, '"');
-  if (said === '') throw new Refusal('reason_required', t('The trash needs a one-line reason: why this is not being done.', 'В корзину - с причиной одной строкой: почему не делаем.'));
+  if (!/[\p{L}\p{N}]/u.test(said)) throw missing(); // invisible characters and bare punctuation are not a reason
   if (/\p{Cc}/u.test(said)) throw new Refusal('invalid_reason', t('The reason must be a single line, without line breaks.', 'Причина - одна строка: без переводов строк.'));
   if (said.length > LIMITS.reason) throw new Refusal('reason_too_long', t(`The reason can have up to ${LIMITS.reason} characters; this one has ${said.length}.`, `Причина - до ${LIMITS.reason} знаков, а в ней ${said.length}.`));
   return said;
@@ -555,6 +566,16 @@ const stageIndex = (s: StageId) => STAGE_IDS.indexOf(s);
 const isAccepted = (s: StageId) => ACCEPTED_STAGES.includes(s);
 export const isSensitive = (card: Pick<Card, 'data_class'>): boolean => SENSITIVE_DATA_CLASSES.includes(card.data_class);
 export const criteriaDone = (card: Pick<Card, 'criteria'>): boolean => hasCriteria(card) && card.criteria.every((c) => c.done);
+
+/**
+ * Sent back to be redone: from Verify, or from accepted work, to a stage before Verify. Release to Verify is not a return: the
+ * acceptance is taken back, and what follows is decided in Verify.
+ */
+export const isReturn = (from: Place, to: Place): boolean =>
+  (from === 'verify' || isAccepted(from as StageId)) && STAGE_IDS.includes(to as StageId) && stageIndex(to as StageId) < stageIndex('verify');
+
+/** The reason of a return; empty for any other move. */
+const returnReason = (from: StageId, to: StageId, gate: Gate): string => (isReturn(from, to) ? cleanReason(gate.reason, returnNeedsReason) : '');
 
 const humanOnly = (en: string, ru: string) => new Refusal('human_only', t(en, ru), 403);
 /** Commands that belong to a human alone. */
@@ -805,11 +826,12 @@ export function updateCard(board: Board, id: string, patch: unknown, now: string
     );
   }
   const from = card.stage;
+  const why = returnReason(from, stage, gate);
   Object.assign(card, fields, { updated_at: now });
   if (stage !== from) {
     place(board, card, stage, null);
-    card.history.push({ at: now, from, to: stage });
-    journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to: stage, before: null, reason: null }, card);
+    card.history.push({ at: now, from, to: stage, ...(why ? { reason: why } : {}) });
+    journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to: stage, before: null, reason: why || null }, card);
   }
   return card;
 }
@@ -828,14 +850,15 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
   const refusal = moveRefusal(board, card, to, gate);
   if (refusal) throw refusal;
   const from = card.stage;
+  const why = returnReason(from, to, gate);
   const was = orderKey(board);
   place(board, card, to, before as string | null);
   if (orderKey(board) === was) return card; // an empty move leaves neither history nor a journal line
   // The quote is kept only where it opened the gate: an agent took the card into Release.
   const word = to === 'release' && gate.actor !== 'human' ? cleanWord(gate.word) : '';
-  if (from !== to) card.history.push({ at: now, from, to, ...(word ? { word } : {}) });
+  if (from !== to) card.history.push({ at: now, from, to, ...(word ? { word } : {}), ...(why ? { reason: why } : {}) });
   card.updated_at = now;
-  journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to, before: before as string | null, reason: null }, card);
+  journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to, before: before as string | null, reason: why || null }, card);
   return card;
 }
 
@@ -849,7 +872,7 @@ export function shelveCard(board: Board, id: string, shelf: unknown, reason: unk
   if (shelf === 'archive' && !isAccepted(card.stage)) {
     throw new Refusal('archive_only_accepted', t(`Only accepted work (Release, Retro) goes to the archive, and ${card.id} is in ${stageTitle(card.stage)}.`, `В архив уходит только принятое (Release, Retro), а ${card.id} стоит в ${stageTitle(card.stage)}.`));
   }
-  const said = shelf === 'trash' ? cleanReason(reason) : null;
+  const said = shelf === 'trash' ? cleanReason(reason, trashNeedsReason) : null;
   board.cards.splice(board.cards.indexOf(card), 1);
   const shelved: ShelvedCard = {
     ...card,

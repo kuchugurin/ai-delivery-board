@@ -10,6 +10,7 @@ import type { KanbanTab } from './KanbanProvider';
 import { KanbanRegister } from './KanbanRegister';
 import { Notice } from './Notice';
 import { PushDialog } from './PushDialog';
+import { ReturnDialog } from './ReturnDialog';
 import { ShelfDialog } from './ShelfDialog';
 import { ViewBar } from './ViewBar';
 import { useZoom } from './useZoom';
@@ -60,6 +61,7 @@ export function KanbanWorkspace() {
       />
       {shelfView === 'archive' || shelfView === 'trash' ? <ShelfDialog key={`${shelfView}:${shelfQuery}`} shelf={shelfView} /> : null}
       {shelfView === 'push' ? <PushDialog /> : null}
+      <ReturnDialog />
       <Notice />
     </>
   );

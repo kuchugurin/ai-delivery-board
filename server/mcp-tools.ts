@@ -112,6 +112,7 @@ const HOW = [
   'If get_card lists documents, call prepare_artifacts and fill the files in before build or release. Write what is true, no filler; ask what you do not know.',
   'Check a criterion only after you verified it.',
   'When finished, put "How to check" and a ```commit block with the commit message into the record, move the card to verify, and stop.',
+  'A card in work may have come back from verify: the reason stands at that move in its history. Deal with it first.',
   'If the work goes through a pull request, put the card id into its title. If you cannot, pass its number to update_card in pull_requests. Failed checks are yours to fix: do not hand the card over with them.',
   'A refusal is an answer: tell the human the reason. Do not edit board/tasks.json and do not look for a way around.',
   'The journal lists moves a human made. Take them into account, then call ack_journal with their ids.',
@@ -280,7 +281,7 @@ const move: Run = (who, a) => {
     const { card, claim } = takeCard(who, id, undefined);
     return { already_there: row(card), claim };
   }
-  const { board, result, claim } = write(who, { action: 'move', card: id, base: undefined }, (b, gate) => moveCard(b, id, a.stage, null, now(), { ...gate, word: a.word }));
+  const { board, result, claim } = write(who, { action: 'move', card: id, base: undefined }, (b, gate) => moveCard(b, id, a.stage, null, now(), { ...gate, word: a.word, reason: a.reason }));
   return { moved: row(result), ...claimed(claim), ...(isWipStage(result.stage) ? { wip: `${stageCards(board, result.stage).length} of ${board.wip[result.stage]}` } : {}) };
 };
 
@@ -386,7 +387,7 @@ const TOOLS: ReadonlyArray<{ readonly tool: Tool; readonly run: Run }> = [
     'move_card',
     'Move a card',
     'Move a card to another stage. build means you are working on it, verify means it is ready for a human to check. The answer to a refused move says what is missing.',
-    { ...CARD, stage: str('Where to', stages), word: str('Only for release, and only if start says that this project accepts work on the word of a human: what they said about this card, quoted exactly'), ...CLAIM, ...MODEL },
+    { ...CARD, stage: str('Where to', stages), word: str('Only for release, and only if start says that this project accepts work on the word of a human: what they said about this card, quoted exactly'), reason: str('Only to send a card back from verify: what has to be redone, in one line'), ...CLAIM, ...MODEL },
     ['card', 'stage'],
     move,
   ),

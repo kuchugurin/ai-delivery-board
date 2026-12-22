@@ -1,7 +1,33 @@
 // What the spend says: where the money went, what a task usually costs, what turned out dearer than usual, what is ahead.
 // A pure module like economics.ts: it reads the report and adds no facts of its own, so every number here can be traced to it.
+import { isReturn } from './board.ts';
+import type { Board, Card, StageMove } from './board.ts';
 import { MIN_HISTORY, isAccepted, median, mondayOf, priceTokens, remainingOf, totalTokens, zeroTokens } from './economics.ts';
 import type { CardEconomics, EconomicsReport } from './economics.ts';
+
+/** The returns of a card, newest first. */
+export const returnsOf = (card: Pick<Card, 'history'>): StageMove[] => card.history.filter((h) => isReturn(h.from, h.to)).reverse();
+
+export interface ReturnsPicture {
+  /** Every return of every card, newest first; the archive and the trash count too. */
+  readonly list: ReadonlyArray<{ readonly card: Pick<Card, 'id' | 'title' | 'section'>; readonly move: StageMove; /** Which return of this card it was, from 1. */ readonly nth: number }>;
+  readonly cards: number;
+  /** Cards that have ever stood in Verify: what the returned ones are a part of. */
+  readonly checked: number;
+}
+
+export function returnsPicture(board: Pick<Board, 'cards' | 'archive' | 'trash'>): ReturnsPicture {
+  const all: Card[] = [...board.cards, ...board.archive, ...board.trash];
+  const list = all.flatMap((card) => {
+    const moves = returnsOf(card);
+    return moves.map((move, i) => ({ card, move, nth: moves.length - i }));
+  });
+  return {
+    list: list.sort((a, b) => Date.parse(b.move.at) - Date.parse(a.move.at)),
+    cards: new Set(list.map((x) => x.card.id)).size,
+    checked: all.filter((c) => c.stage === 'verify' || c.history.some((h) => h.from === 'verify' || h.to === 'verify')).length,
+  };
+}
 
 /** What became of the money. `waiting`: the work is done and stands in Verify until a human accepts it. */
 export const FATES = ['accepted', 'waiting', 'open', 'outside', 'dropped'] as const;

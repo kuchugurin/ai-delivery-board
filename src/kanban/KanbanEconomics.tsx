@@ -1,5 +1,6 @@
-// The Costs tab: three questions, a view for each. The overview says what the work costs and where the money went; the cards
-// show it one by one; the agents show who spends, on what, and what the open work would cost with another one. The numbers come
+// The Costs tab: four questions, a view for each. The overview says what the work costs and where the money went; the cards
+// show it one by one; the agents show who spends, on what, and what the open work would cost with another one; the returns show
+// what was done twice and why. The numbers come
 // from the usage ledger (board/usage.json), collected from the agent logs with the button here.
 import { useState } from 'react';
 import { CtbButton, CtbIcon, CtbLoadingState, CtbRadioGroup } from '../design-system';
@@ -9,11 +10,12 @@ import { count, t } from '../i18n';
 import { CostsAgents } from './CostsAgents';
 import { CostsCards } from './CostsCards';
 import { CostsOverview } from './CostsOverview';
+import { CostsReturns } from './CostsReturns';
 import { formatDate } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import styles from './Economics.module.css';
 
-type View = 'overview' | 'cards' | 'agents';
+type View = 'overview' | 'cards' | 'agents' | 'returns';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function whatWasRead(c: CollectReport): string {
@@ -58,7 +60,7 @@ export function KanbanEconomics() {
       </div>
     );
   }
-  // The agent the open work is counted for is one for all three views.
+  // The agent the open work is counted for is one for all the views.
   const agent = economics.config.agents.find((a) => a.id === picked) ?? economics.config.agents[0];
   return (
     <div className={styles.page} data-kanban-economics-tab={view}>
@@ -72,6 +74,7 @@ export function KanbanEconomics() {
             { value: 'overview', label: t('Overview', 'Главное') },
             { value: 'cards', label: t('Cards', 'Карточки') },
             { value: 'agents', label: t('Agents', 'Агенты') },
+            { value: 'returns', label: t('Returns', 'Возвраты') },
           ]}
           value={view}
           onChange={(v) => setView(v as View)}
@@ -89,6 +92,7 @@ export function KanbanEconomics() {
       {view === 'overview' ? <CostsOverview report={economics} agent={agent} /> : null}
       {view === 'cards' ? <CostsCards report={economics} agent={agent} /> : null}
       {view === 'agents' ? <CostsAgents report={economics} agent={agent} onPick={setPicked} /> : null}
+      {view === 'returns' ? <CostsReturns report={economics} /> : null}
     </div>
   );
 }

@@ -72,7 +72,7 @@ API. Документ - договор между доской и проекта
 | `estimate_tokens` | целое 0 - 10¹² или `null`, необязательное | оценка расхода задачи, токенов всего; нет - прогноз по истории (§12) |
 | `pull_requests` | до 20 целых, необязательное | номера pull request'ов, которые сами карточку не называют (§9) |
 | `created_at`, `updated_at` | местное время ISO | |
-| `history` | `{at, from, to, word?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release |
+| `history` | `{at, from, to, word?, reason?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release; `reason` - почему карточку вернули (правило 12) |
 
 `ShelvedCard` - та же карточка и `shelf: {at, from, reason}`. Здесь `from` - стадия, куда карточка вернётся,
 а `reason` - причина: у корзины обязательна, у архива `null`.
@@ -137,6 +137,9 @@ API. Документ - договор между доской и проекта
     останавливает никогда. Карточка освобождается, когда входит в Verify, возвращается в Inbox или уходит с доски, когда её
     освобождает агент или человек и через два часа после последней записи. Кто вернулся позже, продолжает работу, если
     карточку никто не взял.
+12. **Назад - с причиной.** Перенос из Verify, Release или Retro на стадию раньше Verify требует `reason`: одна строка до 200
+    знаков, что переделать. Правило одно для агента и человека, для переноса и для правки. Причина остаётся в `history`, а
+    вкладка "Экономика" показывает их все вместе. Release - Verify таким переносом не считается. У прежних возвратов причины нет.
 
     Это договорённость между агентами, а не замок: любой может забрать карточку, назвав причину одной строкой. Причину
     увидит агент, который карточку потерял, а в журнале действий останется отметка.
@@ -187,8 +190,8 @@ API. Документ - договор между доской и проекта
 | `PATCH /api/tenants/<проект>` | `{listed: true \| false}` | добавить в выпадающий список или убрать; доска и доступ по API не меняются. Ответ - как у `GET /api/tenants` |
 | `GET /api/tenants/<проект>/board` | | `{board, meta, git, claims}`; `claims` - занятые карточки: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<проект>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
-| `PATCH /api/tenants/<проект>/cards/<id>` | `{patch: {…поля карточки, stage?}}` | `{…, card}` |
-| `POST …/cards/<id>/move` | `{stage, before_id \| null, word?}` | `{…, card}` |
+| `PATCH /api/tenants/<проект>/cards/<id>` | `{patch: {…поля карточки, stage?}, reason?}` | `{…, card}` |
+| `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?}` | `{…, card}` |
 | `POST …/cards/<id>/shelve` | `{shelf: "archive" \| "trash", reason?}` | `{…, card}` |
 | `POST …/cards/<id>/restore` | `{}` | `{…, card}` |
 | `POST …/cards/<id>/claim` | `{take_over?}` | `{claim, claims}` - взять карточку; только агент |
@@ -223,7 +226,7 @@ API. Документ - договор между доской и проекта
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `git_changed`, `no_board` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `create_in_inbox`, `archive_only_accepted`, `card_accepted`, `reason_required`, `before_not_in_stage`, `source_immutable`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `create_in_inbox`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `before_not_in_stage`, `source_immutable`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 

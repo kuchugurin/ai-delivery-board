@@ -70,7 +70,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `estimate_tokens` | integer 0-10¹² or `null`, optional | estimated spend in tokens; without it, a forecast from history (section 12) |
 | `pull_requests` | up to 20 integers, optional | numbers of pull requests that do not name the card themselves (section 9) |
 | `created_at`, `updated_at` | local ISO time | |
-| `history` | `{at, from, to, word?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by the agent that moved the card to Release |
+| `history` | `{at, from, to, word?, reason?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by the agent that moved the card to Release; `reason` is why the card was sent back (rule 12) |
 
 `ShelvedCard` is the same card plus `shelf: {at, from, reason}`: `from` is the stage it returns to, `reason` is required in
 the trash and `null` in the archive.
@@ -132,6 +132,9 @@ The board checks these on every write through the API. "A human" is someone sign
     409 `card_taken` with the name of the holder and the time of its last write. A human is never stopped. The hold ends when
     the card enters Verify, returns to Inbox or leaves the board, when the agent or a human frees it, and two hours after the
     holder's last write. A holder that comes back later goes on, if nobody has taken the card.
+12. **A card goes back with a reason.** A move from Verify, Release or Retro to a stage before Verify needs `reason`: one line, up
+    to 200 characters, what has to be redone. It applies to agents and humans, to a move and to an edit. The reason stays in
+    `history`; the Costs tab shows all of them together. Release to Verify is not such a move. Returns made earlier have none.
 
     This is an agreement between agents, not a lock: any of them may take a card over with a one-line reason. The reason goes
     to the agent that lost the card, and the log marks the takeover.
@@ -181,8 +184,8 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `PATCH /api/tenants/<project>` | `{listed: true \| false}` | show the project in the picker or hide it; access does not change |
 | `GET /api/tenants/<project>/board` | | `{board, meta, git, claims}`; `claims` are the held cards: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<project>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
-| `PATCH /api/tenants/<project>/cards/<id>` | `{patch: {…fields, stage?}}` | `{…, card}` |
-| `POST …/cards/<id>/move` | `{stage, before_id \| null, word?}` | `{…, card}` |
+| `PATCH /api/tenants/<project>/cards/<id>` | `{patch: {…fields, stage?}, reason?}` | `{…, card}` |
+| `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?}` | `{…, card}` |
 | `POST …/cards/<id>/shelve` | `{shelf: "archive" \| "trash", reason?}` | `{…, card}` |
 | `POST …/cards/<id>/restore` | `{}` | `{…, card}` |
 | `POST …/cards/<id>/artifacts` | `{}` | `{…, card, created}`: templates for missing artifacts |
@@ -217,7 +220,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `git_changed`, `no_board` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `create_in_inbox`, `archive_only_accepted`, `card_accepted`, `reason_required`, `before_not_in_stage`, `source_immutable`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `create_in_inbox`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `before_not_in_stage`, `source_immutable`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 

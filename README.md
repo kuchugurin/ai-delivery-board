@@ -5,6 +5,8 @@ English · [Русский](docs/ru/README.md)
 A local SDLC board for one person working with AI agents. Agents take cards, move them and write artifacts through a connector;
 a human accepts the work. The board runs on your machine and keeps each project's cards in that project's repository.
 
+Author of the approach and the board - https://kuchugurin.com
+
 ![The board with a card open](docs/img/board.png)
 
 **New here?** [Start](#start) below, then [how it works, in one page](docs/wiki/en/short.md). The same page opens from the board:

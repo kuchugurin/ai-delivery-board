@@ -201,7 +201,7 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     async (ctx) => {
       const b = await ctx.body();
       const id = ctx.args[1] ?? '';
-      return cardReply(ctx, 200, write(by(ctx), { action: 'update', card: id, base: version(b, ctx.query) }, (w, gate) => updateCard(w, id, b.patch, now(), gate)));
+      return cardReply(ctx, 200, write(by(ctx), { action: 'update', card: id, base: version(b, ctx.query) }, (w, gate) => updateCard(w, id, b.patch, now(), { ...gate, reason: b.reason })));
     },
   ],
   [
@@ -210,7 +210,7 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     async (ctx) => {
       const b = await ctx.body();
       const id = ctx.args[1] ?? '';
-      return cardReply(ctx, 200, write(by(ctx), { action: 'move', card: id, base: version(b, ctx.query) }, (w, gate) => moveCard(w, id, b.stage, b.before_id, now(), { ...gate, word: b.word })));
+      return cardReply(ctx, 200, write(by(ctx), { action: 'move', card: id, base: version(b, ctx.query) }, (w, gate) => moveCard(w, id, b.stage, b.before_id, now(), { ...gate, word: b.word, reason: b.reason })));
     },
   ],
   [

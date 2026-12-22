@@ -11,6 +11,8 @@
 | Release | **A human said OK** | a human, or an agent [on their word](agents.md#who-accepts-work); from Verify; all criteria checked; all artifacts finished |
 | Retro | What we learned | a human; from Release |
 
+A card goes back from Verify or from accepted work with one line: what has to be redone.
+
 Cards may skip stages up to Verify. A trivial card can go from Inbox to Build at once.
 
 ## Artifacts
