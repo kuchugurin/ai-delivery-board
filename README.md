@@ -10,7 +10,10 @@ project's cards in that project's repository.
 
 Author of the approach and the board - https://kuchugurin.com
 
-![The board with a card open](docs/img/board.png)
+![Forty seconds on the board: an agent takes a card, a second one is refused, the first may not ease a criterion or accept its own work, a human sends the card back with a reason and then accepts it](docs/img/demo.gif)
+
+The demo board: the cards and the costs are made up, and a script speaks for the agents through the real connector. The refusals
+are what the board answers.
 
 | Where a rule stopped an agent | What the work costs |
 |---|---|
@@ -37,6 +40,8 @@ board remembers every stage the card has been in. Nor can an agent, at any stage
 replace the person who says OK. It may add criteria and check them; the rest is up to you. When it tries more, it is told:
 
 > Once Build has started, an agent can add and check criteria but not rewrite or remove them.
+
+![A card with its acceptance criteria and documents](docs/img/board.png)
 
 [The rule](src/domain/board.ts) is `agentEditRefusal`, and [a test](tests/gates.test.ts) tries the way through Plan. It holds for
 everything that goes through the board; an agent that edits the file itself goes past it, see [Risks and limits](SECURITY.md).
