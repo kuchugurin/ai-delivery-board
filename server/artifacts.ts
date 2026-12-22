@@ -2,12 +2,13 @@
 // A file counts as finished when it has real text and no TODO left from the template. This checks that the step was
 // written down, not that it was done well: judging that is the reviewer's job in Verify.
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { t, lang } from '../src/i18n/index.ts';
 import { PDLC_DIR, Refusal, artifactsFor } from '../src/domain/board.ts';
 import type { ArtifactFile, ArtifactState, Board, Card } from '../src/domain/board.ts';
+import { READ, withFile } from './open-file.ts';
 
 const MIN_CHARS = 200;
 const MAX_BYTES = 1024 * 1024;
@@ -20,9 +21,8 @@ export interface Artifact {
 
 function stateOf(path: string): ArtifactState {
   try {
-    const st = statSync(path);
-    if (!st.isFile() || st.size > MAX_BYTES) return 'missing';
-    const text = readFileSync(path, 'utf8');
+    const text = withFile(path, READ, (fd, st) => (st.isFile() && st.size <= MAX_BYTES ? readFileSync(fd, 'utf8') : null));
+    if (text === null) return 'missing';
     return /\bTODO\b/.test(text) || text.replace(/\s+/g, '').length < MIN_CHARS ? 'draft' : 'ok';
   } catch {
     return 'missing';
@@ -55,11 +55,14 @@ export function scaffoldArtifacts(projectDir: string, card: Card): string[] {
   mkdirSync(dir, { recursive: true });
   const made: string[] = [];
   for (const { file } of artifactsFor(card)) {
-    const path = join(dir, file);
-    if (existsSync(path)) continue;
     const template = readFileSync(join(TEMPLATES, lang(), file), 'utf8').replaceAll('{{id}}', () => card.id);
-    writeFileSync(path, template, { encoding: 'utf8', flag: 'wx' });
-    made.push(file);
+    try {
+      writeFileSync(join(dir, file), template, { encoding: 'utf8', flag: 'wx' });
+      made.push(file);
+    } catch (e) {
+      // There already: it is the author's, and it stays as it is.
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    }
   }
   return made;
 }

@@ -9,12 +9,13 @@
 // says so in the contract. Card titles and texts are NOT logged: only field names, so the log leaks less than the board.
 
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, openSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import { dirname, join } from 'node:path';
 import { ACTIVITY_FILE, Refusal } from '../src/domain/board.ts';
 import type { Actor } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
+import { APPEND, withFile } from './open-file.ts';
 
 export interface AgentIdentity {
   readonly name: string | null;
@@ -96,8 +97,9 @@ export function assertLogWritable(projectDir: string): void {
   if (!existsSync(dirname(path))) return;
   try {
     // Windows opens a folder for appending without a word, so ask what it is.
-    if (existsSync(path) && !statSync(path).isFile()) throw new Error('not a file');
-    closeSync(openSync(path, 'a'));
+    withFile(path, APPEND, (_fd, st) => {
+      if (!st.isFile()) throw new Error('not a file');
+    });
   } catch (e) {
     throw new Refusal('broken_log', t(`The activity log cannot be written (${path}: ${(e as Error).message}), so nothing was changed.`, `Журнал действий не записывается (${path}: ${(e as Error).message}), поэтому ничего не изменено.`), 500);
   }

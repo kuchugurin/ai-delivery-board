@@ -16,7 +16,6 @@
 // so another site in the same browser cannot write.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename } from 'node:path';
 import {
@@ -356,7 +355,7 @@ function sendFile(res: ServerResponse, file: ProjectFile): void {
   const name = encodeURIComponent(basename(file.abs));
   res.writeHead(200, {
     'Content-Type': file.contentType,
-    'Content-Length': file.size,
+    'Content-Length': file.body.length,
     'Content-Disposition': `${file.disposition}; filename*=UTF-8''${name}`,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
@@ -365,13 +364,7 @@ function sendFile(res: ServerResponse, file: ProjectFile): void {
     'Cross-Origin-Resource-Policy': 'same-origin',
     ...(file.contentType === 'application/pdf' ? {} : { 'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" }),
   });
-  const stream = createReadStream(file.abs);
-  // The file vanished halfway: the header is already out, so the answer is cut off rather than passed as whole.
-  stream.on('error', (e) => {
-    console.error(`[kanban] ${file.abs} was not read to the end: ${e.message}`);
-    res.destroy(e);
-  });
-  stream.pipe(res);
+  res.end(file.body);
 }
 
 function serveProjectFile(store: Store, res: ServerResponse, method: string, tenant: string, path: string | null): void {

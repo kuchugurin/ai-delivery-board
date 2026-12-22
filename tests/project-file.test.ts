@@ -1,5 +1,6 @@
 // A project file by a link from a record: a refusal for every threat in the model, and serving what is allowed, by the real
 // HTTP server of the board on a temporary projects folder. The requests ask for Russian, so the refusals are in Russian.
+import { execFileSync } from 'node:child_process';
 import { createServer, request } from 'node:http';
 import type { Server } from 'node:http';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -141,7 +142,18 @@ describe('a project file by a link from a record', () => {
     for (const path of ['config/sign-in.json', 'config/economics.json', 'config/PROJECTS.json', 'archive/shop/2026-12-22_10-00-00/activity.jsonl']) {
       expect(() => projectFile(process.cwd(), path), path).toThrow(expect.objectContaining({ code: 'file_denied' }));
     }
-    expect(projectFile(process.cwd(), 'config/economics.example.json').size).toBeGreaterThan(0);
+    expect(projectFile(process.cwd(), 'config/economics.example.json').body.length).toBeGreaterThan(0);
+  });
+
+  it('what was looked through is what is sent, though the file is replaced meanwhile', () => {
+    const f = projectFile(join(root, 'alpha'), 'docs/a.md');
+    writeFileSync(join(root, 'alpha', 'docs', 'a.md'), 'x\n-----BEGIN RSA PRIVATE' + ' KEY-----\nabc');
+    expect(f.body.toString('utf8')).toBe('# Заголовок\n');
+  });
+
+  it.skipIf(process.platform === 'win32')('a named pipe is refused at once and does not hold the server', async () => {
+    execFileSync('mkfifo', [join(root, 'alpha', 'docs', 'pipe.md')]);
+    expect((await get(file('docs/pipe.md'))).status).toBe(400);
   });
 
   it('no file, a folder, too large, an empty path, an unknown project: refused in words', async () => {

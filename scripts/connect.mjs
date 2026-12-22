@@ -18,7 +18,7 @@
 // is listed in .git/info/exclude, a private twin of .gitignore. The two ways replace each other:
 // connecting for everyone takes the private text out, and `--remove` takes out both (with `--local`, only what git does not track).
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
@@ -135,17 +135,35 @@ const inside = (path) => {
 /** The text of a file, exactly: with its line ends and its BOM. `null` means there is no file. */
 function read(file) {
   const path = resolve(dir, file);
-  let info;
+  const isLink = () => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+  const astray = () => new Problem('is a link that leads out of the project or nowhere');
+  // Opened once: what is looked at below is what is read, whatever happens to the name meanwhile.
+  let fd;
   try {
-    info = lstatSync(path);
-  } catch {
+    fd = openSync(path, 'r');
+  } catch (e) {
+    if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw new Problem(`cannot be read (${e.code})`);
+    if (isLink()) throw astray();
     return null;
   }
-  if (info.isSymbolicLink() && !(existsSync(path) && inside(realpathSync(path)))) throw new Problem('is a link that leads out of the project or nowhere');
   try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
+    if (isLink() && !inside(realpathSync(path))) throw astray();
+    try {
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(fd));
+    } catch {
+      throw new Problem('is not a UTF-8 text');
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** What stands there now, if anything: only for the way back after a failed write. */
+function textNow(path) {
+  try {
+    return readFileSync(path, 'utf8');
   } catch {
-    throw new Problem('is not a UTF-8 text');
+    return null;
   }
 }
 
@@ -475,7 +493,7 @@ else {
       const path = resolve(dir, c.file);
       try {
         if (c.before === null) rmSync(path, { force: true });
-        else if (!existsSync(path) || readFileSync(path, 'utf8') !== c.before) writeFileSync(path, c.before);
+        else if (textNow(path) !== c.before) writeFileSync(path, c.before);
       } catch (again) {
         console.error(`${c.file} could not be put back: ${again.message}`);
       }

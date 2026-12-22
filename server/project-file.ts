@@ -10,11 +10,12 @@
 //   - running foreign content on the board's origin: HTML, SVG and code are served as text or without scripts
 //     (`Content-Security-Policy: sandbox`), with `nosniff`, and other sites cannot embed them;
 //   - read only, GET only; the server listens on 127.0.0.1 and checks Host (api.ts).
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { ACTIVITY_FILE, Refusal } from '../src/domain/board.ts';
 import { USAGE_FILE } from '../src/domain/economics.ts';
 import { t } from '../src/i18n/index.ts';
+import { READ, withFile } from './open-file.ts';
 
 /** Anything larger is a download, not something to look at. */
 export const MAX_PROJECT_FILE = 10 * 1024 * 1024;
@@ -48,7 +49,8 @@ const TEXT_EXTENSIONS = new Set([
 
 export interface ProjectFile {
   readonly abs: string;
-  readonly size: number;
+  /** What was looked through is what is sent: the file is not opened a second time. */
+  readonly body: Buffer;
   readonly contentType: string;
   /** `attachment` makes the browser download instead of opening. */
   readonly disposition: 'inline' | 'attachment';
@@ -81,19 +83,21 @@ export function projectFile(projectDir: string, rel: string | null): ProjectFile
   // A link inside the project may lead to a closed place, so the name rules apply to the real path too.
   denyByName(inside.split(sep), ofTheBoard);
 
-  const st = statSync(real);
-  if (!st.isFile()) throw new Refusal('file_not_file', t(`${segments.join('/')} is not a file.`, `${segments.join('/')} — не файл.`), 400);
-  if (st.size > MAX_PROJECT_FILE) throw new Refusal('file_too_large', t(`The file is larger than ${MAX_PROJECT_FILE / 1024 / 1024} MB. Open it in the project folder.`, `Файл больше ${MAX_PROJECT_FILE / 1024 / 1024} МБ — откройте его в папке проекта.`), 413);
+  const body = withFile(real, READ, (fd, st) => {
+    if (!st.isFile()) throw new Refusal('file_not_file', t(`${segments.join('/')} is not a file.`, `${segments.join('/')} — не файл.`), 400);
+    if (st.size > MAX_PROJECT_FILE) throw new Refusal('file_too_large', t(`The file is larger than ${MAX_PROJECT_FILE / 1024 / 1024} MB. Open it in the project folder.`, `Файл больше ${MAX_PROJECT_FILE / 1024 / 1024} МБ — откройте его в папке проекта.`), 413);
+    return readFileSync(fd);
+  });
 
   const ext = extname(real).toLowerCase();
   const typed = TYPES[ext];
-  if (typed) return { abs: real, size: st.size, contentType: typed, disposition: 'inline' };
+  if (typed) return { abs: real, body, contentType: typed, disposition: 'inline' };
   // Text is read before it is shown: a key pasted into notes.md is still a key.
-  if (TEXT_EXTENSIONS.has(ext) || st.size < 64 * 1024) {
-    if (PRIVATE_KEY.test(readFileSync(real, 'utf8'))) throw secret();
+  if (TEXT_EXTENSIONS.has(ext) || body.length < 64 * 1024) {
+    if (PRIVATE_KEY.test(body.toString('utf8'))) throw secret();
   }
-  if (TEXT_EXTENSIONS.has(ext)) return { abs: real, size: st.size, contentType: TEXT, disposition: 'inline' };
-  return { abs: real, size: st.size, contentType: 'application/octet-stream', disposition: 'attachment' };
+  if (TEXT_EXTENSIONS.has(ext)) return { abs: real, body, contentType: TEXT, disposition: 'inline' };
+  return { abs: real, body, contentType: 'application/octet-stream', disposition: 'attachment' };
 }
 
 const secret = () => new Refusal('file_denied', t('Keys, secrets and database copies do not open here.', 'Ключи, секреты и копии базы не открываются.'), 403);

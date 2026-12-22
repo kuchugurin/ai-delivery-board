@@ -120,7 +120,12 @@ for (const [name, cards] of Object.entries(boards)) {
 const docs = join(root, 'shop', 'docs', 'pdlc', 'K-005');
 mkdirSync(docs, { recursive: true });
 for (const [name, title] of [['design.md', 'K-005: design'], ['threat-model.md', 'K-005: threat model'], ['verification.md', 'K-005: verification']]) {
-  if (!existsSync(join(docs, name))) writeFileSync(join(docs, name), text(title));
+  try {
+    writeFileSync(join(docs, name), text(title), { flag: 'wx' });
+  } catch (e) {
+    // Left from the last demo.
+    if (e.code !== 'EEXIST') throw e;
+  }
 }
 
 const vite = resolve('node_modules/vite/bin/vite.js');
