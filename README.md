@@ -2,12 +2,19 @@
 
 English · [Русский](docs/ru/README.md)
 
-A local SDLC board for one person working with AI agents. Agents take cards, move them and write artifacts through a connector;
-a human accepts the work. The board runs on your machine and keeps each project's cards in that project's repository.
+**Agents do the work. You stay accountable.**
+
+A local SDLC board for one person: it holds coding agents to your delivery rules and shows what accepted work costs. Agents take
+cards, move them and write artifacts through a connector; a human accepts the work. The board runs on your machine and keeps each
+project's cards in that project's repository.
 
 Author of the approach and the board - https://kuchugurin.com
 
 ![The board with a card open](docs/img/board.png)
+
+| Where a rule stopped an agent | What the work costs |
+|---|---|
+| ![What's new: two refusals by the rules](docs/img/whats-new.png) | ![Costs: spent, the usual price of a task, what is ahead](docs/img/costs.png) |
 
 **New here?** [Start](#start) below, then [how it works, in one page](docs/wiki/en/short.md). The same page opens from the board:
 **How it works**, the question mark in the header.
@@ -22,6 +29,17 @@ code you can open.
 | **Who does what, and is it done?** | A card goes through eight stages, with a limit on work in progress. One agent holds a card, hands it over with the documents its size requires, and a human accepts it | [The rules](src/domain/board.ts), [one card, one agent](server/claims.ts), [the agents' tools](server/mcp-tools.ts) |
 | **What can go wrong?** | Through the board agents cannot delete, commit or push; accepting stays with the human. Confidential work does not reach a public repository. Every change and every refusal is in a log that shows where it was tampered with | [Risks and limits](SECURITY.md), [the publication gate](server/exposure.ts), [the log](server/activity.ts) |
 | **What does it cost?** | Tokens and dollars per card, by agent and model, from the agents' own logs. Open cards get a forecast from the cards already accepted | [Costs and forecast](src/domain/economics.ts), [reading the logs](server/usage) |
+
+## A rule to start with: an agent does not make its own task easier
+
+Once Build has started, an agent cannot rewrite or remove an acceptance criterion. Taking the card back to Plan does not help: the
+board remembers every stage the card has been in. Nor can an agent, at any stage, lower the data class, make the task smaller or
+replace the person who says OK. It may add criteria and check them; the rest is up to you. When it tries more, it is told:
+
+> Once Build has started, an agent can add and check criteria but not rewrite or remove them.
+
+[The rule](src/domain/board.ts) is `agentEditRefusal`, and [a test](tests/gates.test.ts) tries the way through Plan. It holds for
+everything that goes through the board; an agent that edits the file itself goes past it, see [Risks and limits](SECURITY.md).
 
 ## Start
 
@@ -74,7 +92,8 @@ Something went wrong? See [If something is wrong](docs/wiki/en/first-steps.md#if
 - **Pull requests.** A card finds its pull request on GitHub by the card id and shows its state and checks.
 - **A publication gate.** Cards with confidential or personal data are not committed or pushed to a public repository.
 - **Costs.** Read from the logs of Claude Code, Codex and opencode: what an accepted task usually costs, how much went into
-  accepted work and how much past it, which cards are dearer than usual, and what the open ones will cost with each agent.
+  accepted work and how much past it, which cards are dearer than usual, and what the open ones will cost with each agent. When
+  one session works on several cards, the split between them is [approximate](docs/DATA-CONTRACT.md#which-card).
 - **English and Russian**, switched in the header.
 
 ## No board yet? Start with a table

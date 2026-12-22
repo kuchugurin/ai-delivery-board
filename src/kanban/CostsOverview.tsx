@@ -161,9 +161,11 @@ export function CostsOverview({ report, agent }: { readonly report: EconomicsRep
           info={howSpent()}
           value={formatUsdShort(total.api_usd)}
           note={
-            total.paid_usd > 0
-              ? t(`at API prices; ${formatUsd(total.paid_usd)} of it in money, the rest by subscription`, `по цене API; деньгами ${formatUsd(total.paid_usd)}, остальное по подписке`)
-              : t('at API prices, all of it by subscription', 'по цене API, всё по подписке')
+            total.paid_usd <= 0
+              ? t('at API prices, all of it by subscription', 'по цене API, всё по подписке')
+              : total.lines.some((l) => l.billing === 'subscription')
+                ? t(`at API prices; ${formatUsd(total.paid_usd)} of it in money, the rest by subscription`, `по цене API; деньгами ${formatUsd(total.paid_usd)}, остальное по подписке`)
+                : t('at API prices, all of it in money', 'по цене API, всё деньгами')
           }
         />
         <Figure

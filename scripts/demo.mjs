@@ -40,6 +40,12 @@ const card = (n, section, title, stage, extra = {}) => ({
   ...extra,
 });
 
+/** Handed over the day before, accepted `days` ago. */
+const accepted = (days) => [
+  { at: ago(days + 1, '17:30'), from: 'build', to: 'verify' },
+  { at: ago(days, '16:00'), from: 'verify', to: 'release' },
+];
+
 const boards = {
   shop: [
     card(1, 'Checkout', 'Gift cards', 'inbox', { criteria: [], state: 'An idea from support' }),
@@ -60,14 +66,14 @@ const boards = {
       next: 'Check the second criterion',
       record: '**What it is.** A guest can buy without signing up.\n\n**How to check** · http://127.0.0.1:3000/checkout\n1. Put an item in the cart and check out\n   → the order page opens without a sign-in\n\n```commit\nfeat(checkout): K-005 guest checkout\n```',
     }),
-    card(6, 'Storefront', 'New footer', 'release', { track: 'trivial', criteria: [{ text: 'Links open', done: true }] }),
+    card(6, 'Storefront', 'New footer', 'release', { track: 'trivial', criteria: [{ text: 'Links open', done: true }], history: accepted(8) }),
     card(7, 'Delivery', 'Pick-up points on the map', 'inbox'),
     card(8, 'Catalog', 'Compare two products', 'inbox'),
     card(9, 'Storefront', 'Dark theme', 'design', { track: 'full' }),
     card(10, 'Delivery', 'Delivery date before payment', 'verify', { next: 'Your check' }),
-    card(11, 'Account', 'Sign in with a passkey', 'release', { track: 'full' }),
-    card(12, 'Checkout', 'Promo code field', 'release'),
-    card(13, 'Catalog', 'Filter by size', 'release'),
+    card(11, 'Account', 'Sign in with a passkey', 'release', { track: 'full', history: accepted(6) }),
+    card(12, 'Checkout', 'Promo code field', 'release', { history: accepted(1) }),
+    card(13, 'Catalog', 'Filter by size', 'release', { history: accepted(2) }),
   ],
   billing: [card(1, 'Documents', 'Invoices in PDF', 'design'), card(2, 'Payments', 'Refund by one button', 'inbox')],
 };

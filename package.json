@@ -1,7 +1,7 @@
 {
   "name": "ai-delivery-board",
-  "version": "0.1.0",
-  "description": "A local SDLC board for people working with AI agents: human-only gates, artifacts, audit log, cost per card",
+  "version": "0.2.0",
+  "description": "A local SDLC board for one person: holds coding agents to your delivery rules and shows what accepted work costs",
   "license": "FSL-1.1-ALv2",
   "private": true,
   "type": "module",

@@ -21,7 +21,8 @@ const OWN = '.private/patterns.txt';
 /**
  * Lines the owner has decided to publish although a private word is in them: this very line in this very file, by its SHA-256,
  * because the line itself here would be one more place with the word. `LICENSE` names the owner's site; both
- * READMEs tell a newcomer the address of this repository and name the author by the same site; so do the Excel templates.
+ * READMEs tell a newcomer the address of this repository and name the author by the same site; so do the Excel templates. The
+ * Russian README also links the author's article there.
  */
 const PUBLISHED = new Set([
   '259892c76ace262ca267c22772134b3aa288c3b4658ddae648289eb0f225509d',
@@ -35,6 +36,7 @@ const PUBLISHED = new Set([
   'c316483cec38abc92c88250916e833ef23ad092fbffa1b9fe239ca0fed51f21b',
   '86cf490f8cbdb3c275bf3e90fb1f43a5e09ece9c230af05f3cdc8487b7297a76',
   'f498a29c76d6abdae03837830a233ab8bcffc2d91f8d2d47c57f5edfdc27154b',
+  '4eb479398008e53707a20336a2383a4388ff0f262c6eecd07bf86000f3aec2ca',
 ]);
 const published = (file, line) => PUBLISHED.has(createHash('sha256').update(`${file}\n${line.trimEnd()}`).digest('hex'));
 

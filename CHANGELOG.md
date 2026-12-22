@@ -10,12 +10,21 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
 
 ## Unreleased
 
+## 0.2.0
+
+**What you need to do**
+
+- If an agent of yours moves cards through the API without the connector, it has to send `reason` when a card goes back from Verify
+  or from accepted work. Without it the answer is `return_reason_required`.
+- Press **Count again** in Costs once: spend is counted more exactly, and the numbers may become a little lower.
+
+**What is new**
+
 - **Sections stay short**: an agent sees the sections of the board when it starts and joins one of them. A new name is up to 40
   characters; dates, reasons and quotes go into the record. Longer names that are already on your board keep working.
 - **A refusal in the card form is always in sight**: it stands beside the Save button, also when you are at the end of the form.
 - **A card goes back with a reason**: whoever moves it from Verify or from accepted work to an earlier stage, a human or an
-  agent, says in one line what has to be redone. The line stays on the card, and Costs has a view with all of them. An agent of
-  yours that moves cards through the API without the connector has to send `reason`, or it gets `return_reason_required`.
+  agent, says in one line what has to be redone. The line stays on the card, and Costs has a view with all of them.
 - **Costs answer questions**: what an accepted task usually costs, where the money went (accepted, waiting for you, in work,
   outside cards, thrown away), what each section and week took, what is dearer than usual. Cards and agents have views of their own.
 - **An Excel template**, for a team that does not need the board yet: a kanban that builds
@@ -32,8 +41,9 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
 - **Nothing typed is lost**: with an unsaved form the project, the language and the tab do not go away without a word.
 - **Keyboard**: Enter opens a card and takes you into its window, Escape brings you back. The menu of a card also moves it up and
   down in its column.
-- **Spend is counted more exactly**: an answer that Claude Code repeats in the log of a resumed session is counted once. Press
-  **Count again** once: the numbers may become a little lower. A forecast for an agent looks at the cards where it did most of the work.
+- **Spend is counted more exactly**: an answer that Claude Code repeats in the log of a resumed session is counted once. A
+  forecast for an agent looks at the cards where it did most of the work. When everything was paid by API, Costs no longer speaks of a
+  subscription.
 - **Commit and push look closer** at what would become public: repositories behind an ssh alias or a network folder, cards the
   commit itself belongs to, and what an agent stages while the check is running.
 - **The list has groups**: from what waits for your OK down to what is done, or by section, size or person. A heading folds its
