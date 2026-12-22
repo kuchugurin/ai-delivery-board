@@ -1,0 +1,154 @@
+{
+  "color": {
+    "neutral": {
+      "0":   { "value": "#ffffff" },
+      "25":  { "value": "#fafbfb" },
+      "50":  { "value": "#f6f7f7" },
+      "100": { "value": "#edf0f1" },
+      "150": { "value": "#e3e6e7" },
+      "200": { "value": "#ced3d6" },
+      "300": { "value": "#bcc3c7" },
+      "400": { "value": "#a1a9af" },
+      "500": { "value": "#68757f" },
+      "600": { "value": "#4e565c" },
+      "700": { "value": "#363c41" },
+      "800": { "value": "#262b2e" },
+      "900": { "value": "#1f2528" },
+      "950": { "value": "#16191b" }
+    },
+    "green": {
+      "50":  { "value": "#eef6ea" },
+      "100": { "value": "#ddedd7" },
+      "200": { "value": "#c2e0b7" },
+      "300": { "value": "#a6d295" },
+      "400": { "value": "#8ec578" },
+      "500": { "value": "#75b861" },
+      "600": { "value": "#5a9e45" },
+      "700": { "value": "#3f8230" },
+      "800": { "value": "#2f6724" },
+      "900": { "value": "#1f481a" }
+    },
+    "red": {
+      "50":  { "value": "#fdeceb" },
+      "100": { "value": "#f6c9c6" },
+      "200": { "value": "#ef9f9a" },
+      "300": { "value": "#e98b87" },
+      "500": { "value": "#da251c" },
+      "600": { "value": "#c01f17" },
+      "700": { "value": "#9c1812" },
+      "900": { "value": "#5e0f0b" }
+    },
+    "amber": {
+      "50":  { "value": "#fdf4e6" },
+      "100": { "value": "#f9e0bd" },
+      "300": { "value": "#e9bd76" },
+      "500": { "value": "#cf9326" },
+      "600": { "value": "#b7791f" },
+      "700": { "value": "#9a6312" },
+      "900": { "value": "#5c3a06" }
+    },
+    "blue": {
+      "50":  { "value": "#e8f0fb" },
+      "100": { "value": "#c5dcf5" },
+      "300": { "value": "#7cb0ec" },
+      "500": { "value": "#1f6fd6" },
+      "600": { "value": "#0f5cc0" },
+      "700": { "value": "#0052b4" },
+      "900": { "value": "#06306e" }
+    }
+  },
+  "font": {
+    "family": {
+      "sans": { "value": "'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },
+      "mono": { "value": "'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace" }
+    },
+    "weight": {
+      "regular":  { "value": "400" },
+      "medium":   { "value": "500" },
+      "semibold": { "value": "600" },
+      "bold":     { "value": "700" }
+    },
+    "size": {
+      "75":  { "value": "10px" },
+      "100": { "value": "11px" },
+      "200": { "value": "12px" },
+      "300": { "value": "13px" },
+      "400": { "value": "14px" },
+      "500": { "value": "16px" },
+      "600": { "value": "20px" }
+    },
+    "line-height": {
+      "tight":  { "value": "1.2" },
+      "snug":   { "value": "1.35" },
+      "normal": { "value": "1.5" }
+    },
+    "letter-spacing": {
+      "normal": { "value": "0" }
+    }
+  },
+  "space": {
+    "0":   { "value": "0" },
+    "25":  { "value": "2px" },
+    "50":  { "value": "4px" },
+    "75":  { "value": "6px" },
+    "100": { "value": "8px" },
+    "150": { "value": "12px" },
+    "200": { "value": "16px" },
+    "300": { "value": "20px" },
+    "400": { "value": "24px" },
+    "500": { "value": "32px" }
+  },
+  "size": {
+    "control": {
+      "sm": { "value": "24px" },
+      "md": { "value": "28px" },
+      "lg": { "value": "32px" }
+    },
+    "icon": {
+      "sm": { "value": "14px" },
+      "md": { "value": "16px" },
+      "lg": { "value": "20px" },
+      "xl": { "value": "24px" }
+    }
+  },
+  "border": {
+    "width": {
+      "hair":  { "value": "1px" },
+      "thick": { "value": "2px" }
+    }
+  },
+  "radius": {
+    "none": { "value": "0" },
+    "sm":   { "value": "2px" },
+    "md":   { "value": "4px" },
+    "lg":   { "value": "6px" },
+    "xl":   { "value": "8px" },
+    "pill": { "value": "999px" }
+  },
+  "shadow": {
+    "sm": { "value": "0 1px 2px rgba(22, 25, 27, 0.08)" },
+    "md": { "value": "0 4px 12px rgba(22, 25, 27, 0.12)" },
+    "lg": { "value": "0 8px 24px rgba(22, 25, 27, 0.16)" }
+  },
+  "opacity": {
+    "disabled": { "value": "0.5" }
+  },
+  "motion": {
+    "duration": {
+      "instant": { "value": "0ms" },
+      "fast":    { "value": "120ms" },
+      "base":    { "value": "180ms" },
+      "slow":    { "value": "280ms" }
+    },
+    "easing": {
+      "standard": { "value": "cubic-bezier(0.2, 0, 0.2, 1)" }
+    }
+  },
+  "z": {
+    "base":     { "value": "0" },
+    "window":   { "value": "900" },
+    "dropdown": { "value": "1000" },
+    "overlay":  { "value": "1100" },
+    "tooltip":  { "value": "1200" }
+  }
+}

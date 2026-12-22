@@ -1,0 +1,250 @@
+@layer components {
+  .datePicker {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+    font-family: var(--font-family-sans);
+  }
+
+  .label {
+    color: var(--semantic-color-text-primary);
+    font-size: var(--component-field-font-size);
+    font-weight: var(--component-field-label-weight);
+    line-height: var(--font-line-height-snug);
+    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field — see
+       `CtbFieldInfo/withFieldInfo.module.css` for the reason. `max-content` is required: a block label spanning the
+       whole field has its right edge AT the field edge, so anchoring to it would bring back the detached icon. */
+    inline-size: max-content;
+    max-inline-size: 100%;
+    anchor-name: --ctb-field-label;
+  }
+
+  /* `labelHidden`: the label stays in the DOM and the accessibility tree (so the field keeps its accessible
+     name) but paints nothing. For a control edited INSIDE a table cell, the column header is the visible label
+     and repeating it above the input is noise that also triples the row height. The clip technique is the one
+     already accepted for `CtbTableColumn.labelHidden` — `display: none` / `visibility: hidden` would strip the
+     name from assistive technology. Placeholders are NOT a substitute for a label and none is introduced. */
+  .srOnlyLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+
+  .group {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-100);
+    width: 100%;
+    height: var(--component-field-height);
+    padding: 0 var(--component-field-padding-x);
+    /* Room at the inline end for the `(i)` when the label is not painted — see
+       `withFieldInfo.module.css`. Unset elsewhere, so this is the plain field padding. */
+    padding-inline-end: calc(var(--component-field-padding-x) + var(--ctb-field-info-reserve, 0px));
+    background: var(--component-field-bg);
+    border: var(--border-width-hair) solid var(--component-field-border);
+    border-radius: var(--component-field-radius);
+    color: var(--component-field-text);
+    font-size: var(--component-field-font-size);
+    line-height: var(--font-line-height-tight);
+    transition: border-color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .group[data-hovered] {
+    border-color: var(--semantic-color-border-strong);
+  }
+
+  .datePicker[data-invalid] .group {
+    border-color: var(--component-field-border-invalid);
+  }
+
+  .input {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--border-width-hair);
+    min-width: 0;
+  }
+
+  /* "ICON ONLY" MODE: the value is printed as text where the segments were. It takes the width of its content, and an
+     empty date takes no width at all. */
+  .valueText {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--semantic-color-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .segment {
+    padding: 0 var(--space-25);
+    border-radius: var(--radius-sm);
+    color: var(--semantic-color-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .segment[data-placeholder] {
+    color: var(--semantic-color-text-muted);
+  }
+
+  .segment[data-focused] {
+    background: var(--semantic-color-accent);
+    color: var(--semantic-color-text-inverse);
+  }
+
+  .trigger {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-25);
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--semantic-color-text-secondary);
+    cursor: pointer;
+  }
+
+  .trigger[data-hovered] {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .triggerIcon {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .description {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .error {
+    color: var(--semantic-color-status-critical-fg);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .popover {
+    background: var(--component-popover-bg);
+    border: var(--border-width-hair) solid var(--component-popover-border);
+    border-radius: var(--component-popover-radius);
+    box-shadow: var(--component-popover-shadow);
+    z-index: var(--z-overlay);
+  }
+
+  .dialog {
+    padding: var(--space-100);
+  }
+
+  .calendar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--component-date-picker-popover-gap);
+  }
+
+  .calendarHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-100);
+  }
+
+  .heading {
+    flex: 1 1 auto;
+    margin: 0;
+    color: var(--semantic-color-text-primary);
+    font-size: var(--component-field-font-size);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--font-line-height-tight);
+    text-align: center;
+  }
+
+  .navButton {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--component-date-picker-cell-size);
+    height: var(--component-date-picker-cell-size);
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--semantic-color-text-secondary);
+    cursor: pointer;
+  }
+
+  .navButton[data-hovered] {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .grid {
+    border-collapse: collapse;
+  }
+
+  .headerCell {
+    padding: var(--space-25);
+    color: var(--semantic-color-text-muted);
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-medium);
+    text-align: center;
+  }
+
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--component-date-picker-cell-size);
+    height: var(--component-date-picker-cell-size);
+    border-radius: var(--radius-sm);
+    color: var(--semantic-color-text-primary);
+    font-size: var(--component-field-font-size);
+    line-height: var(--font-line-height-tight);
+    cursor: pointer;
+  }
+
+  .cell[data-hovered] {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .cell[data-today] {
+    box-shadow: inset 0 0 0 var(--border-width-hair) var(--semantic-color-border-strong);
+  }
+
+  .cell[data-selected] {
+    background: var(--semantic-color-surface-selected);
+    border: var(--border-width-hair) solid var(--semantic-color-accent);
+    color: var(--semantic-color-text-primary);
+  }
+
+  .cell[data-outside-month],
+  .cell[data-unavailable] {
+    color: var(--semantic-color-text-muted);
+  }
+
+  .group[data-focus-within],
+  .trigger[data-focus-visible],
+  .navButton[data-focus-visible],
+  .cell[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .datePicker[data-disabled] .group,
+  .trigger[data-disabled],
+  .navButton[data-disabled],
+  .cell[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+}

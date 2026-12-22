@@ -1,0 +1,160 @@
+// The one way to write to a board. The HTTP API (api.ts) and the connector for agents (mcp.ts) both go through `write`, so
+// the rules and the activity log are the same whichever door was used.
+
+import { ACCEPTED_STAGES, Refusal, findCard, isWipStage, localIso } from '../src/domain/board.ts';
+import type { Actor, Board, Card, Gate } from '../src/domain/board.ts';
+import { t } from '../src/i18n/index.ts';
+import { appendActivity, assertLogWritable } from './activity.ts';
+import type { ActivityFacts, AgentIdentity } from './activity.ts';
+import { cleanTakeOver, isWork } from './claims.ts';
+import type { Claimant, Claims } from './claims.ts';
+import { finishedArtifacts, scaffoldArtifacts } from './artifacts.ts';
+import type { Store } from './store.ts';
+
+/** Who writes and where. */
+export interface Writer {
+  readonly store: Store;
+  readonly tenant: string;
+  readonly actor: Actor;
+  readonly agent: AgentIdentity | null;
+  readonly claims: Claims;
+  /** The key of the card the agent holds, if it passed one. */
+  readonly claim: string | null;
+  /** The conversation, when the agent names it by itself. Not the same as a connection: several talks may share one. */
+  readonly conversation: string | null;
+  /** The agent is told its key in every answer, so its first write to a card in Plan or Build may take the card. */
+  readonly takes: boolean;
+}
+
+export const claimant = (who: Writer): Claimant => ({ by: who.agent?.name ?? null, key: who.claim, conversation: who.conversation });
+
+export const now = () => localIso(new Date());
+
+const CARD_ID = /^K-\d{3,}$/;
+/** Changed by every write, so naming them in the log says nothing. */
+const NOISE = new Set(['updated_at', 'history', 'stage', 'shelf']);
+
+export interface Write {
+  readonly action: string;
+  readonly card?: string;
+  readonly base: unknown;
+}
+
+export function log(who: Writer, facts: Pick<ActivityFacts, 'action'> & Partial<ActivityFacts>): void {
+  if (!who.store.meta(who.tenant).board_exists) return; // a refusal must not create board/ in someone's project
+  appendActivity(who.store.projectDir(who.tenant), {
+    at: now(),
+    actor: who.actor,
+    agent: who.agent,
+    card: null,
+    from: null,
+    to: null,
+    fields: [],
+    refused: null,
+    board_version: null,
+    ...facts,
+  });
+}
+
+const placeOf = (board: Board, id: string | undefined): { card: Card; place: string } | null => {
+  for (const [list, place] of [[board.cards, null], [board.archive, 'archive'], [board.trash, 'trash']] as const) {
+    const card = list.find((c) => c.id === id);
+    if (card) return { card, place: place ?? card.stage };
+  }
+  return null;
+};
+
+/** What a write does to the hold on the card. Returns the key if the writer holds the card now. */
+function settle(who: Writer, dir: string, id: string, from: string | null, to: string | null): string | null {
+  const moved = from !== to;
+  // A human who sends a card back to work takes it from its reviewer: the author has to be able to go on.
+  const sentBack = moved && who.actor === 'human' && from !== null && !isWork(from);
+  if (to === null || sentBack || (moved && !isWork(to))) {
+    who.claims.free(dir, id);
+    return null;
+  }
+  if (who.actor !== 'agent') return null;
+  const mine = who.claims.keyOf(dir, id, claimant(who)) !== null;
+  return mine || ((who.takes || who.conversation !== null) && isWipStage(to)) ? who.claims.take(dir, id, claimant(who)).key : null;
+}
+
+/**
+ * Every write to a board goes through here: the gate is built, the command runs, the outcome lands in the activity log.
+ * `claim` is the key of the card, when the writer holds it after the write.
+ */
+export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Gate) => R): { board: Board; result: R; claim: string | null } {
+  const dir = who.store.projectDir(who.tenant);
+  assertLogWritable(dir);
+  const gate: Gate = { actor: who.actor, artifacts: w.card && CARD_ID.test(w.card) ? finishedArtifacts(dir, w.card) : [] };
+  let before: { card: Card; place: string } | null = null;
+  try {
+    if (who.actor === 'agent' && w.card) who.claims.check(dir, w.card, claimant(who));
+    const done = who.store.mutate(who.tenant, w.base, (board) => {
+      before = structuredClone(placeOf(board, w.card));
+      return command(board, gate);
+    });
+    const was = before as { card: Card; place: string } | null;
+    const created = w.action === 'create' ? (done.result as Card).id : w.card;
+    const is = placeOf(done.board, created);
+    const fields = was && is ? Object.keys(is.card).filter((k) => !NOISE.has(k) && JSON.stringify(is.card[k as keyof Card]) !== JSON.stringify(was.card[k as keyof Card])) : [];
+    log(who, { action: w.action, card: created ?? null, from: was?.place ?? null, to: is?.place ?? null, fields, board_version: done.board.version });
+    const claim = w.card && CARD_ID.test(w.card) ? settle(who, dir, w.card, was?.place ?? null, is?.place ?? null) : null;
+    return { ...done, claim };
+  } catch (e) {
+    // Rules that said no are worth knowing about: an agent that keeps knocking on a human's door shows up here.
+    if (e instanceof Refusal && (e.status === 403 || e.status === 422 || e.code === 'card_taken')) {
+      log(who, { action: w.action, card: w.card && CARD_ID.test(w.card) ? w.card : null, refused: e.code });
+    }
+    throw e;
+  }
+}
+
+/** Create templates of the missing documents of a card. The board itself does not change, so it is not a `write`. */
+export function prepareArtifacts(who: Writer, id: string): { card: Card; created: string[]; claim: string | null } {
+  const card = findCard(who.store.read(who.tenant), id);
+  const dir = who.store.projectDir(who.tenant);
+  assertLogWritable(dir);
+  try {
+    if (who.actor === 'agent') who.claims.check(dir, id, claimant(who));
+    const created = scaffoldArtifacts(dir, card);
+    if (created.length) log(who, { action: 'artifacts', card: id, fields: created });
+    return { card, created, claim: settle(who, dir, id, card.stage, card.stage) };
+  } catch (e) {
+    if (e instanceof Refusal) log(who, { action: 'artifacts', card: id, refused: e.code });
+    throw e;
+  }
+}
+
+/** An agent says it is working on the card. The board file does not change: see claims.ts. */
+export function takeCard(who: Writer, id: string, takeOver: unknown): { card: Card; claim: string } {
+  const card = findCard(who.store.read(who.tenant), id);
+  const dir = who.store.projectDir(who.tenant);
+  assertLogWritable(dir);
+  try {
+    if (who.actor !== 'agent') throw new Refusal('agent_only', t('A human does not need to take a card: nothing holds them up.', 'Человеку брать карточку не нужно: его ничто не держит.'), 403);
+    if (ACCEPTED_STAGES.includes(card.stage)) throw new Refusal('card_accepted', t(`${id} is accepted: there is nothing to work on.`, `${id} принята: работать над ней не нужно.`));
+    const reason = cleanTakeOver(takeOver);
+    const { key, from } = who.claims.take(dir, id, claimant(who), reason);
+    if (from !== 'self') log(who, { action: 'take', card: id, fields: from === 'other' ? ['take_over'] : [] });
+    return { card, claim: key };
+  } catch (e) {
+    if (e instanceof Refusal) log(who, { action: 'take', card: id, refused: e.code });
+    throw e;
+  }
+}
+
+/** Stop holding the card: the agent that holds it, or a human for any card. */
+export function leaveCard(who: Writer, id: string): boolean {
+  findCard(who.store.read(who.tenant), id);
+  const dir = who.store.projectDir(who.tenant);
+  assertLogWritable(dir);
+  try {
+    if (who.actor === 'agent') who.claims.check(dir, id, claimant(who));
+    const freed = who.claims.free(dir, id);
+    if (freed) log(who, { action: 'leave', card: id });
+    return freed;
+  } catch (e) {
+    if (e instanceof Refusal) log(who, { action: 'leave', card: id, refused: e.code });
+    throw e;
+  }
+}

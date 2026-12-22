@@ -1,0 +1,85 @@
+@layer components {
+  .tabs {
+    display: flex;
+    flex-direction: column;
+    font-family: var(--font-family-sans);
+  }
+
+  .head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-200);
+  }
+
+  .tablist {
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    gap: var(--component-tabs-gap);
+  }
+
+  /* The tools stand on the line of the tabs and do not touch the surface below. */
+  .end {
+    display: flex;
+    justify-content: flex-end;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    padding-block-end: var(--space-75);
+  }
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    height: var(--component-tabs-height);
+    padding: 0 var(--component-tabs-padding-x);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--font-line-height-tight);
+    text-transform: none;
+    letter-spacing: 0;
+    background: var(--semantic-color-surface-secondary);
+    border-top-left-radius: var(--radius-sm);
+    border-top-right-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .tab[data-hovered] {
+    color: var(--semantic-color-text-primary);
+  }
+
+  /* Active tab: stronger text on the CONTENT surface, so the selected tab reads as the front sheet and unselected ones
+     recede behind it. */
+  .tab[data-selected] {
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-semibold);
+    background: var(--semantic-color-surface);
+  }
+
+  .tab[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .tab[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+
+  /* The panel shares the active tab's surface and connects to it with NO seam: the active tab and the panel are one
+     continuous CONTENT surface (no hairline between the active tab and its body). Inactive tabs stay distinct by their
+     darker secondary surface + secondary text — consistent with "no decorative line under the tab row". */
+  .panel {
+    padding: var(--space-200);
+    background: var(--semantic-color-surface);
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .panel[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+}

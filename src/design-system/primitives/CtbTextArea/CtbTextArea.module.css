@@ -1,0 +1,77 @@
+@layer components {
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+    font-family: var(--font-family-sans);
+  }
+
+  .label {
+    color: var(--semantic-color-text-primary);
+    font-size: var(--component-field-font-size);
+    font-weight: var(--component-field-label-weight);
+    line-height: var(--font-line-height-snug);
+    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field — see
+       `CtbFieldInfo/withFieldInfo.module.css` for the reason. `max-content` is required: a block label spanning the
+       whole field has its right edge AT the field edge, so anchoring to it would bring back the detached icon. */
+    inline-size: max-content;
+    max-inline-size: 100%;
+    anchor-name: --ctb-field-label;
+  }
+
+  .textarea {
+    min-height: var(--component-textarea-min-height);
+    padding: var(--space-50) var(--component-field-padding-x);
+    border: var(--border-width-hair) solid var(--component-field-border);
+    border-radius: var(--component-field-radius);
+    background: var(--component-field-bg);
+    color: var(--component-field-text);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-field-font-size);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--font-line-height-normal);
+    width: 100%;
+    resize: vertical;
+    transition: border-color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .textarea::placeholder {
+    color: var(--component-field-placeholder);
+  }
+
+  .textarea[data-hovered] {
+    border-color: var(--semantic-color-border-strong);
+  }
+
+  .textarea[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .textarea[data-invalid] {
+    border-color: var(--component-field-border-invalid);
+  }
+
+  .textarea[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+    background: var(--semantic-color-surface-disabled);
+    resize: none;
+  }
+
+  .textarea[data-readonly] {
+    background: var(--semantic-color-surface-disabled);
+  }
+
+  .description {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+    line-height: var(--font-line-height-snug);
+  }
+
+  .error {
+    color: var(--semantic-color-status-critical-fg);
+    font-size: var(--font-size-100);
+    line-height: var(--font-line-height-snug);
+  }
+}

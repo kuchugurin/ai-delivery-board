@@ -1,0 +1,245 @@
+@layer components {
+  .picker {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+    font-family: var(--font-family-sans);
+    min-inline-size: 0;
+  }
+
+  .label {
+    color: var(--semantic-color-text-primary);
+    font-size: var(--component-field-font-size);
+    font-weight: var(--component-field-label-weight);
+    line-height: var(--font-line-height-snug);
+    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field — see
+       `CtbFieldInfo/withFieldInfo.module.css` for the reason. `max-content` is required: a block label spanning the
+       whole field has its right edge AT the field edge, so anchoring to it would bring back the detached icon. */
+    inline-size: max-content;
+    max-inline-size: 100%;
+    anchor-name: --ctb-field-label;
+  }
+
+  /* `labelHidden`: the label stays in the DOM and the accessibility tree (so the field keeps its accessible
+     name) but paints nothing — the exact technique CtbSelect / CtbTextField already use, for a control edited
+     INSIDE a table cell where the column header is the visible label. `display: none` / `visibility: hidden`
+     would strip the name from assistive technology. A placeholder is NOT a substitute for a label. */
+  .srOnlyLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The control = search input + a compact toggle, in one field-styled shell. */
+  .control {
+    display: inline-flex;
+    align-items: center;
+    width: 100%;
+    min-inline-size: 0;
+    height: var(--component-field-height);
+    /* Room at the inline end for the `(i)` when the label is not painted — see `withFieldInfo.module.css`.
+       Unset elsewhere, so the shell keeps its plain geometry. */
+    padding-inline-end: var(--ctb-field-info-reserve, 0px);
+    background: var(--component-field-bg);
+    border: var(--border-width-hair) solid var(--component-field-border);
+    border-radius: var(--component-field-radius);
+    transition: border-color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+  .control:hover { border-color: var(--semantic-color-border-strong); }
+  .picker[data-invalid] .control { border-color: var(--component-field-border-invalid); }
+  .control:focus-within {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+  .picker[data-disabled] .control { opacity: var(--opacity-disabled); }
+
+  .input {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    height: 100%;
+    padding: 0 var(--component-field-padding-x);
+    background: transparent;
+    border: none;
+    color: var(--component-field-text);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-field-font-size);
+    line-height: var(--font-line-height-tight);
+  }
+  .input::placeholder { color: var(--component-field-placeholder); }
+  .input:focus { outline: none; }
+
+  .trigger {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding-inline: var(--space-75);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+  }
+  .chevron { color: var(--semantic-color-text-secondary); }
+
+  /* searchInList: the field is a button that opens the list, not an input. The same field shell; the selected text
+     looks like field text. */
+  .selectTrigger {
+    cursor: pointer;
+    font: inherit;
+    /* The font size is set on the button, not on the text inside: a table cell makes it smaller with its own rule for
+       buttons, and the text must follow it instead of being larger than the neighbouring cells. */
+    font-size: var(--component-field-font-size);
+    text-align: start;
+  }
+  .selectTrigger[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+  .valueText {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    padding: 0 var(--component-field-padding-x);
+    color: var(--component-field-text);
+    font-size: inherit;
+    line-height: var(--font-line-height-tight);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .valuePlaceholder { color: var(--component-field-placeholder); }
+
+  /* The search box is the first row of the open list. The focus ring is drawn inside. */
+  .search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-50);
+    margin: var(--space-50) var(--space-50) 0;
+    padding-inline: var(--component-field-padding-x);
+    height: var(--component-field-height);
+    background: var(--component-field-bg);
+    border: var(--border-width-hair) solid var(--component-field-border);
+    border-radius: var(--component-field-radius);
+  }
+  .search:focus-within {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+  .searchInput {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    height: 100%;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: var(--component-field-text);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-field-font-size);
+  }
+  .searchInput::placeholder { color: var(--component-field-placeholder); }
+  .searchInput:focus { outline: none; }
+  /* The clear cross that the browser draws in a search field is not needed: Escape clears it. */
+  .searchInput::-webkit-search-cancel-button { display: none; }
+
+  .description {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .error {
+    color: var(--semantic-color-status-critical-fg);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .popover {
+    /* At least as wide as the trigger (RAC exposes --trigger-width), free to grow for longer names.
+       Portaled by RAC → never clipped by the inspector's scroll container. */
+    min-width: var(--trigger-width);
+    max-width: min(28rem, 92vw);
+    background: var(--component-popover-bg);
+    border: var(--border-width-hair) solid var(--component-popover-border);
+    border-radius: var(--component-popover-radius);
+    box-shadow: var(--component-popover-shadow);
+    z-index: var(--z-dropdown);
+  }
+
+  .listbox {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-25);
+    /* Bounded height; scroll locally only when options overflow. */
+    max-height: var(--component-select-popover-max-height);
+    padding: var(--space-50);
+    overflow-y: auto;
+  }
+
+  .option {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: var(--space-50) var(--space-100);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    min-inline-size: 0;
+  }
+  .optionPrimary {
+    color: var(--semantic-color-text-primary);
+    font-size: var(--component-field-font-size);
+    line-height: var(--font-line-height-tight);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .optionSecondary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-50);
+    font-size: var(--font-size-100);
+    line-height: var(--font-line-height-snug);
+    overflow: hidden;
+  }
+  .optionMeta { color: var(--semantic-color-text-secondary); }
+  .optionTrace { color: var(--semantic-color-text-muted); font-family: var(--font-family-mono); }
+
+  .option[data-hovered],
+  .option[data-focused] { background: var(--semantic-color-surface-hover); }
+  .option[data-selected] { background: var(--semantic-color-surface-selected); }
+  .option[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+  .option[data-disabled] { opacity: var(--opacity-disabled); cursor: not-allowed; }
+
+  /* THE CREATE ROW is an action, separated from the matches by a line: a list of records and an offer to create a new
+     one must not read as one row set. The text is in the accent colour, because it is the only row that CHANGES data
+     instead of choosing from it. */
+  .create {
+    border-block-start: 1px solid var(--semantic-color-border-subtle);
+    margin-block-start: var(--space-50);
+  }
+  .create .optionPrimary {
+    color: var(--semantic-color-accent-strong);
+  }
+
+  .empty {
+    padding: var(--space-75) var(--space-100);
+    color: var(--semantic-color-text-muted);
+    font-size: var(--font-size-100);
+  }
+
+  /* Search-first overflow guidance: a bounded, non-interactive footer under the capped result rows. */
+  .overflow {
+    padding: var(--space-75) var(--space-100);
+    border-block-start: 1px solid var(--semantic-color-border-subtle);
+    color: var(--semantic-color-text-muted);
+    font-size: var(--font-size-100);
+  }
+}

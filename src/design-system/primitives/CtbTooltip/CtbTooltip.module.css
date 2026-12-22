@@ -1,0 +1,44 @@
+@layer components {
+  /* A TOOLTIP IS A SMALL POPUP, NOT A BLACK PLATE. The platform already HAS a language for floating surfaces: an
+     elevated surface, ordinary text, a thin border, a shadow. A tooltip differs from a popover in size and in having
+     nothing to press, not in colour. Only TOKENS are used, so this tooltip and the one `CtbIconButton` draws on every
+     action icon change together. */
+  /* The surface is the SAME as that of the "(i)" explanation; padding, radius, width limit and line height are taken
+     from it. A tooltip differs in having nothing to press, not in how it looks. */
+  .tooltip {
+    max-inline-size: min(22rem, 86vw);
+    padding: var(--space-150);
+    background: var(--component-tooltip-bg);
+    color: var(--component-tooltip-fg);
+    border: var(--border-width-hair) solid var(--component-tooltip-border);
+    border-radius: var(--component-tooltip-radius);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-tooltip-font-size);
+    line-height: var(--font-line-height-normal);
+    box-shadow: var(--component-tooltip-shadow);
+    z-index: var(--z-tooltip);
+  }
+
+  /* The arrow is outlined on its TWO outer sides: the path is open (`M0 0 L4 4 L8 0` without `Z`), so the fill closes
+     it as a triangle while the stroke follows only the visible edges and draws no line across the base. */
+  .arrow svg {
+    display: block;
+    fill: var(--component-tooltip-bg);
+    stroke: var(--component-tooltip-border);
+    stroke-width: var(--border-width-hair);
+  }
+
+  .tooltip[data-placement='bottom'] .arrow svg {
+    transform: rotate(180deg);
+  }
+
+  .tooltip[data-placement='left'] .arrow svg,
+  .tooltip[data-placement='start'] .arrow svg {
+    transform: rotate(-90deg);
+  }
+
+  .tooltip[data-placement='right'] .arrow svg,
+  .tooltip[data-placement='end'] .arrow svg {
+    transform: rotate(90deg);
+  }
+}

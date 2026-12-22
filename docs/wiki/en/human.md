@@ -1,0 +1,50 @@
+# The human's part
+
+## Only you can
+
+- move a card into Release and Retro, or back out of them (you can let agents carry your word:
+  [who accepts work](agents.md#who-accepts-work));
+- archive, delete, change WIP limits;
+- lower a data class, make the task size smaller, change who says OK;
+- commit and push from the board.
+
+Each of these is a decision someone must answer for. An agent that tries gets a refusal, and the refusal is in the log.
+
+## A daily routine
+
+1. **Verify column.** Open a card. "How to check" in its description says where to look and what you should see. Do it
+   yourself; do not accept from the description. A number with a warning sign means that its pull request has failed checks or
+   that reviewers asked for changes.
+2. **Artifacts.** Read `verification.md`: is every criterion there with a result? Read `review.md`: are the findings closed?
+3. **Accept.** Check the criteria and drag the card to Release. If agents accept on your word here, open the released cards and
+   look at the quotes: did you say that, and about this card?
+4. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
+   Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
+5. **Not accepted?** Drag it back to Build and write in Next what is wrong. The agent will see your move in the journal.
+6. **What's new.** The number on the tab counts the cards agents have touched since you last looked. Open **Refusals**: if they
+   repeat, an agent misunderstands the process or is trying to get around it. **Full log** is the evidence: who changed what. A
+   warning about a broken chain means that the log was edited outside the board.
+
+## Find your way on a large board
+
+- **The search** in the right corner is one for all the tabs: the board and the list keep the cards it finds, Costs and What's
+  new keep the lines about them.
+- **Filter** (the funnel): task size, data class, section, who says OK, cards an agent is at work on, cards without criteria.
+- **Colours** (the palette): the switch, what a colour stands for (section, size or data class) and the list of the values. A
+  press on a value leaves only its cards, one more brings the rest back.
+- **View** (the sliders): the rows of the board, the zoom, and what the cards say. Without any setting that is the title, the
+  number, the size and how many criteria are checked; the section, data class, owner and date can be switched on.
+- **The icons of a card**: a lock means no criteria, a shield confidential or personal data, an arrow out of a square what to
+  open for the check. Point at an icon and it explains itself. The note and the setting of a column appear the same way.
+- **The menu of a card**: the right mouse button or its three dots. A stage that is closed says why.
+- **The card window** opens at the right edge. Drag its left edge for another width; the board remembers it.
+
+All of this changes only what you see, and only in this browser.
+
+## Once a week
+
+- Archive what was released. Write one line in Retro: what to do differently.
+- Costs tab: press collect. On the left is what the work has cost and which cards took the most; on the right is what the open
+  cards will cost, and a press on another agent compares.
+- Trash what has been in Inbox for a month. The reason stays with the card. **Trash** (an icon in the header) shows for each card why, when and by
+  whom it was dropped, and everything that was in it.

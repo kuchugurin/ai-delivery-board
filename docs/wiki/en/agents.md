@@ -1,0 +1,131 @@
+# Connecting an agent
+
+An agent reaches the board through a connector: an [MCP](https://modelcontextprotocol.io) server that the board itself runs
+at `http://127.0.0.1:7771/mcp/<project>`. There is nothing to install and no key to keep. Claude Code, Codex, Cursor, opencode
+and other agents that speak MCP over HTTP can use it.
+
+## Connect a project
+
+```sh
+npm run connect -- shop                       # shows what would change in the project
+npm run connect -- shop --write               # writes it
+npm run connect -- shop --remove --write      # takes it back, except the lines in .gitignore
+```
+
+It edits files in place and stops before writing anything if one of them is in another encoding, has comments in JSON or
+already has a server named `kanban`.
+
+The command connects all agents at once and adds three things to the project folder:
+
+- **One text about the board for every agent**, in `AGENTS.md`. Codex, Cursor and opencode read it by themselves, and so does
+  Claude Code while the project has no `CLAUDE.md`. If there is one, the text goes there too, unless it takes `@AGENTS.md` in.
+- **The address of the board** for each program, because they have no common file for it: `.mcp.json` (Claude Code),
+  `.codex/config.toml`, `.cursor/mcp.json`, `opencode.json`. To connect only some of them, add `--for claude,codex`.
+- **The board's logs** in `.gitignore`.
+
+Then start the agent in the project again. Claude Code asks once whether to trust the server; Codex reads a project's config
+only in a trusted project. Ask the agent: "What is on the board?"
+
+**Several projects.** Run the command for each one. An address opens one project, so an agent in `shop` does not write to
+`billing`. If one agent needs two boards, add the second under the name `kanban-<project>`: its spend then goes to that
+project's cards.
+
+**Only for yourself.** Add `--local`: nothing that git tracks changes. The new files are listed in `.git/info/exclude`, a
+private twin of `.gitignore`. There is no private file that all agents read, so the connector itself tells them how to begin.
+Only for Claude Code, in a project with a `CLAUDE.md`, the text also goes to `CLAUDE.local.md`.
+
+**Disconnecting.** `--remove` takes out what the command added. The cards and logs stay in the project's `board/`, and a copy
+of them goes to `archive/<project>/<time>/` in the folder of the board, with the files that went and an `about.json`. You can
+analyse it later, even if the project is gone. Git ignores the archive.
+
+**Messages in another language.** Add `"headers": {"Accept-Language": "ru"}` next to `url`.
+
+## What the agent can do
+
+| Tool | What it does |
+|---|---|
+| `start` | The first call: how to work here, who accepts, what you moved, what is in work, the top of the inbox |
+| `list_cards`, `get_card` | Find cards, one line each; read one in full, with what stops its next move |
+| `create_card`, `update_card` | Create a card; change its state, next step, criteria or record |
+| `move_card` | Take a card into work, hand it over in Verify |
+| `take_card`, `leave_card` | Say "I am working on this", or stop |
+| `prepare_artifacts` | Create the templates the card needs |
+| `trash_card` | Take off the board what will not be done, with a reason |
+| `ack_journal` | Say that your moves were taken into account |
+
+There is no tool to delete, archive, commit, push, change a WIP limit or decide who accepts work. Answers are short on
+purpose: a list has a line per card, and the text of a card comes only when asked for.
+
+## Several agents at once
+
+The board gives a card to one agent at a time. An agent takes it with its first write in Plan or Build, or with `take_card`,
+and gets a key that it shows from then on. Others see "taken" and are refused, even a second conversation of the same agent. The
+card is free again in Verify, two hours after the last write, or when you press **Free the card** in its window. You are never
+stopped yourself.
+
+The board protects cards, not files. Two agents in one folder share one git index, so one commit can pick up the files of
+both. Give each agent its own folder:
+
+```sh
+git worktree add ../shop-K-012 -b K-012-guest-checkout
+```
+
+The board is reached by its address, so an agent in the new folder works with the same cards. With `--local` the config file
+stays in the first folder: copy `.mcp.json` over. The board reads documents from `docs/pdlc/` of the first folder, and its
+**Commit** button works there too; work from a second folder goes to the repository through its own branch and pull request.
+
+## Pull requests
+
+Put the card id first in the title or the branch, `K-012 guest checkout`, and the card shows the pull request with its state and
+checks. A number that does not name the card goes into the Pull request field, or the agent writes it. The board asks GitHub
+through `gh`, so sign in once with `gh auth login`. Failed checks turn the number on the card into a warning. They do not close
+Release: you decide.
+
+## Who accepts work
+
+The pencil in the header of the Release column decides, for each project:
+
+- **By hand on this page** (the default). An agent stops in Verify, you move the card.
+- **Also by an agent, on my word.** You write "accepted" in the chat, and the agent moves the card to Release and quotes you.
+  The quote stays on the card. The other conditions do not change: Verify first, all criteria checked, documents finished.
+
+In the second mode the board trusts the agent to quote you honestly. It cannot check that; it can only show you the quote.
+For work with a high price of error keep the first mode.
+
+## Refusals an agent will meet
+
+| `code` | What to do |
+|---|---|
+| `human_only` | Stop and ask the human |
+| `word_required` | Ask the human whether they accept the work; quote the answer |
+| `criteria_required` | Propose criteria and add them |
+| `artifacts_required` | Finish the files named in the message |
+| `wip_limit` | Finish something first, or ask the human what to put off |
+| `card_taken` | Take another card. Take this one over only on your word, or if it is its own work and the key was lost |
+| `stale_card`, `stale_version` | Read again and repeat |
+
+## The record of a finished card
+
+````markdown
+**What it is.** A guest can buy without signing up.
+
+**How to check** · http://127.0.0.1:3000/checkout
+1. Put an item in the cart and check out
+   → the order page opens without a sign-in
+
+```commit
+feat(checkout): K-005 guest checkout
+```
+````
+
+## Without MCP
+
+A script can use the [HTTP API](../../DATA-CONTRACT.md#7-who-writes-and-how) under the same rules:
+
+```sh
+curl -s http://127.0.0.1:7771/api/tenants/shop/cards/K-001/move \
+  -H 'Content-Type: application/json' -H 'X-Agent-Name: my-script' --data-binary '{"stage": "verify", "before_id": null}'
+```
+
+Do not send `Origin`. On Windows put the JSON into a UTF-8 file and send `--data-binary @card.json`: the console spoils other
+alphabets.

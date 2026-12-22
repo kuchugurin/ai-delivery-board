@@ -1,0 +1,540 @@
+// Card economics: what a task has cost and what it will cost, in tokens and dollars, depending on which agent does it.
+// A pure module with no I/O and no clock: both the server (the API report) and the page import it.
+//
+// Where the numbers come from:
+//   - ACTUAL: the project's usage ledger, `<project>/board/usage.json`. The collector (server/usage) writes it from the
+//     logs of the agents on this computer: Claude Code, Codex, opencode. Session tokens go to the card the agent touched
+//     through the board API (`/api/tenants/<project>/cards/K-NNN`). The rule is in server/usage/attribute.ts.
+//   - PRICES AND BILLING: the board's `config/economics.json`: the price per 1M tokens by model, and the billing rules
+//     (subscription or API). A subscription does not pay per token; for it the board shows the API price for comparison.
+//   - FORECAST: the median of accepted cards on the same track; an estimate can also be set by hand (`estimate_tokens`).
+//
+// The file formats are snake_case, like the board: they are a contract with the projects (docs/DATA-CONTRACT.md §12).
+
+import { locale, t } from '../i18n/index.ts';
+import { ACCEPTED_STAGES } from './board.ts';
+import type { Board, Card, ShelvedCard, TrackId } from './board.ts';
+
+// ---------------------------------------------------------------------------------------------- tokens and prices
+
+/** Token kinds. Anthropic has two cache write lifetimes, each with its own price. */
+export const TOKEN_KINDS = ['input', 'cache_write_5m', 'cache_write_1h', 'cache_read', 'output'] as const;
+export type TokenKind = (typeof TOKEN_KINDS)[number];
+export type Tokens = Record<TokenKind, number>;
+
+// Getters: the text is read in the language of whoever asks, not of the module load.
+export const TOKEN_TITLES: Readonly<Record<TokenKind, string>> = {
+  get input() { return t('input', 'вход'); },
+  get cache_write_5m() { return t('cache write (5 min)', 'запись в кэш (5 мин)'); },
+  get cache_write_1h() { return t('cache write (1 h)', 'запись в кэш (1 ч)'); },
+  get cache_read() { return t('cache read', 'чтение из кэша'); },
+  get output() { return t('output', 'выход'); },
+};
+
+export const zeroTokens = (): Tokens => ({ input: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0, output: 0 });
+export const totalTokens = (t: Tokens): number => TOKEN_KINDS.reduce((s, k) => s + t[k], 0);
+export function addTokens(into: Tokens, t: Tokens): Tokens {
+  for (const k of TOKEN_KINDS) into[k] += t[k];
+  return into;
+}
+
+/** The price of a model: dollars per 1M tokens of each kind. */
+export type ModelPrice = Record<TokenKind, number> & {
+  readonly title: string;
+  /** Where the price comes from: the vendor's price list, a bill, "not checked". */
+  readonly source: string;
+};
+
+export type Billing = 'subscription' | 'api';
+/** `auto`: the log itself tells the billing (Codex has plan limits, opencode records the cost). */
+export type BillingRuleValue = Billing | 'auto';
+
+/** Harnesses: the agent programs whose logs the collector reads. */
+export const HARNESSES = [
+  { id: 'claude-code', title: 'Claude Code' },
+  { id: 'codex', title: 'Codex' },
+  { id: 'opencode', title: 'opencode' },
+] as const;
+export type HarnessId = (typeof HARNESSES)[number]['id'];
+export const harnessTitle = (id: string): string => HARNESSES.find((h) => h.id === id)?.title ?? id;
+
+/** A connected agent: harness, model, billing. The forecast "what will it cost with this agent" is built on it. */
+export interface AgentProfile {
+  readonly id: string;
+  readonly title: string;
+  readonly harness: HarnessId;
+  readonly model: string;
+  readonly billing: Billing;
+}
+
+/**
+ * A billing rule for a session. The first match decides. An absent condition matches anything. `model` is an exact name or
+ * a prefix ending in an asterisk (`claude-*`). `from`/`to` are session start dates, inclusive, YYYY-MM-DD.
+ */
+export interface BillingRule {
+  readonly harness?: HarnessId;
+  readonly model?: string;
+  readonly projects?: readonly string[];
+  readonly from?: string;
+  readonly to?: string;
+  readonly billing: BillingRuleValue;
+}
+
+export interface EconomicsConfig {
+  /** When the prices were checked. */
+  readonly checked: string;
+  readonly models: Readonly<Record<string, ModelPrice>>;
+  readonly agents: readonly AgentProfile[];
+  readonly billing_rules: readonly BillingRule[];
+}
+
+/** The cost of tokens at the model's price. `null` when the model has no price: prices are never made up. */
+export function priceTokens(t: Tokens, price: ModelPrice | undefined): number | null {
+  if (!price) return null;
+  return TOKEN_KINDS.reduce((s, k) => s + (t[k] * price[k]) / 1_000_000, 0);
+}
+
+// ---------------------------------------------------------------------------------------------- usage ledger
+
+/** Part of a session: the tokens of one model that went to one card (`null` means work outside cards). */
+export interface UsagePart {
+  readonly card: string | null;
+  readonly model: string;
+  readonly messages: number;
+  readonly tokens: Tokens;
+  /** The cost recorded by the harness itself (opencode). `null`: not recorded, so it is computed from the price list. */
+  readonly cost_usd: number | null;
+}
+
+export interface UsageSession {
+  /** `<harness>:<session id>`: collecting again replaces the session by this key instead of adding it twice. */
+  readonly key: string;
+  readonly harness: HarnessId;
+  readonly session: string;
+  /** The folder where the agent worked, relative to the projects root ("shop", "shop-front"). */
+  readonly folder: string;
+  readonly started_at: string;
+  readonly ended_at: string;
+  /** What the log itself says about billing; the `auto` rule uses it. */
+  readonly billing_hint: Billing | null;
+  readonly parts: UsagePart[];
+}
+
+export interface UsageLedger {
+  readonly schema: 1;
+  readonly updated_at: string;
+  /** Newest first. */
+  readonly sessions: UsageSession[];
+}
+
+export const USAGE_FILE = 'board/usage.json';
+export const emptyLedger = (): UsageLedger => ({ schema: 1, updated_at: '', sessions: [] });
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const isTokens = (v: unknown): v is Tokens => isObj(v) && TOKEN_KINDS.every((k) => isNum(v[k]));
+const isHarness = (v: unknown): v is HarnessId => HARNESSES.some((h) => h.id === v);
+const isBilling = (v: unknown): v is Billing => v === 'subscription' || v === 'api';
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Problems of the usage ledger. An empty list means it can be read. */
+export function validateLedger(raw: unknown): string[] {
+  if (!isObj(raw)) return ['the file root is not an object'];
+  const p: string[] = [];
+  if (raw.schema !== 1) p.push('schema must be 1');
+  if (typeof raw.updated_at !== 'string') p.push('updated_at must be a string');
+  if (!Array.isArray(raw.sessions)) return [...p, 'sessions must be a list'];
+  raw.sessions.forEach((s: unknown, i: number) => {
+    const at = `sessions[${i}]`;
+    if (!isObj(s)) return void p.push(`${at} is not an object`);
+    if (typeof s.key !== 'string' || typeof s.session !== 'string' || typeof s.folder !== 'string') p.push(`${at}: key, session and folder must be strings`);
+    if (!isHarness(s.harness)) p.push(`${at}.harness must be one of ${HARNESSES.map((h) => h.id).join(', ')}`);
+    if (typeof s.started_at !== 'string' || typeof s.ended_at !== 'string') p.push(`${at}: started_at and ended_at must be strings`);
+    if (s.billing_hint !== null && !isBilling(s.billing_hint)) p.push(`${at}.billing_hint must be subscription, api or null`);
+    if (!Array.isArray(s.parts)) return void p.push(`${at}.parts must be a list`);
+    s.parts.forEach((x: unknown, j: number) => {
+      if (
+        !isObj(x) ||
+        (x.card !== null && typeof x.card !== 'string') ||
+        typeof x.model !== 'string' ||
+        !isNum(x.messages) ||
+        !isTokens(x.tokens) ||
+        (x.cost_usd !== null && !isNum(x.cost_usd))
+      ) {
+        p.push(`${at}.parts[${j}] must be {card, model, messages, tokens, cost_usd}`);
+      }
+    });
+  });
+  return p.length > 20 ? [...p.slice(0, 20), '…'] : p;
+}
+
+/** Problems of the economics config. An empty list means it can be read. */
+export function validateConfig(raw: unknown): string[] {
+  if (!isObj(raw)) return ['the file root is not an object'];
+  const p: string[] = [];
+  if (typeof raw.checked !== 'string') p.push('checked must be a string with the date the prices were checked');
+  if (!isObj(raw.models)) p.push('models must be an object of model → price');
+  else {
+    for (const [id, m] of Object.entries(raw.models)) {
+      if (!isObj(m) || !TOKEN_KINDS.every((k) => isNum(m[k])) || typeof m.title !== 'string' || typeof m.source !== 'string') {
+        p.push(`models.${id} must be {title, source, ${TOKEN_KINDS.join(', ')}} with prices as numbers >= 0`);
+      }
+    }
+  }
+  if (!Array.isArray(raw.agents)) p.push('agents must be a list');
+  else {
+    const ids = new Set<string>();
+    raw.agents.forEach((a: unknown, i: number) => {
+      if (!isObj(a) || typeof a.id !== 'string' || typeof a.title !== 'string' || !isHarness(a.harness) || typeof a.model !== 'string' || !isBilling(a.billing)) {
+        p.push(`agents[${i}] must be {id, title, harness, model, billing: subscription | api}`);
+      } else if (ids.has(a.id)) p.push(`agents[${i}].id ${a.id} is repeated`);
+      else ids.add(a.id);
+    });
+  }
+  if (!Array.isArray(raw.billing_rules)) p.push('billing_rules must be a list');
+  else {
+    raw.billing_rules.forEach((r: unknown, i: number) => {
+      const at = `billing_rules[${i}]`;
+      if (!isObj(r) || !(isBilling(r.billing) || r.billing === 'auto')) return void p.push(`${at}.billing must be subscription, api or auto`);
+      if (r.harness !== undefined && !isHarness(r.harness)) p.push(`${at}.harness must be one of ${HARNESSES.map((h) => h.id).join(', ')}`);
+      if (r.model !== undefined && typeof r.model !== 'string') p.push(`${at}.model must be a string`);
+      if (r.projects !== undefined && !(Array.isArray(r.projects) && r.projects.every((x) => typeof x === 'string'))) p.push(`${at}.projects must be a list of names`);
+      for (const k of ['from', 'to'] as const) if (r[k] !== undefined && !(typeof r[k] === 'string' && DATE_RE.test(r[k] as string))) p.push(`${at}.${k} must be YYYY-MM-DD`);
+    });
+  }
+  return p;
+}
+
+// ---------------------------------------------------------------------------------------------- billing
+
+const modelMatches = (pattern: string, model: string) => (pattern.endsWith('*') ? model.startsWith(pattern.slice(0, -1)) : pattern === model);
+
+/** How a session of this model in this project is paid. The `auto` rule takes the log's hint; without one, API. */
+export function resolveBilling(rules: readonly BillingRule[], session: Pick<UsageSession, 'harness' | 'started_at' | 'billing_hint'>, model: string, tenant: string): Billing {
+  const day = session.started_at.slice(0, 10);
+  const rule = rules.find(
+    (r) =>
+      (r.harness === undefined || r.harness === session.harness) &&
+      (r.model === undefined || modelMatches(r.model, model)) &&
+      (r.projects === undefined || r.projects.includes(tenant)) &&
+      (r.from === undefined || day >= r.from) &&
+      (r.to === undefined || day <= r.to),
+  );
+  const value = rule?.billing ?? 'auto';
+  return value === 'auto' ? (session.billing_hint ?? 'api') : value;
+}
+
+// ---------------------------------------------------------------------------------------------- summary
+
+/** The spend of one model in one harness with one billing. */
+export interface SpendLine {
+  readonly harness: HarnessId;
+  readonly model: string;
+  readonly billing: Billing;
+  readonly sessions: number;
+  readonly messages: number;
+  readonly tokens: Tokens;
+  /** The API price: the cost recorded by the harness, or the price list. `null`: neither of them has it. */
+  readonly api_usd: number | null;
+  /** Money paid for tokens: with API billing, the API price; with a subscription, 0. */
+  readonly paid_usd: number | null;
+}
+
+export interface Spend {
+  readonly lines: SpendLine[];
+  readonly tokens: Tokens;
+  readonly api_usd: number;
+  readonly paid_usd: number;
+  /** Some tokens belong to models without a price, so the dollars are incomplete. */
+  readonly unpriced: boolean;
+  readonly sessions: number;
+}
+
+const emptySpend = (): Spend => ({ lines: [], tokens: zeroTokens(), api_usd: 0, paid_usd: 0, unpriced: false, sessions: 0 });
+
+interface SpendAcc {
+  harness: HarnessId;
+  model: string;
+  billing: Billing;
+  sessions: Set<string>;
+  messages: number;
+  tokens: Tokens;
+  recorded: number;
+  /** Tokens of the parts without a recorded cost: they are priced from the list. */
+  unrecorded: Tokens;
+}
+
+function finishSpend(accs: Iterable<SpendAcc>, config: EconomicsConfig): Spend {
+  const lines: SpendLine[] = [];
+  const sessions = new Set<string>();
+  for (const a of accs) {
+    a.sessions.forEach((s) => sessions.add(s));
+    const fromPrice = totalTokens(a.unrecorded) === 0 ? 0 : priceTokens(a.unrecorded, config.models[a.model]);
+    const api = fromPrice === null ? null : a.recorded + fromPrice;
+    lines.push({
+      harness: a.harness,
+      model: a.model,
+      billing: a.billing,
+      sessions: a.sessions.size,
+      messages: a.messages,
+      tokens: a.tokens,
+      api_usd: api,
+      paid_usd: a.billing === 'subscription' ? 0 : api,
+    });
+  }
+  lines.sort((x, y) => totalTokens(y.tokens) - totalTokens(x.tokens));
+  const tokens = lines.reduce((t, l) => addTokens(t, l.tokens), zeroTokens());
+  return {
+    lines,
+    tokens,
+    api_usd: lines.reduce((s, l) => s + (l.api_usd ?? 0), 0),
+    paid_usd: lines.reduce((s, l) => s + (l.paid_usd ?? 0), 0),
+    unpriced: lines.some((l) => l.api_usd === null),
+    sessions: sessions.size,
+  };
+}
+
+function addPart(accs: Map<string, SpendAcc>, s: UsageSession, part: UsagePart, billing: Billing): void {
+  const key = `${s.harness}|${part.model}|${billing}`;
+  const acc = accs.get(key) ?? {
+    harness: s.harness,
+    model: part.model,
+    billing,
+    sessions: new Set<string>(),
+    messages: 0,
+    tokens: zeroTokens(),
+    recorded: 0,
+    unrecorded: zeroTokens(),
+  };
+  accs.set(key, acc);
+  acc.sessions.add(s.key);
+  acc.messages += part.messages;
+  addTokens(acc.tokens, part.tokens);
+  if (part.cost_usd !== null) acc.recorded += part.cost_usd;
+  else addTokens(acc.unrecorded, part.tokens);
+}
+
+/** Project spend by card, and the total. The key `''` is work outside cards. */
+export function spendOf(ledger: UsageLedger, config: EconomicsConfig, tenant: string): { byCard: Map<string, Spend>; total: Spend } {
+  const byCard = new Map<string, Map<string, SpendAcc>>();
+  const total = new Map<string, SpendAcc>();
+  for (const s of ledger.sessions) {
+    for (const part of s.parts) {
+      const billing = resolveBilling(config.billing_rules, s, part.model, tenant);
+      const card = part.card ?? '';
+      const accs = byCard.get(card) ?? new Map<string, SpendAcc>();
+      byCard.set(card, accs);
+      addPart(accs, s, part, billing);
+      addPart(total, s, part, billing);
+    }
+  }
+  return {
+    byCard: new Map([...byCard].map(([card, accs]) => [card, finishSpend(accs.values(), config)])),
+    total: finishSpend(total.values(), config),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------- forecast
+
+/** How many accepted cards a track needs for its median to mean something. With fewer, the history of all tracks is used. */
+export const MIN_HISTORY = 3;
+
+/**
+ * The default mix of token kinds, for an estimate set by hand when there is no history. Measured on real agent sessions
+ * with Claude Opus 5.5: an agent reads almost everything from the cache.
+ */
+export const DEFAULT_MIX: Readonly<Tokens> = { input: 0.0001, cache_write_5m: 0, cache_write_1h: 0.0066, cache_read: 0.9902, output: 0.0031 };
+
+export type ForecastBasis =
+  /** The median of accepted cards on the same track done by this agent. */
+  | 'agent_track'
+  /** The median of accepted cards on the same track, all agents. */
+  | 'track'
+  /** The median of all accepted cards: the track has no history yet. */
+  | 'all'
+  /** An estimate set on the card by a human or an agent. */
+  | 'manual';
+
+export const BASIS_TITLES: Readonly<Record<ForecastBasis, string>> = {
+  get agent_track() { return t("from this agent's tasks of the same size", 'по задачам этого агента того же размера'); },
+  get track() { return t("from all agents' tasks of the same size", 'по задачам того же размера у всех агентов'); },
+  get all() { return t('from tasks of every size', 'по задачам всех размеров'); },
+  get manual() { return t('estimate on the card', 'оценка в карточке'); },
+};
+
+export interface AgentForecast {
+  readonly agent: string;
+  readonly tokens: Tokens;
+  readonly basis: ForecastBasis;
+  /** How many accepted cards the median is based on (0 for an estimate set by hand). */
+  readonly history: number;
+  readonly api_usd: number | null;
+  readonly paid_usd: number | null;
+}
+
+/**
+ * What is still to be spent on a card: its forecast without what has been spent already. A card over its forecast has nothing
+ * left. The part is counted in tokens, so it is the same whichever agent finishes the work.
+ */
+export function remainingOf(card: Pick<CardEconomics, 'actual'>, forecast: AgentForecast): { tokens: number; api_usd: number | null } {
+  const whole = totalTokens(forecast.tokens);
+  const left = Math.max(0, whole - totalTokens(card.actual.tokens));
+  return { tokens: left, api_usd: forecast.api_usd === null ? null : whole === 0 ? 0 : (forecast.api_usd * left) / whole };
+}
+
+function median(xs: number[]): number {
+  if (xs.length === 0) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/** The median of each token kind. */
+function medianTokens(list: Tokens[]): Tokens {
+  const out = zeroTokens();
+  for (const k of TOKEN_KINDS) out[k] = Math.round(median(list.map((t) => t[k])));
+  return out;
+}
+
+/** The shares of token kinds in the list, to split an estimate set by hand. */
+function mixOf(list: Tokens[]): Tokens {
+  const sum = list.reduce((t, x) => addTokens(t, x), zeroTokens());
+  const total = totalTokens(sum);
+  if (total === 0) return { ...DEFAULT_MIX };
+  const out = zeroTokens();
+  for (const k of TOKEN_KINDS) out[k] = sum[k] / total;
+  return out;
+}
+
+function scale(mix: Tokens, total: number): Tokens {
+  const out = zeroTokens();
+  for (const k of TOKEN_KINDS) out[k] = Math.round(mix[k] * total);
+  return out;
+}
+
+interface HistoryCard {
+  readonly track: TrackId;
+  readonly spend: Spend;
+}
+
+/** Tokens of the card spent by this agent (harness and model). */
+function agentTokens(spend: Spend, agent: AgentProfile): Tokens | null {
+  const lines = spend.lines.filter((l) => l.harness === agent.harness && l.model === agent.model);
+  return lines.length ? lines.reduce((t, l) => addTokens(t, l.tokens), zeroTokens()) : null;
+}
+
+function forecastFor(card: Card, agent: AgentProfile, history: HistoryCard[], config: EconomicsConfig): AgentForecast | null {
+  const sameTrack = history.filter((h) => h.track === card.track);
+  const price = config.models[agent.model];
+  const priced = (tokens: Tokens, basis: ForecastBasis, n: number): AgentForecast => {
+    const api = priceTokens(tokens, price);
+    return { agent: agent.id, tokens, basis, history: n, api_usd: api, paid_usd: agent.billing === 'subscription' ? 0 : api };
+  };
+  const estimate = card.estimate_tokens ?? null;
+  if (estimate !== null && estimate > 0) {
+    const pool = sameTrack.length ? sameTrack : history;
+    return priced(scale(mixOf(pool.map((h) => h.spend.tokens)), estimate), 'manual', 0);
+  }
+  const own = sameTrack.map((h) => agentTokens(h.spend, agent)).filter((t): t is Tokens => t !== null);
+  if (own.length >= MIN_HISTORY) return priced(medianTokens(own), 'agent_track', own.length);
+  if (sameTrack.length >= MIN_HISTORY) return priced(medianTokens(sameTrack.map((h) => h.spend.tokens)), 'track', sameTrack.length);
+  if (history.length > 0) return priced(medianTokens(history.map((h) => h.spend.tokens)), 'all', history.length);
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------- project report
+
+export interface CardEconomics {
+  readonly id: string;
+  readonly title: string;
+  readonly track: TrackId;
+  /** The stage on the board, `archive` or `trash`; `null`: the card is gone (deleted), but its spend remains. */
+  readonly place: string | null;
+  readonly actual: Spend;
+  readonly estimate_tokens: number | null;
+  /** A forecast for every connected agent. Empty when there is neither history nor an estimate. */
+  readonly forecast: AgentForecast[];
+}
+
+export interface TrackStat {
+  readonly track: TrackId;
+  readonly cards: number;
+  readonly median_tokens: number;
+  readonly median_api_usd: number;
+}
+
+export interface EconomicsReport {
+  readonly tenant: string;
+  readonly config: EconomicsConfig;
+  readonly ledger_updated_at: string;
+  readonly cards: CardEconomics[];
+  /** Work outside cards: sessions in the project folder where the agent touched no card. */
+  readonly unattributed: Spend;
+  readonly total: Spend;
+  readonly tracks: TrackStat[];
+}
+
+/** A card with spend joins the forecast history once it is accepted: Release, Retro or the archive. */
+const isAccepted = (place: string) => place === 'archive' || ACCEPTED_STAGES.includes(place as Card['stage']);
+
+export function economicsReport(tenant: string, board: Board, ledger: UsageLedger, config: EconomicsConfig): EconomicsReport {
+  const { byCard: spend, total } = spendOf(ledger, config, tenant);
+  const all: Array<{ card: Card | ShelvedCard; place: string }> = [
+    ...board.cards.map((c) => ({ card: c as Card, place: c.stage as string })),
+    ...board.archive.map((c) => ({ card: c as Card, place: 'archive' })),
+    ...board.trash.map((c) => ({ card: c as Card, place: 'trash' })),
+  ];
+  const history: HistoryCard[] = all
+    .filter(({ card, place }) => isAccepted(place) && totalTokens(spend.get(card.id)?.tokens ?? zeroTokens()) > 0)
+    .map(({ card }) => ({ track: card.track, spend: spend.get(card.id) as Spend }));
+
+  const cards: CardEconomics[] = all.map(({ card, place }) => ({
+    id: card.id,
+    title: card.title,
+    track: card.track,
+    place,
+    actual: spend.get(card.id) ?? emptySpend(),
+    estimate_tokens: card.estimate_tokens ?? null,
+    forecast: isAccepted(place) || place === 'trash' ? [] : config.agents.map((a) => forecastFor(card, a, history, config)).filter((f): f is AgentForecast => f !== null),
+  }));
+  // Spend on ids that are no longer on the board (deleted): the money is gone, so it is shown.
+  const known = new Set(all.map((x) => x.card.id));
+  for (const [id, s] of spend) {
+    if (id !== '' && !known.has(id)) cards.push({ id, title: '', track: 'small', place: null, actual: s, estimate_tokens: null, forecast: [] });
+  }
+
+  const tracks: TrackStat[] = (['trivial', 'small', 'full'] as const).map((track) => {
+    const h = history.filter((x) => x.track === track);
+    return { track, cards: h.length, median_tokens: median(h.map((x) => totalTokens(x.spend.tokens))), median_api_usd: median(h.map((x) => x.spend.api_usd)) };
+  });
+
+  return {
+    tenant,
+    config,
+    ledger_updated_at: ledger.updated_at,
+    cards,
+    unattributed: spend.get('') ?? emptySpend(),
+    total,
+    tracks,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------- how numbers read
+
+/** "175M", "1.2M", "48K", "900". */
+export function formatTokens(n: number): string {
+  const nf = (v: number, digits: number) => v.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+  if (n >= 1_000_000_000) return `${nf(n / 1_000_000_000, 1)}${t('B', ' млрд')}`;
+  if (n >= 1_000_000) return `${nf(n / 1_000_000, n >= 100_000_000 ? 0 : 1)}${t('M', ' млн')}`;
+  if (n >= 1_000) return `${nf(n / 1_000, 0)}${t('K', ' тыс')}`;
+  return nf(n, 0);
+}
+
+/** "$12.40", "$0.03", "<$0.01". */
+export function formatUsd(v: number | null): string {
+  if (v === null) return '—';
+  if (v > 0 && v < 0.01) return t('<$0.01', '<$0,01');
+  return `$${v.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export const billingTitle = (b: Billing): string => (b === 'subscription' ? t('subscription', 'подписка') : 'API');

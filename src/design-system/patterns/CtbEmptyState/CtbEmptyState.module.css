@@ -1,0 +1,34 @@
+@layer components {
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: var(--component-empty-state-gap);
+    padding: var(--space-200);
+    color: var(--component-empty-state-fg);
+  }
+
+  .icon {
+    color: var(--component-empty-state-fg);
+  }
+
+  .title {
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-400);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--font-line-height-snug);
+    color: var(--semantic-color-text-primary);
+  }
+
+  .description {
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .action {
+    margin-top: var(--space-50);
+  }
+}

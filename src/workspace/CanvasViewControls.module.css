@@ -1,0 +1,23 @@
+/* The canvas view bar, one for the platform. Tokens only, no surface-specific geometry. */
+
+.bar {
+  /* The zoom number must not change width between 9% and 100%: tabular figures and a fixed slot. */
+  white-space: nowrap;
+}
+
+.scale {
+  min-inline-size: 3rem;
+  padding-inline: var(--space-50);
+  text-align: center;
+  color: var(--semantic-color-text-secondary);
+  font-size: var(--font-size-200);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The line between the view toggles and the zoom group — the same hairline as the other separators of the bar. */
+.separator {
+  inline-size: var(--border-width-hair);
+  align-self: stretch;
+  margin-inline: var(--space-50);
+  background: var(--semantic-color-border-subtle);
+}

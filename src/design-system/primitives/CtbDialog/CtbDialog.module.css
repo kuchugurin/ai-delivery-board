@@ -1,0 +1,141 @@
+@layer components {
+  .trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-50);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-sm);
+    padding: var(--space-50) var(--space-100);
+    background: var(--semantic-color-surface);
+    color: var(--semantic-color-text-primary);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    cursor: pointer;
+  }
+
+  .trigger[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .trigger[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-200);
+    background: var(--semantic-color-overlay-backdrop);
+    z-index: var(--z-overlay);
+  }
+
+  .overlay[data-cover] {
+    background: var(--semantic-color-canvas);
+  }
+
+  .modal {
+    display: flex;
+    flex-direction: column;
+    width: var(--component-dialog-width);
+    max-width: 100%;
+    /* Bounded to the padded overlay so a tall dialog never grows past the viewport; the body (below) becomes
+       the internal scroll region while the header and footer stay fixed. */
+    max-block-size: 100%;
+  }
+
+  /* WIDE WINDOW — for content that is read as a TABLE, not as a line. `max-width: 100%` above still applies: on a
+     narrow screen the window shrinks to it instead of going over the edge. */
+  .modal[data-size='wide'] {
+    width: var(--component-dialog-width-wide);
+  }
+
+  .dialog {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    padding: var(--space-300);
+    background: var(--component-dialog-bg);
+    border: var(--border-width-hair) solid var(--component-dialog-border);
+    border-radius: var(--component-dialog-radius);
+    box-shadow: var(--component-dialog-shadow);
+    /* Inherit the modal's viewport bound so overflow is resolved inside .body, not by clipping the dialog. */
+    max-block-size: 100%;
+    min-block-size: 0;
+  }
+
+  .header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-150);
+    flex: none; /* title bar stays fixed while the body scrolls */
+  }
+
+  .description {
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+    flex: none;
+  }
+
+  .title {
+    margin: 0;
+    color: var(--semantic-color-text-primary);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-400);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--font-line-height-snug);
+  }
+
+  .close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--size-control-sm);
+    height: var(--size-control-sm);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-sm);
+    background: var(--semantic-color-surface);
+    color: var(--semantic-color-text-secondary);
+    cursor: pointer;
+  }
+
+  .close[data-hovered] {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .close[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  /* THE single internal scroll region (Material's scroll="paper" pattern): when the dialog exceeds the
+     viewport, only the body scrolls; the title and footer stay put. `min-block-size: 0` lets a flex child
+     shrink below its content so overflow resolves here instead of pushing the dialog past the viewport.
+     Appearance is owned by the shared platform scrollbar (a data-ctb="dialog" boundary). */
+  .body {
+    color: var(--semantic-color-text-primary);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-100);
+    flex: none; /* actions stay fixed while the body scrolls */
+  }
+}

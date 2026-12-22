@@ -1,0 +1,183 @@
+@layer components {
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+    font-family: var(--font-family-sans);
+  }
+
+  .label {
+    color: var(--semantic-color-text-primary);
+    font-size: var(--component-field-font-size);
+    font-weight: var(--component-field-label-weight);
+    line-height: var(--font-line-height-snug);
+    /* ANCHOR FOR "(i)" — the same as in the other fields (see `CtbFieldInfo/withFieldInfo.module.css`). Without the
+       anchor the positioning is invalid, and the icon falls under the segments, to the left edge. */
+    inline-size: max-content;
+    max-inline-size: 100%;
+    anchor-name: --ctb-field-label;
+  }
+
+  .description {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+  }
+
+  .options[data-orientation='horizontal'] {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--space-150);
+  }
+
+  .radio {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-75);
+    color: var(--semantic-color-text-primary);
+    font-size: var(--component-field-font-size);
+    line-height: var(--font-line-height-snug);
+    cursor: pointer;
+  }
+
+  .control {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--component-radio-size);
+    height: var(--component-radio-size);
+    background: var(--component-field-bg);
+    border: var(--border-width-hair) solid var(--semantic-color-border-strong);
+    border-radius: var(--radius-pill);
+    transition: border-color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .radio[data-hovered] .control {
+    border-color: var(--semantic-color-accent);
+  }
+
+  .radio[data-selected] .control {
+    border-color: var(--semantic-color-action-primary-bg);
+  }
+
+  .dot {
+    width: 50%;
+    height: 50%;
+    border-radius: var(--radius-pill);
+    background: var(--semantic-color-action-primary-bg);
+    opacity: 0;
+    transition: opacity var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .radio[data-selected] .dot {
+    opacity: 100%;
+  }
+
+  .optionLabel {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* An option with an explanation: the label and a line under it; the dot is aligned with the label, not with the
+     middle of the two lines. */
+  .optionText {
+    display: inline-flex;
+    flex-direction: column;
+  }
+
+  .radio:has(.optionText) {
+    align-items: flex-start;
+  }
+
+  .radio:has(.optionText) .control {
+    margin-block-start: calc((1lh - var(--component-radio-size)) / 2);
+  }
+
+  .optionHint {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .radio[data-focus-visible] .control {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .radio[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+
+  .group[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+
+  .srOnlyLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* --- "segmented" variant: one strip of joined buttons, the selected one is filled --- */
+
+  /* Hidden label: `(i)` stands after the strip, and the group leaves room for it — the same `--ctb-field-info-reserve`
+     contract as in the other fields with a hidden label (withFieldInfo). */
+  .group[data-variant='segmented'] {
+    padding-inline-end: var(--ctb-field-info-reserve, 0px);
+  }
+
+  .group[data-variant='segmented'] .options {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    gap: 0;
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-lg);
+    background: var(--semantic-color-surface);
+    overflow: hidden;
+  }
+
+  .group[data-variant='segmented'] .radio {
+    padding: var(--space-50) var(--space-150);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    white-space: nowrap;
+  }
+
+  .group[data-variant='segmented'] .radio + .radio {
+    border-inline-start: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+  }
+
+  .group[data-variant='segmented'] .control {
+    display: none;
+  }
+
+  .group[data-variant='segmented'] .radio[data-hovered] {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .group[data-variant='segmented'] .radio[data-selected] {
+    background: var(--semantic-color-surface-selected);
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .group[data-variant='segmented'] .radio[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+}

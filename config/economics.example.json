@@ -1,0 +1,176 @@
+{
+  "notes": [
+    "Prices and billing for the Costs tab (docs/DATA-CONTRACT.md, section 12). Copy this file to economics.json and edit it: your copy is ignored by git. The board reads it on every request.",
+    "models: dollars per 1 million tokens of each kind. The key is the model name exactly as the agent's log writes it. Claude fast mode is a model with the -fast suffix.",
+    "agents: the agents you use. Each one gets a forecast for every open card. billing: subscription (tokens cost nothing, the API price is for comparison) or api.",
+    "billing_rules: how a session was paid for. The first matching rule wins. Conditions: harness, model (exact or a prefix with *), projects, from/to (session start date). billing: subscription, api or auto (trust the log). Example: {\"harness\": \"claude-code\", \"projects\": [\"shop\"], \"from\": \"2026-11-01\", \"billing\": \"api\"}."
+  ],
+  "checked": "2026-12-22",
+  "models": {
+    "claude-opus-5-6": {
+      "title": "Claude Opus 5.6",
+      "input": 4,
+      "cache_write_5m": 5,
+      "cache_write_1h": 8,
+      "cache_read": 0.2,
+      "output": 20,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-opus-5-6-fast": {
+      "title": "Claude Opus 5.6 · fast mode",
+      "input": 8,
+      "cache_write_5m": 10,
+      "cache_write_1h": 16,
+      "cache_read": 0.4,
+      "output": 40,
+      "source": "Anthropic API price list, checked 2026-12-22: fast mode, cache at the usual multipliers"
+    },
+    "claude-opus-5-5": {
+      "title": "Claude Opus 5.5",
+      "input": 4,
+      "cache_write_5m": 5,
+      "cache_write_1h": 8,
+      "cache_read": 0.2,
+      "output": 20,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-opus-5-5-fast": {
+      "title": "Claude Opus 5.5 · fast mode",
+      "input": 8,
+      "cache_write_5m": 10,
+      "cache_write_1h": 16,
+      "cache_read": 0.4,
+      "output": 40,
+      "source": "Anthropic API price list, checked 2026-12-22: fast mode, cache at the usual multipliers"
+    },
+    "claude-fable-5-2": {
+      "title": "Claude Fable 5.2",
+      "input": 8,
+      "cache_write_5m": 10,
+      "cache_write_1h": 16,
+      "cache_read": 0.2,
+      "output": 40,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-sonnet-5-6": {
+      "title": "Claude Sonnet 5.6",
+      "input": 2,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4,
+      "cache_read": 0.1,
+      "output": 10,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-sonnet-5-5": {
+      "title": "Claude Sonnet 5.5",
+      "input": 2,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4,
+      "cache_read": 0.1,
+      "output": 10,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-haiku-5-5": {
+      "title": "Claude Haiku 5.5",
+      "input": 0.1,
+      "cache_write_5m": 0.125,
+      "cache_write_1h": 0.2,
+      "cache_read": 0.01,
+      "output": 0.5,
+      "source": "Anthropic API price list, checked 2026-12-22: prompts up to 100,000 tokens; longer ones cost five times more"
+    },
+    "claude-opus-5": {
+      "title": "Claude Opus 5",
+      "input": 5,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 10,
+      "cache_read": 0.5,
+      "output": 25,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-opus-4-8": {
+      "title": "Claude Opus 4.8",
+      "input": 5,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 10,
+      "cache_read": 0.5,
+      "output": 25,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-opus-4-7": {
+      "title": "Claude Opus 4.7",
+      "input": 5,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 10,
+      "cache_read": 0.5,
+      "output": 25,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-opus-4-6": {
+      "title": "Claude Opus 4.6",
+      "input": 5,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 10,
+      "cache_read": 0.5,
+      "output": 25,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-sonnet-5": {
+      "title": "Claude Sonnet 5",
+      "input": 2,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4,
+      "cache_read": 0.2,
+      "output": 10,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-sonnet-4-6": {
+      "title": "Claude Sonnet 4.6",
+      "input": 3,
+      "cache_write_5m": 3.75,
+      "cache_write_1h": 6,
+      "cache_read": 0.3,
+      "output": 15,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    },
+    "claude-haiku-4-5": {
+      "title": "Claude Haiku 4.5",
+      "input": 1,
+      "cache_write_5m": 1.25,
+      "cache_write_1h": 2,
+      "cache_read": 0.1,
+      "output": 5,
+      "source": "Anthropic API price list, checked 2026-12-22"
+    }
+  },
+  "agents": [
+    {
+      "id": "claude-opus",
+      "title": "Claude Code · Opus 5.6 · API",
+      "harness": "claude-code",
+      "model": "claude-opus-5-6",
+      "billing": "api"
+    },
+    {
+      "id": "claude-sonnet",
+      "title": "Claude Code · Sonnet 5.6 · API",
+      "harness": "claude-code",
+      "model": "claude-sonnet-5-6",
+      "billing": "api"
+    }
+  ],
+  "billing_rules": [
+    {
+      "harness": "codex",
+      "billing": "auto"
+    },
+    {
+      "harness": "opencode",
+      "billing": "auto"
+    },
+    {
+      "harness": "claude-code",
+      "billing": "api"
+    }
+  ]
+}

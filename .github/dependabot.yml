@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    # A fresh release waits a week: hijacked packages are usually found within days. Security updates do not wait.
+    cooldown: { default-days: 7 }
+    groups:
+      dev: { dependency-type: development }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

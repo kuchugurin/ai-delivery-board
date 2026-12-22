@@ -1,0 +1,47 @@
+@layer components {
+  /* Two aligned columns: the label column sizes to its widest label (shared across all rows via one grid), the value
+     column takes the remaining space and wraps. No enclosing card, no fill, no zebra, no separators. The list responds
+     to its OWN container width — at a narrow panel each fact stays one row, label and value stay distinct, and long
+     values wrap in the value column without overlapping the label.
+     One grid aligns ONE list. A panel holding several lists gets as many value columns as it has lists, and the eye
+     reads several tables instead of one. `--ctb-key-value-label-column` is the hook that fixes that: a container sets
+     it once and every list inside shares the same label track. Unset, each list sizes its own label column. */
+  .list {
+    display: grid;
+    grid-template-columns: var(--ctb-key-value-label-column, auto) minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-25) var(--space-150);
+    margin: 0;
+  }
+
+  .term {
+    margin: 0;
+    font-size: var(--font-size-100);
+    line-height: var(--font-line-height-snug);
+    color: var(--semantic-color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .value {
+    margin: 0;
+    min-inline-size: 0;
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-snug);
+    color: var(--semantic-color-text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  /* Optional semantic value tone — existing status/text tokens only, never a decorative hue. */
+  .value[data-tone='muted'] {
+    color: var(--semantic-color-text-muted);
+  }
+  .value[data-tone='success'] {
+    color: var(--semantic-color-status-success-fg);
+  }
+  .value[data-tone='warning'] {
+    color: var(--semantic-color-status-warning-fg);
+  }
+  .value[data-tone='critical'] {
+    color: var(--semantic-color-status-critical-fg);
+  }
+}

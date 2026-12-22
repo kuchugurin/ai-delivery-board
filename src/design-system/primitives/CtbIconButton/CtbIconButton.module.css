@@ -1,0 +1,104 @@
+@layer components {
+  .button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--component-icon-button-size);
+    height: var(--component-icon-button-size);
+    padding: 0;
+    border: var(--border-width-hair) solid transparent;
+    border-radius: var(--component-icon-button-radius);
+    background: var(--component-icon-button-rest-bg);
+    color: var(--component-icon-button-rest-fg);
+    cursor: pointer;
+    transition: background var(--motion-duration-fast) var(--motion-easing-standard),
+      color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .button[data-hovered] {
+    background: var(--component-icon-button-hover-bg);
+    color: var(--component-icon-button-hover-fg);
+  }
+
+  .button[data-pressed] {
+    background: var(--semantic-color-surface-pressed);
+  }
+
+  /* Keyboard parity: a destructive action must read as destructive when it is reached by keyboard, not only under a
+     pointer. With only `data-hovered` a focused destructive button looks identical to a neutral one. The focus ring
+     below still applies. */
+  .button[data-tone='destructive'][data-hovered],
+  .button[data-tone='destructive'][data-focus-visible] {
+    background: var(--semantic-color-status-critical-bg);
+    color: var(--semantic-color-status-critical-fg);
+  }
+
+  .button[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .button[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+
+  /* Calm count badge — a small NEUTRAL pill (open-items count). Never a severity/alert colour. Drawn INSIDE the
+     button's border box: whatever contains the control clips what is drawn around it, so a pill hanging outside on
+     negative insets is cut by the edge of a toolbar and overlaps the icon beside it. The accessible name carries the
+     count too. */
+  /* THE COUNT STANDS NEXT TO THE GLYPH, NOT ON TOP OF IT. A two-digit number in the corner of a 28px button inevitably
+     covers the glyph; a button with a count grows by the width of the number, and the glyph stays readable. */
+  .button[data-badged] {
+    inline-size: auto;
+    min-inline-size: var(--component-icon-button-size);
+    gap: var(--space-50);
+    padding-inline: var(--space-75);
+  }
+
+  .badge {
+    position: static;
+    /* Sized to sit in the corner of a 28px control without covering the glyph it counts: the pill occupies the
+       top-right quadrant, the icon stays readable underneath. */
+    min-inline-size: var(--space-150);
+    block-size: var(--space-150);
+    box-sizing: border-box;
+    padding-inline: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-pill);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    background: var(--semantic-color-surface-selected);
+    color: var(--semantic-color-text-secondary);
+    font-family: var(--font-family-mono);
+    /* The smallest token that exists is 11px. A missing token here would resolve to nothing, and the count would
+       inherit the button's font size and render as large as the glyph it annotates. */
+    font-size: var(--font-size-100);
+    line-height: 1;
+    pointer-events: none;
+  }
+
+  /* The icon tooltip is the SAME surface as `CtbTooltip`: an elevated popup with ordinary text, not white letters on
+     black. Both use the same tokens, so they cannot drift apart. */
+  .tooltip {
+    max-inline-size: min(22rem, 86vw);
+    background: var(--component-tooltip-bg);
+    color: var(--component-tooltip-fg);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-tooltip-font-size);
+    line-height: var(--font-line-height-normal);
+    padding: var(--space-150);
+    border: var(--border-width-hair) solid var(--component-tooltip-border);
+    border-radius: var(--component-tooltip-radius);
+    box-shadow: var(--component-tooltip-shadow);
+    z-index: var(--z-tooltip);
+  }
+
+  .arrow svg {
+    fill: var(--component-tooltip-bg);
+    stroke: var(--component-tooltip-border);
+    stroke-width: var(--border-width-hair);
+  }
+}

@@ -1,0 +1,83 @@
+// The tools of the workspace, in one row with the tabs. The search is one for all of them and keeps the right corner; the
+// icons before it belong to the open tab. Nothing stands over the board itself: what is needed now and then is behind an icon.
+import { CtbCheckbox, CtbIcon, CtbIconButton, CtbPopover, CtbRadioGroup, CtbTextField } from '../design-system';
+import { t } from '../i18n';
+import { CanvasViewControls } from '../workspace/CanvasViewControls';
+import { FloatingToolbar } from '../workspace/FloatingToolbar';
+import { ColoursPopover } from './ColoursPopover';
+import { FilterPopover } from './FilterPopover';
+import { useKanban } from './KanbanProvider';
+import { EMPTY_FILTER, FACTS, GROUPS, conditionsOf, filterIsActive } from './view';
+import type { GroupBy } from './view';
+import { ZOOM_MAX, ZOOM_MIN } from './useZoom';
+import type { Zoom } from './useZoom';
+import styles from './Kanban.module.css';
+
+export function ViewBar({ zoom }: { readonly zoom: Zoom }) {
+  const { board, tab, filter, setFilter, visibleCards, openDialog } = useKanban();
+  const cards = tab === 'board' || tab === 'register';
+  const all = board?.cards.length ?? 0;
+  return (
+    <FloatingToolbar label={t('Tools', 'Инструменты')} quiet className={styles.viewBar}>
+      {cards && filterIsActive(filter) ? (
+        <span className={styles.viewShown} data-kanban-shown="">
+          {t(`${visibleCards.length} of ${all}`, `${visibleCards.length} из ${all}`)}
+          {/* The search field has a cross of its own. */}
+          {conditionsOf(filter) > 0 ? <CtbIconButton icon="close" label={t('Show all', 'Показать все')} onPress={() => setFilter(EMPTY_FILTER)} data-kanban-filter-reset="" /> : null}
+        </span>
+      ) : null}
+      {cards ? (
+        <>
+          <CtbIconButton icon="plus" label={t('New card in Inbox', 'Новая карточка в Inbox')} data-kanban-new-card="" onPress={() => openDialog({ kind: 'create' })} />
+          <FilterPopover />
+        </>
+      ) : null}
+      {tab === 'board' ? (
+        <>
+          <ColoursPopover />
+          <ViewPopover zoom={zoom} />
+        </>
+      ) : null}
+      <CtbTextField
+        label={t('Search', 'Поиск')}
+        labelHidden
+        type="search"
+        className={styles.viewSearch}
+        placeholder={t('Find a card', 'Найти карточку')}
+        value={filter.query}
+        onChange={(query) => setFilter({ ...filter, query })}
+      />
+    </FloatingToolbar>
+  );
+}
+
+function ViewPopover({ zoom }: { readonly zoom: Zoom }) {
+  const { view, setView } = useKanban();
+  return (
+    <CtbPopover placement="bottom end" triggerVariant="icon" triggerLabel={t('Rows, card faces, zoom', 'Строки, вид карточек, масштаб')} trigger={<CtbIcon name="view" size="sm" />}>
+      <div className={styles.viewPopover} data-kanban-view="">
+        <CtbRadioGroup label={t('Rows of the board', 'Строки доски')} items={GROUPS.map((g) => ({ value: g.id, label: g.title }))} value={view.group} onChange={(v) => setView({ ...view, group: v as GroupBy })} />
+        <fieldset className={styles.filterGroup}>
+          <legend className={styles.filterLegend}>{t('On the card', 'На карточке')}</legend>
+          {FACTS.map((f) => (
+            <CtbCheckbox key={f.id} isSelected={view.facts.includes(f.id)} onChange={(on) => setView({ ...view, facts: FACTS.map((x) => x.id).filter((id) => (id === f.id ? on : view.facts.includes(id))) })}>
+              {f.title}
+            </CtbCheckbox>
+          ))}
+        </fieldset>
+        <div className={styles.viewZoom}>
+          <span className={styles.filterLegend}>{t('Zoom', 'Масштаб')}</span>
+          <CanvasViewControls
+            label={t('Zoom', 'Масштаб')}
+            zoom={zoom.value}
+            onZoomOut={() => zoom.set(zoom.value - 0.1)}
+            onZoomIn={() => zoom.set(zoom.value + 0.1)}
+            onFit={zoom.fit}
+            zoomOutDisabled={zoom.value <= ZOOM_MIN}
+            zoomInDisabled={zoom.value >= ZOOM_MAX}
+          />
+        </div>
+      </div>
+    </CtbPopover>
+  );
+}

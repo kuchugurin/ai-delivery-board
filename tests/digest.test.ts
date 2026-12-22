@@ -1,0 +1,78 @@
+// The activity log told as stories. The log itself is checked in session.test.ts; here is only how it reads.
+import { describe, expect, it } from 'vitest';
+import type { ActivityEntry } from '../server/activity';
+import { digest, refusalWords, tally } from '../src/kanban/digest';
+
+let n = 0;
+const entry = (over: Partial<ActivityEntry>): ActivityEntry => ({
+  n: ++n, prev: '', hash: '', at: '2026-12-22T10:00:00Z', actor: 'agent', agent: { name: 'Claude Code', model: 'claude-opus-5-6', session: 's' }, action: 'update', card: 'K-001', from: null, to: null, fields: [], refused: null, board_version: 1, ...over,
+});
+/** As the server sends them: newest first. */
+const log = (...items: Array<Partial<ActivityEntry>>) => {
+  n = 0;
+  return items.map(entry).reverse();
+};
+
+describe('stories', () => {
+  it('tells the day of a card in one story, in the order it happened', () => {
+    const [story, ...rest] = digest(
+      log({ action: 'take', at: '2026-12-22T09:00:00Z' }, { action: 'move', from: 'plan', to: 'build' }, {}, {}, { action: 'move', from: 'build', to: 'verify' }, { action: 'leave', at: '2026-12-22T11:00:00Z' }),
+      0,
+    );
+    expect(rest).toEqual([]);
+    expect(story.steps).toEqual([
+      { action: 'take', to: null, times: 1 },
+      { action: 'move', to: 'build', times: 1 },
+      { action: 'update', to: null, times: 2 },
+      { action: 'move', to: 'verify', times: 1 },
+      { action: 'leave', to: null, times: 1 },
+    ]);
+    expect([story.since, story.until]).toEqual(['2026-12-22T09:00:00Z', '2026-12-22T11:00:00Z']);
+  });
+  it('keeps days, cards and people apart', () => {
+    const stories = digest(log({ at: '2026-12-21T10:00:00Z' }, {}, { card: 'K-002' }, { actor: 'human', agent: null }), 0);
+    expect(stories.map((s) => [s.day, s.card, s.human])).toEqual([
+      ['2026-12-22', 'K-001', true],
+      ['2026-12-22', 'K-002', false],
+      ['2026-12-22', 'K-001', false],
+      ['2026-12-21', 'K-001', false],
+    ]);
+  });
+  it('does not show a refused step as done, and counts repeated refusals', () => {
+    const [story] = digest(log({ action: 'move', from: 'build', to: 'release', refused: 'human_only' }, { action: 'move', from: 'build', to: 'release', refused: 'human_only' }), 0);
+    expect(story.steps).toEqual([]);
+    expect(story.refusals).toEqual([{ code: 'human_only', times: 2 }]);
+  });
+  it('tells a new order in the column from a move, and is silent about reading the journal', () => {
+    const stories = digest(log({ action: 'ack', card: null }, { action: 'move', from: 'plan', to: 'plan' }), 0);
+    expect(stories).toHaveLength(1);
+    expect(stories[0].steps).toEqual([{ action: 'reorder', to: null, times: 1 }]);
+  });
+  it('sees a move in an edit that carried a new stage', () => {
+    const entries = log({ from: 'build', to: 'verify', fields: ['state', 'stage'] }, { actor: 'human', agent: null, from: 'verify', to: 'release' }, { from: 'build', to: 'build' });
+    expect(digest(entries, 0).map((s) => s.steps)).toEqual([[{ action: 'move', to: 'verify', times: 1 }, { action: 'update', to: null, times: 1 }], [{ action: 'move', to: 'release', times: 1 }]]);
+    expect(tally(entries, 0)).toEqual({ byAgents: 1, handedOver: 1, accepted: 1, refused: 0 });
+  });
+  it('marks what happened after the last visit', () => {
+    expect(digest(log({}, { card: 'K-002' }), 1).map((s) => [s.card, s.fresh])).toEqual([['K-002', true], ['K-001', false]]);
+  });
+});
+
+it('counts what has happened after the last visit: each card once, a refusal is not work', () => {
+  const entries = log(
+    { card: 'K-009' },
+    {},
+    { action: 'move', from: 'build', to: 'verify' },
+    { action: 'move', from: 'verify', to: 'release', refused: 'human_only' },
+    { actor: 'human', agent: null, action: 'move', from: 'verify', to: 'release', card: 'K-002' },
+    { actor: 'human', agent: null, action: 'move', from: 'build', to: 'verify', card: 'K-003' },
+  );
+  expect(tally(entries, 1)).toEqual({ byAgents: 1, handedOver: 1, accepted: 1, refused: 1 });
+  expect(tally(entries, 6)).toEqual({ byAgents: 0, handedOver: 0, accepted: 0, refused: 0 });
+});
+
+it('says a refusal in words, and an unknown one by its code', () => {
+  expect(refusalWords('human_only')).toBe('only a human decides this');
+  expect(refusalWords('title_too_long')).toBe('too long or too many (title_too_long)');
+  expect(refusalWords('brand_new')).toBe('the board did not accept it (brand_new)');
+});

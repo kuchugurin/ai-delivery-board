@@ -1,0 +1,105 @@
+@layer components {
+  .trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-50);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-sm);
+    padding: var(--space-50) var(--space-100);
+    background: var(--semantic-color-surface);
+    color: var(--semantic-color-text-primary);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    cursor: pointer;
+  }
+
+  /* ACTION ICON — the same look as `CtbIconButton`, to the pixel: control size, radius, transparent border, background
+     only under the pointer. The icon has no frame of its own: a frame reads as an input field around an icon. */
+  .triggerIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: var(--component-icon-button-size);
+    block-size: var(--component-icon-button-size);
+    padding: 0;
+    border: var(--border-width-hair) solid transparent;
+    border-radius: var(--component-icon-button-radius);
+    background: none;
+    color: var(--component-icon-button-rest-fg);
+    cursor: pointer;
+    transition: background var(--motion-duration-fast) var(--motion-easing-standard),
+      color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .triggerIcon:hover {
+    background: var(--component-icon-button-hover-bg);
+    color: var(--component-icon-button-hover-fg);
+  }
+
+  .trigger[data-focus-visible],
+  .triggerIcon[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .trigger[data-disabled],
+  .triggerIcon[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+
+  .popover {
+    background: var(--component-popover-bg);
+    border: var(--border-width-hair) solid var(--component-popover-border);
+    border-radius: var(--component-popover-radius);
+    box-shadow: var(--component-popover-shadow);
+    z-index: var(--z-overlay);
+  }
+
+  .dialog {
+    padding: var(--space-150);
+    color: var(--semantic-color-text-primary);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .dialog[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  /* TRIGGER TOOLTIP. The same surface and tokens as every other tooltip, so there is no second kind of floating
+     surface. Without it an icon trigger with no visible label explains itself by nothing. */
+  .tooltip {
+    max-inline-size: min(22rem, 86vw);
+    padding: var(--space-150);
+    background: var(--component-tooltip-bg);
+    color: var(--component-tooltip-fg);
+    border: var(--border-width-hair) solid var(--component-tooltip-border);
+    border-radius: var(--component-tooltip-radius);
+    box-shadow: var(--component-tooltip-shadow);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-tooltip-font-size);
+    line-height: var(--font-line-height-normal);
+    z-index: var(--z-tooltip);
+  }
+
+  .tooltipArrow svg {
+    display: block;
+    fill: var(--component-tooltip-bg);
+    stroke: var(--component-tooltip-border);
+    stroke-width: var(--border-width-hair);
+  }
+
+  .tooltip[data-placement='bottom'] .tooltipArrow svg {
+    transform: rotate(180deg);
+  }
+  .tooltip[data-placement='left'] .tooltipArrow svg {
+    transform: rotate(-90deg);
+  }
+  .tooltip[data-placement='right'] .tooltipArrow svg {
+    transform: rotate(90deg);
+  }
+}

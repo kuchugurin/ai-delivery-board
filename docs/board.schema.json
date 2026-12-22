@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "kanban/board.schema.json",
+  "title": "SDLC board of a project: <project>/board/tasks.json, schema 2",
+  "description": "The data contract of the board. In words: docs/DATA-CONTRACT.md. The move rules (acceptance criteria, WIP, only accepted work goes to the archive) are held by the API; the schema describes the shape of the file.",
+  "type": "object",
+  "required": ["schema", "version", "next_number", "next_journal", "wip", "cards", "archive", "trash", "journal"],
+  "properties": {
+    "schema": { "const": 2, "description": "Format version. The board reads a schema 1 file and upgrades it to 2 on the next write." },
+    "version": { "type": "integer", "minimum": 0, "description": "Grows with every write. A write whose base_version differs from version is refused (409)." },
+    "next_number": { "type": "integer", "minimum": 1, "description": "The number of the next card. Numbers are not reused." },
+    "next_journal": { "type": "integer", "minimum": 1, "description": "The number of the next journal line." },
+    "wip": {
+      "type": "object",
+      "required": ["plan", "build"],
+      "properties": {
+        "plan": { "$ref": "#/$defs/wipLimit" },
+        "build": { "$ref": "#/$defs/wipLimit" }
+      }
+    },
+    "accept_by": { "enum": ["page", "word"], "description": "Optional. Who takes a card into Release: only a human on the board page (page, also when absent), or also an agent that quotes the human's word (word). Only a human switches it." },
+    "cards": { "type": "array", "items": { "$ref": "#/$defs/card" }, "description": "Cards on the board. The order within a stage is the order in the list." },
+    "archive": { "type": "array", "items": { "$ref": "#/$defs/shelvedCard" }, "description": "Accepted work taken off the board. Newest first." },
+    "trash": { "type": "array", "items": { "$ref": "#/$defs/trashedCard" }, "description": "Not being done, with a reason. Newest first." },
+    "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" }, "description": "Moves made by a human, newest first. The agent acknowledges the lines it has used, and they go." }
+  },
+  "$defs": {
+    "wipLimit": { "type": "integer", "minimum": 1, "maximum": 99 },
+    "stage": { "enum": ["inbox", "discovery", "design", "plan", "build", "verify", "release", "retro"] },
+    "shelf": { "enum": ["archive", "trash"] },
+    "place": { "anyOf": [{ "$ref": "#/$defs/stage" }, { "$ref": "#/$defs/shelf" }] },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "cardId": { "type": "string", "pattern": "^K-\\d{3,}$" },
+    "line": { "type": "string", "maxLength": 500, "pattern": "^[^\\n\\r]*$" },
+    "card": {
+      "type": "object",
+      "required": [
+        "id", "title", "track", "data_class", "criteria", "docs", "ok_owner", "date", "stage",
+        "state", "next", "section", "record", "source", "created_at", "updated_at", "history"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/cardId" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "track": { "enum": ["trivial", "small", "full"], "description": "Task size: how much process the card needs. The page shows full as Large." },
+        "data_class": { "enum": ["public", "internal", "confidential", "personal"], "description": "Data class." },
+        "criteria": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["text", "done"],
+            "properties": { "text": { "type": "string", "maxLength": 300 }, "done": { "type": "boolean" } }
+          },
+          "description": "Acceptance criteria. Without them a card does not leave Inbox."
+        },
+        "docs": { "type": "string", "description": "Link to the card's documents: docs/pdlc/<id>/." },
+        "ok_owner": { "type": "string", "maxLength": 100, "description": "Who says OK." },
+        "date": { "$ref": "#/$defs/date" },
+        "stage": { "$ref": "#/$defs/stage" },
+        "state": { "$ref": "#/$defs/line", "description": "What is true about the work right now." },
+        "next": { "$ref": "#/$defs/line", "description": "What comes next." },
+        "section": { "type": "string", "maxLength": 120, "description": "Backlog topic." },
+        "record": { "type": "string", "maxLength": 50000, "description": "The task record in sections; the commit message is a ```commit block." },
+        "source": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["system", "ref"],
+              "properties": { "system": { "type": "string", "minLength": 1 }, "ref": { "type": "string", "minLength": 1 } }
+            }
+          ],
+          "description": "Where the card was imported from (for example, jira / ABC-242)."
+        },
+        "estimate_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Optional. Estimated spend of the task: total tokens, set by a human or an agent; absent or null means a forecast from the history of accepted cards (§12)."
+        },
+        "pull_requests": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "integer", "minimum": 1 },
+          "description": "Optional. Numbers of the card's pull requests on GitHub. One that names the card is found without it (§9)."
+        },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "from", "to"],
+            "properties": { "at": { "type": "string" }, "from": { "$ref": "#/$defs/place" }, "to": { "$ref": "#/$defs/place" }, "word": { "type": "string", "minLength": 1, "maxLength": 500, "description": "What the human said, quoted by the agent that moved the card to Release on their word." } }
+          }
+        }
+      }
+    },
+    "shelfInfo": {
+      "type": "object",
+      "required": ["at", "from", "reason"],
+      "properties": {
+        "at": { "type": "string" },
+        "from": { "$ref": "#/$defs/stage", "description": "Where the card returns." },
+        "reason": { "type": ["string", "null"], "maxLength": 200 }
+      }
+    },
+    "shelvedCard": {
+      "allOf": [{ "$ref": "#/$defs/card" }],
+      "required": ["shelf"],
+      "properties": { "shelf": { "$ref": "#/$defs/shelfInfo" } }
+    },
+    "trashedCard": {
+      "allOf": [{ "$ref": "#/$defs/shelvedCard" }],
+      "properties": { "shelf": { "properties": { "reason": { "type": "string", "minLength": 1 } } } }
+    },
+    "journalEntry": {
+      "type": "object",
+      "required": ["id", "at", "card", "kind", "from", "to", "before", "reason", "text"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^J-\\d+$" },
+        "at": { "type": "string" },
+        "card": { "type": "string" },
+        "kind": { "enum": ["move", "shelve", "restore"] },
+        "from": { "$ref": "#/$defs/place" },
+        "to": { "$ref": "#/$defs/place" },
+        "before": { "type": ["string", "null"] },
+        "reason": { "type": ["string", "null"] },
+        "text": { "type": "string", "description": "The same line in words: \"20.10.2026 14:03 — K-002 (…): Plan → Build\"." }
+      }
+    }
+  }
+}

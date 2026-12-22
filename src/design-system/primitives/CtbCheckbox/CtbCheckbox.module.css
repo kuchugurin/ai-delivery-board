@@ -1,0 +1,80 @@
+@layer components {
+  .checkbox {
+    /* CONTAINING BLOCK FOR THE HIDDEN LABEL. Without a positioned ancestor the containing block of an absolute label
+       is the INITIAL one, the window: the `overflow` of a scrolling wrapper does not clip it, and the whole page
+       starts to scroll together with the rail and the header. Set here rather than in the consumer, because the label
+       is created here. */
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-75);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-field-font-size);
+    line-height: var(--font-line-height-snug);
+    color: var(--semantic-color-text-primary);
+    cursor: pointer;
+  }
+
+  .box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--component-checkbox-size);
+    height: var(--component-checkbox-size);
+    background: var(--component-field-bg);
+    border: var(--border-width-hair) solid var(--semantic-color-border-strong);
+    border-radius: var(--component-checkbox-radius);
+    color: var(--semantic-color-action-primary-text);
+    transition: background var(--motion-duration-fast) var(--motion-easing-standard),
+      border-color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .checkbox[data-hovered] .box {
+    border-color: var(--semantic-color-accent);
+  }
+
+  .checkbox[data-selected] .box,
+  .checkbox[data-indeterminate] .box {
+    background: var(--semantic-color-action-primary-bg);
+    border-color: var(--semantic-color-action-primary-bg);
+  }
+
+  .checkbox[data-invalid] .box {
+    border-color: var(--component-field-border-invalid);
+  }
+
+  .mark {
+    flex: none;
+  }
+
+  .label {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* The label is announced and takes no space. ABSOLUTE POSITIONING DOES TWO THINGS HERE: it takes the label off the
+     screen AND out of the flex layout, so `gap` is no longer reserved for it. Those six empty pixels would push the
+     box out of a narrow register cell. */
+  .srOnlyLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .checkbox[data-focus-visible] .box {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .checkbox[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+}
