@@ -10,7 +10,7 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | Discovery, Design | Agent | Finds out what is needed and chooses a solution. A simple task does without it | |
 | Plan | Agent | Takes the card and splits the work into steps | Room in Build. For Large, a design and a threat model |
 | Build | Agent | Does the work. A second agent cannot take this card | |
-| Verify | **You** | Check it and move it to Release. Not right? Back to Build, and write in Next what to fix | All criteria ticked. For Large, verification results and a review |
+| Verify | **You** | Check it and move it to Release. Not right? Back to Build: the board asks what has to be redone | All criteria ticked. For Large, verification results and a review |
 | Release | **You** | The work is accepted. Press Commit in the card window, then the cloud at the top | |
 | Retro | **You** | Write down what you learned. You may skip it and put the card in the archive at once | |
 

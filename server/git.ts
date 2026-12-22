@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ACCEPTED_STAGES, BOARD_FILE, cardLabel, stageTitle } from '../src/domain/board.ts';
+import { ACCEPTED_STAGES, BOARD_FILE, PDLC_DIR, cardLabel, stageTitle } from '../src/domain/board.ts';
 import { count, t } from '../src/i18n/index.ts';
 import { LOCAL_FILES, exposureMessage, isExposed, sensitiveCards, visibilityOf } from './exposure.ts';
 import type { Exposed, VisibilityLookup } from './exposure.ts';
@@ -29,6 +29,8 @@ import type { Board, Card } from '../src/domain/board.ts';
 import { commitMessageOf } from '../src/domain/record.ts';
 
 const GIT_TIMEOUT_MS = 15_000;
+/** A commit runs the hooks of the project, and those may run its linters and tests. */
+export const COMMIT_TIMEOUT_MS = 120_000;
 /** A push goes over the network: more time, but not endless, or a hung push would keep git busy forever. */
 export const PUSH_TIMEOUT_MS = 90_000;
 /** How many recent commits are searched for a card's commit. */
@@ -298,26 +300,60 @@ export function commitCard(
     const view = commitState(card, state);
     if (view.kind === 'done') return { kind: 'refused', message: t(`${card.id} is already committed: ${view.short}.`, `${card.id} уже закоммичена: ${view.short}.`) };
     if (view.kind === 'none') return { kind: 'refused', message: view.reason };
-    const stop = await exposureRefusal(projectDir, { cards: state.boardChanged ? sensitiveCards(board) : [], files: state.staged.filter((p) => LOCAL_FILES.includes(p)) }, ask);
+    // The board is not the only way out: the message is taken from the card, and its documents may be staged.
+    const secret = sensitiveCards(board);
+    const cards = state.boardChanged ? secret : secret.filter((c) => c === card.id || state.staged.some((p) => p.startsWith(`${PDLC_DIR}/${c}/`)));
+    const exposed: Exposed = { cards, files: state.staged.filter((p) => LOCAL_FILES.includes(p)) };
+    const stop = await exposureRefusal(projectDir, exposed, ask);
     if (stop) return stop;
+    // GitHub may take seconds to answer, and agents go on working: what was checked must be what is committed.
+    const now = await readGit(projectDir);
+    if (now.index !== state.index || now.head !== state.head || now.branch !== state.branch || now.boardChanged !== state.boardChanged) return movedOn();
     const message = commitMessageOf(card.record) ?? '';
+    const unstage = () => (state.staged.includes(BOARD_FILE) ? null : git(projectDir, ['reset', '-q', '--', BOARD_FILE]));
     if (state.boardChanged) {
       const add = await git(projectDir, ['add', '--', BOARD_FILE]);
       if (!add.ok) return { kind: 'refused', message: t(`git could not stage the board: ${add.message}`, `git не взял доску в коммит: ${add.message}`) };
+      // With nothing to protect nobody was asked who can read the repository, so nothing may have appeared since.
+      if (!isExposed(exposed) && (await sensitiveInIndex(projectDir))) {
+        await unstage();
+        return movedOn();
+      }
     }
     const dir = mkdtempSync(join(tmpdir(), 'kanban-commit-'));
     try {
       const file = join(dir, 'message.txt');
       writeFileSync(file, `${message}\n`, 'utf8');
       // `whitespace` keeps message lines that start with "#".
-      const run = await git(projectDir, ['commit', '--cleanup=whitespace', '-F', file]);
-      if (!run.ok) return { kind: 'refused', message: t(`git did not commit: ${run.message}`, `git не закоммитил: ${run.message}`) };
+      const run = await git(projectDir, ['commit', '--cleanup=whitespace', '-F', file], COMMIT_TIMEOUT_MS);
+      if (!run.ok) {
+        await unstage();
+        return { kind: 'refused', message: commitRefusal(run.message, run.timedOut) };
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
     const after = await git(projectDir, ['rev-parse', '--short', 'HEAD']);
     return { kind: 'done', said: t(`Committed: ${after.ok ? after.out.trim() : 'done'} - ${cardLabel(card)}.`, `Закоммичено: ${after.ok ? after.out.trim() : 'коммит записан'} - ${cardLabel(card)}.`) };
   });
+}
+
+const movedOn = (): GitOutcome => ({ kind: 'changed', message: t('The files or the commits changed during the check. They have been read again: look at the list and repeat.', 'Файлы или коммиты изменились, пока шла проверка, - они перечитаны: посмотрите список и повторите.') });
+
+/** Whether the staged board holds a card that must not be published. A board that cannot be read counts as one that does. */
+async function sensitiveInIndex(projectDir: string): Promise<boolean> {
+  const staged = await git(projectDir, ['show', `:${BOARD_FILE}`]);
+  try {
+    return !staged.ok || sensitiveCards(JSON.parse(staged.out)).length > 0;
+  } catch {
+    return true;
+  }
+}
+
+function commitRefusal(message: string, timedOut: boolean): string {
+  if (!timedOut) return t(`git did not commit: ${message}`, `git не закоммитил: ${message}`);
+  const s = COMMIT_TIMEOUT_MS / 1000;
+  return t(`The commit took longer than ${s} seconds and was stopped, most likely by a slow hook of the project. Commit in a terminal, where it has no limit.`, `Коммит шёл дольше ${s} секунд и прерван: скорее всего, долго работает хук проекта. Сделайте коммит в терминале, там ограничения нет.`);
 }
 
 /** Asks who can read the remotes, but only when there is something to protect. */
@@ -330,8 +366,21 @@ async function exposureRefusal(projectDir: string, exposed: Exposed, ask: Visibi
   return visibility === 'private' ? null : { kind: 'refused', message: exposureMessage(exposed, visibility) };
 }
 
-/** Commits not pushed yet that touch a file, side branches included. */
-const touching = (projectDir: string, path: string) => git(projectDir, ['log', '--full-history', '--format=%H', '@{u}..HEAD', '--', path]);
+/** Commits not pushed yet, up to `head`, that touch a file, side branches included. */
+const touching = (projectDir: string, head: string, path: string) => git(projectDir, ['log', '--full-history', '--format=%H', `@{u}..${head}`, '--', path]);
+
+/** Sensitive cards named by the unpushed commits or by the documents in them, whatever happened to the board file. */
+async function namedInCommits(projectDir: string, head: string, secret: readonly string[]): Promise<readonly string[] | string> {
+  if (secret.length === 0) return [];
+  const log = await git(projectDir, ['-c', 'core.quotepath=off', 'log', '-m', '--name-status', '--no-renames', '--format=%x1e%s', `@{u}..${head}`]);
+  if (!log.ok) return log.message;
+  return secret.filter((id) =>
+    log.out.split('\u001e').some((commit) => {
+      const [subject = '', ...paths] = commit.split('\n');
+      return CARD_IN_SUBJECT.exec(subject)?.[1] === id || paths.some((p) => !p.startsWith('D') && p.split('\t')[1]?.startsWith(`${PDLC_DIR}/${id}/`));
+    }),
+  );
+}
 
 /**
  * What the unpushed commits carry. Every one is read: a card removed later is still there in the earlier commit.
@@ -340,15 +389,19 @@ const touching = (projectDir: string, path: string) => git(projectDir, ['log', '
  * it back. And `--diff-filter=d` returns nothing at all in git 2.39, which looked like "nothing to protect"; so deletions
  * are told apart by asking for the file in the commit. A commit that cannot be read stops the push.
  */
-async function exposedInCommits(projectDir: string): Promise<Exposed | string> {
-  const [boards, ...logs] = await Promise.all([BOARD_FILE, ...LOCAL_FILES].map((path) => touching(projectDir, path)));
-  if (!boards.ok) return boards.message;
+async function exposedInCommits(projectDir: string, head: string, board: Board): Promise<Exposed | string> {
+  const [named, [boards, ...logs]] = await Promise.all([
+    namedInCommits(projectDir, head, sensitiveCards(board)),
+    Promise.all([BOARD_FILE, ...LOCAL_FILES].map((path) => touching(projectDir, head, path))),
+  ]);
+  if (typeof named === 'string') return named;
+  if (!boards?.ok) return boards?.message ?? '';
   const hashes = (out: string) => out.split(/\s+/).filter(Boolean);
   const has = async (hash: string, path: string): Promise<boolean | string> => {
     const tree = await git(projectDir, ['ls-tree', '--name-only', hash, '--', path]);
     return tree.ok ? tree.out.trim() !== '' : tree.message;
   };
-  const cards = new Set<string>();
+  const cards = new Set(named);
   for (const hash of hashes(boards.out)) {
     const shown = await git(projectDir, ['show', `${hash}:${BOARD_FILE}`]);
     if (!shown.ok) {
@@ -395,8 +448,11 @@ function pushRefusal(message: string, timedOut: boolean): string {
   return t(`git did not push: ${message.split('\n')[0]}`, `git не отправил: ${message.split('\n')[0]}`);
 }
 
-/** Push the current branch to its upstream. `head` is the last commit the dialog showed. Never with `--force`. */
-export function pushProject(projectDir: string, head: unknown, ask: VisibilityLookup): Promise<GitOutcome> {
+/**
+ * Push the current branch to its upstream, up to `head`: the last commit the dialog showed and the last one checked. What an
+ * agent commits meanwhile waits for the next push. Never with `--force`.
+ */
+export function pushProject(projectDir: string, board: Board, head: unknown, ask: VisibilityLookup): Promise<GitOutcome> {
   return exclusive(async () => {
     const state = await readGit(projectDir);
     if (state.problem !== null) return { kind: 'refused', message: state.problem };
@@ -404,9 +460,9 @@ export function pushProject(projectDir: string, head: unknown, ask: VisibilityLo
     if (state.upstream === null) {
       return { kind: 'refused', message: t(`Branch ${state.branch} has no upstream. Make the first push in a terminal.`, `У ветки ${state.branch} нет пары на GitHub - первый пуш делается из терминала.`) };
     }
-    if (state.head !== head) return { kind: 'changed', message: t('The commits changed while this was open. The list has been read again.', 'Коммиты изменились, пока окно было открыто, - список перечитан.') };
+    if (state.head === null || state.head !== head) return { kind: 'changed', message: t('The commits changed while this was open. The list has been read again.', 'Коммиты изменились, пока окно было открыто, - список перечитан.') };
     if (state.ahead.length === 0) return { kind: 'refused', message: t('Nothing to push: everything is already there.', 'Нечего отправлять: всё уже на GitHub.') };
-    const exposed = await exposedInCommits(projectDir);
+    const exposed = await exposedInCommits(projectDir, state.head, board);
     if (typeof exposed === 'string') {
       return { kind: 'refused', message: t(`Stopped: the commits could not be checked for sensitive cards (${exposed}).`, `Остановлено: не удалось проверить коммиты на закрытые карточки (${exposed}).`) };
     }
@@ -424,7 +480,7 @@ export function pushProject(projectDir: string, head: unknown, ask: VisibilityLo
     // The token comes from gh: Git Credential Manager would wait for a login window that the server cannot open.
     const run = await git(
       projectDir,
-      ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', remoteName, `HEAD:${mergeRef}`],
+      ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', remoteName, `${state.head}:${mergeRef}`],
       PUSH_TIMEOUT_MS,
     );
     if (!run.ok) return { kind: 'refused', message: pushRefusal(run.message, run.timedOut) };

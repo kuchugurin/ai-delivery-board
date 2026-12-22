@@ -12,7 +12,7 @@
 // The file formats are snake_case, like the board: they are a contract with the projects (docs/DATA-CONTRACT.md §12).
 
 import { locale, t } from '../i18n/index.ts';
-import { ACCEPTED_STAGES } from './board.ts';
+import { ACCEPTED_STAGES, localIso } from './board.ts';
 import type { Board, Card, ShelvedCard, TrackId } from './board.ts';
 
 // ---------------------------------------------------------------------------------------------- tokens and prices
@@ -211,7 +211,7 @@ const modelMatches = (pattern: string, model: string) => (pattern.endsWith('*') 
 
 /** How a session of this model in this project is paid. The `auto` rule takes the log's hint; without one, API. */
 export function resolveBilling(rules: readonly BillingRule[], session: Pick<UsageSession, 'harness' | 'started_at' | 'billing_hint'>, model: string, tenant: string): Billing {
-  const day = session.started_at.slice(0, 10);
+  const day = dayOf(session.started_at);
   const rule = rules.find(
     (r) =>
       (r.harness === undefined || r.harness === session.harness) &&
@@ -346,7 +346,7 @@ export const MIN_HISTORY = 3;
 export const DEFAULT_MIX: Readonly<Tokens> = { input: 0.0001, cache_write_5m: 0, cache_write_1h: 0.0066, cache_read: 0.9902, output: 0.0031 };
 
 export type ForecastBasis =
-  /** The median of accepted cards on the same track done by this agent. */
+  /** The median of accepted cards on the same track, most of whose tokens are this agent's. */
   | 'agent_track'
   /** The median of accepted cards on the same track, all agents. */
   | 'track'
@@ -389,12 +389,8 @@ export function median(xs: number[]): number {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-/** The median of each token kind. */
-function medianTokens(list: Tokens[]): Tokens {
-  const out = zeroTokens();
-  for (const k of TOKEN_KINDS) out[k] = Math.round(median(list.map((t) => t[k])));
-  return out;
-}
+/** A card in the middle of the list: the median of the totals, split the way the whole list is. A median of each kind on its own could be below every card. */
+const typical = (list: Tokens[]): Tokens => scale(mixOf(list), median(list.map(totalTokens)));
 
 /** The shares of token kinds in the list, to split an estimate set by hand. */
 function mixOf(list: Tokens[]): Tokens {
@@ -417,10 +413,10 @@ interface HistoryCard {
   readonly spend: Spend;
 }
 
-/** Tokens of the card spent by this agent (harness and model). */
-function agentTokens(spend: Spend, agent: AgentProfile): Tokens | null {
-  const lines = spend.lines.filter((l) => l.harness === agent.harness && l.model === agent.model);
-  return lines.length ? lines.reduce((t, l) => addTokens(t, l.tokens), zeroTokens()) : null;
+/** Whether this agent (harness and model) did most of the card. One that helped with a small part says nothing about the whole. */
+function didMost(spend: Spend, agent: AgentProfile): boolean {
+  const mine = spend.lines.filter((l) => l.harness === agent.harness && l.model === agent.model).reduce((n, l) => n + totalTokens(l.tokens), 0);
+  return mine * 2 > totalTokens(spend.tokens);
 }
 
 function forecastFor(card: Card, agent: AgentProfile, history: HistoryCard[], config: EconomicsConfig): AgentForecast | null {
@@ -435,10 +431,11 @@ function forecastFor(card: Card, agent: AgentProfile, history: HistoryCard[], co
     const pool = sameTrack.length ? sameTrack : history;
     return priced(scale(mixOf(pool.map((h) => h.spend.tokens)), estimate), 'manual', 0);
   }
-  const own = sameTrack.map((h) => agentTokens(h.spend, agent)).filter((t): t is Tokens => t !== null);
-  if (own.length >= MIN_HISTORY) return priced(medianTokens(own), 'agent_track', own.length);
-  if (sameTrack.length >= MIN_HISTORY) return priced(medianTokens(sameTrack.map((h) => h.spend.tokens)), 'track', sameTrack.length);
-  if (history.length > 0) return priced(medianTokens(history.map((h) => h.spend.tokens)), 'all', history.length);
+  const own = sameTrack.filter((h) => didMost(h.spend, agent));
+  const tokens = (list: HistoryCard[]) => typical(list.map((h) => h.spend.tokens));
+  if (own.length >= MIN_HISTORY) return priced(tokens(own), 'agent_track', own.length);
+  if (sameTrack.length >= MIN_HISTORY) return priced(tokens(sameTrack), 'track', sameTrack.length);
+  if (history.length > 0) return priced(tokens(history), 'all', history.length);
   return null;
 }
 
@@ -462,6 +459,8 @@ export interface CardEconomics {
 export interface TrackStat {
   readonly track: TrackId;
   readonly cards: number;
+  /** Those of them whose every model has a price: the dollars are a median of these. */
+  readonly priced: number;
   readonly median_tokens: number;
   readonly median_api_usd: number;
 }
@@ -486,9 +485,12 @@ export interface EconomicsReport {
   readonly weeks: WeekSpend[];
 }
 
+/** The day by the clock of this computer. Agents write their logs in UTC, the board in local time: at night these are two days. */
+export const dayOf = (iso: string): string => (iso.endsWith('Z') && !Number.isNaN(Date.parse(iso)) ? localIso(new Date(iso)) : iso).slice(0, 10);
+
 /** The Monday of the week of a date, YYYY-MM-DD. */
 export function mondayOf(iso: string): string {
-  const day = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  const day = new Date(`${dayOf(iso)}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
   return day.toISOString().slice(0, 10);
 }
@@ -523,7 +525,8 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     title: card.title,
     section: card.section,
     track: card.track,
-    accepted_at: isAccepted(place) ? (card.history.filter((h) => h.to === 'release').at(-1)?.at ?? null) : null,
+    // Coming back from Retro, the archive or the trash is not a second acceptance.
+    accepted_at: isAccepted(place) ? (card.history.filter((h) => h.to === 'release' && !['retro', 'archive', 'trash'].includes(h.from)).at(-1)?.at ?? null) : null,
     place,
     actual: spend.get(card.id) ?? emptySpend(),
     estimate_tokens: card.estimate_tokens ?? null,
@@ -537,7 +540,8 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
 
   const tracks: TrackStat[] = (['trivial', 'small', 'full'] as const).map((track) => {
     const h = history.filter((x) => x.track === track);
-    return { track, cards: h.length, median_tokens: median(h.map((x) => totalTokens(x.spend.tokens))), median_api_usd: median(h.map((x) => x.spend.api_usd)) };
+    const priced = h.filter((x) => !x.spend.unpriced);
+    return { track, cards: h.length, priced: priced.length, median_tokens: median(h.map((x) => totalTokens(x.spend.tokens))), median_api_usd: median(priced.map((x) => x.spend.api_usd)) };
   });
 
   return {

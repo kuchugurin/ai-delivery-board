@@ -15,8 +15,8 @@
     --semantic-color-surface-disabled: var(--color-neutral-800);
     --semantic-color-overlay-backdrop: rgba(0, 0, 0, 0.6);
     --semantic-color-text-primary: var(--color-neutral-50);
-    --semantic-color-text-secondary: var(--color-neutral-400);
-    --semantic-color-text-muted: var(--color-neutral-500);
+    --semantic-color-text-secondary: var(--color-neutral-300);
+    --semantic-color-text-muted: var(--color-neutral-400);
     --semantic-color-text-disabled: var(--color-neutral-600);
     --semantic-color-text-inverse: var(--color-neutral-900);
     --semantic-color-link: var(--color-blue-300);

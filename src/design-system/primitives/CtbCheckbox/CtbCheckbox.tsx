@@ -22,7 +22,7 @@ export interface CtbCheckboxProps {
    * An empty label (`{''}`) is not a substitute. It remains a flex item, so the gap before it is still reserved and
    * the box is clipped by a 16px column; and the accessible name becomes EMPTY, so the checkbox is announced without a
    * name. A hidden label solves both: it is absolutely positioned, so it needs no gap, and the name is real.
-   * The same word as in `CtbSelect`, `CtbDatePicker`, `CtbObjectPicker` and the `CtbGrid` headers.
+   * The same word as in `CtbSelect`, `CtbDatePicker` and `CtbObjectPicker`.
    */
   labelHidden?: boolean;
 }

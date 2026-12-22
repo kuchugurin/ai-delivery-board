@@ -1,5 +1,5 @@
 // What the Costs tab says: the parts add up to the whole, nothing is compared with too little history, a week has no gaps.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TOKEN_KINDS, economicsReport, formatUsdShort, mondayOf, zeroTokens } from '../src/domain/economics';
 import type { EconomicsConfig, UsageLedger, UsageSession } from '../src/domain/economics';
 import { WEEKS, insightsOf, returnsPicture, usualOf } from '../src/domain/insights';
@@ -83,6 +83,25 @@ describe('the usual cost', () => {
     expect([i.usual, i.above]).toEqual([null, []]);
   });
 
+  it('a card with a model without a price does not pull the usual cost down', () => {
+    const b = emptyBoard();
+    for (let i = 0; i < 4; i++) add(b, 'release');
+    const hole = session('K-004', 50);
+    (hole.parts as { model: string }[])[0]!.model = 'unknown';
+    const three = [session('K-001', 10), session('K-002', 10), session('K-003', 10)];
+    expect(insights(b, ledger(...three, hole)).usual).toBe(10);
+    expect(insights(b, ledger(...three.slice(1), hole)).usual).toBe(null);
+    expect(usualOf(economicsReport('shop', b, ledger(...three.slice(1), hole), CONFIG))({ track: 'small' })).toBe(null);
+  });
+
+  it('two cards of a size are too few to be its usual cost', () => {
+    const b = emptyBoard();
+    for (let i = 0; i < 2; i++) add(b, 'release', '', 'full');
+    for (let i = 0; i < 3; i++) add(b, 'release', '', 'small');
+    const l = ledger(...[90, 90, 10, 10, 10].map((usd, i) => session(`K-00${i + 1}`, usd)));
+    expect(usualOf(economicsReport('shop', b, l, CONFIG))({ track: 'full' })).toBe(10);
+  });
+
   it('compares a card with its own size, and with every size while its own has no history', () => {
     const b = emptyBoard();
     for (let i = 0; i < 3; i++) add(b, 'release', '', 'small');
@@ -119,6 +138,19 @@ describe('what was sent back', () => {
 describe('by week', () => {
   it('a week begins on Monday, in every year', () => {
     expect(['2026-11-02', '2026-11-08', '2027-01-03', '2026-12-31T23:00:00Z'].map(mondayOf)).toEqual(['2026-11-02', '2026-11-02', '2026-12-28', '2026-12-28']);
+  });
+
+  it('a night session belongs to the day on the clock of the person, and a long one to the day it ended', () => {
+    vi.stubEnv('TZ', 'Europe/Moscow');
+    try {
+      const b = emptyBoard();
+      // Sunday 22:30 in UTC is Monday 01:30 in Moscow.
+      const night = { ...session(null, 5, '2026-11-08T22:30:00.000Z'), started_at: '2026-11-08T19:00:00.000Z' };
+      const weeks = insights(b, { ...ledger(night), updated_at: '2026-11-20T10:00:00+03:00' }).weeks;
+      expect(weeks.filter((w) => w.usd > 0).map((w) => w.start)).toEqual(['2026-11-09']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('starts with the first spend, keeps an empty week and ends with the week of the count', () => {

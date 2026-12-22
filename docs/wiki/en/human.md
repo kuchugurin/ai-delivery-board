@@ -37,8 +37,12 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
   number, the size and how many criteria are checked; the section, data class, owner and date can be switched on.
 - **The icons of a card**: a lock means no criteria, a shield confidential or personal data, an arrow out of a square what to
   open for the check. Point at an icon and it explains itself. The note and the setting of a column appear the same way.
-- **The menu of a card**: the right mouse button or its three dots. A stage that is closed says why.
+- **The menu of a card**: the right mouse button or its three dots. A stage that is closed says why. The menu also moves a card up and
+  down in its column.
 - **The card window** opens at the right edge. Drag its left edge for another width; the board remembers it.
+  Enter on a card opens it too, and Escape closes it.
+- **An agent at the same card**: what it writes appears while you look. If you and the agent change the same field, the form says so
+  before it saves.
 
 All of this changes only what you see, and only in this browser.
 

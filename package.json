@@ -2,7 +2,7 @@
   "name": "ai-delivery-board",
   "version": "0.1.0",
   "description": "A local SDLC board for people working with AI agents: human-only gates, artifacts, audit log, cost per card",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "FSL-1.1-ALv2",
   "private": true,
   "type": "module",
   "scripts": {

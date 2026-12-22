@@ -1,6 +1,6 @@
 // Card economics: prices, billing (subscription and API), splitting a session between cards, the forecast, the estimate.
 import { describe, expect, it } from 'vitest';
-import { Refusal, createCard, emptyBoard, moveCard, shelveCard, updateCard, validateBoard } from '../src/domain/board';
+import { Refusal, createCard, emptyBoard, moveCard, restoreCard, shelveCard, updateCard, validateBoard } from '../src/domain/board';
 import type { Board } from '../src/domain/board';
 import {
   MIN_HISTORY,
@@ -68,6 +68,12 @@ describe('price and billing', () => {
     expect(resolveBilling([{ model: 'claude-*', billing: 'subscription' }], s('codex', '2026-11-20', 'api'), 'claude-opus-5-5', 'alpha')).toBe('subscription');
   });
 
+  it('a rule ends with its last day', () => {
+    const rules = [{ to: '2026-11-15', billing: 'subscription' as const }];
+    const on = (day: string) => resolveBilling(rules, { harness: 'codex', started_at: `${day}T10:00:00Z`, billing_hint: null }, 'm', 'alpha');
+    expect([on('2026-11-15'), on('2026-11-16')]).toEqual(['subscription', 'api']);
+  });
+
   it('a subscription pays 0, API pays the price; a cost recorded by the harness is taken as is', () => {
     const l = ledger(
       session('a', [{ card: 'K-001', model: 'opus', messages: 3, tokens: tk({ output: 1_000_000 }), cost_usd: null }]),
@@ -127,15 +133,16 @@ describe('splitting a session between cards', () => {
     expect(sums(parts)).toEqual({ 'beta/K-009/opus': 1, 'alpha/K-001/opus': 2 });
   });
 
-  it('models and costs add up separately; one unknown cost makes the sum unknown', () => {
+  it('models and costs add up separately; an unknown cost is a part of its own and leaves the known money alone', () => {
     const events: TraceEvent[] = [
       { at: '1', kind: 'usage', model: 'cheap', tokens: tk({ output: 1 }), cost_usd: 0.1 },
       { at: '2', kind: 'usage', model: 'cheap', tokens: tk({ output: 1 }), cost_usd: 0.2 },
       { at: '3', kind: 'usage', model: 'opus', tokens: tk({ output: 1 }), cost_usd: null },
+      { at: '3', kind: 'usage', model: 'cheap', tokens: tk({ output: 7 }), cost_usd: null },
       touch('4', 'K-001'),
     ];
     const parts = attribute(trace(events), 'alpha', known);
-    expect(parts.find((p) => p.model === 'cheap')).toMatchObject({ messages: 2, cost_usd: 0.3 });
+    expect(parts.filter((p) => p.model === 'cheap')).toMatchObject([{ messages: 2, cost_usd: 0.3 }, { messages: 1, cost_usd: null, tokens: { output: 7 } }]);
     expect(parts.find((p) => p.model === 'opus')?.cost_usd).toBeNull();
   });
 
@@ -185,6 +192,22 @@ describe('forecast', () => {
     expect(cheap.api_usd).toBeCloseTo(19.8 * 0.01 + 0.2 * 1, 6);
   });
 
+  it('a forecast is never below every card it is made from', () => {
+    const { b, l } = setup([1, 1, 1]);
+    // Three cards of ten million, each almost all of one kind: the median of every kind alone is nearly nothing.
+    const kinds = [{ cache_read: 10_000_000 }, { input: 10_000_000 }, { output: 10_000_000 }];
+    l.sessions.forEach((s, i) => Object.assign(s.parts[0]!, { tokens: tk(kinds[i]!) }));
+    expect(totalTokens(openCard(b, l).forecast[0]!.tokens)).toBeCloseTo(10_000_000, -1);
+  });
+
+  it('an agent that only helped has no history of its own', () => {
+    const { b, l } = setup([10, 20, 40]);
+    for (const s of l.sessions) (s.parts as UsageSession['parts'][number][]).push({ ...s.parts[0]!, model: 'cheap', tokens: tk({ output: 100 }) });
+    const f = openCard(b, l).forecast;
+    expect(f.find((x) => x.agent === 'cheap-api')!.basis).toBe('track');
+    expect(totalTokens(f.find((x) => x.agent === 'opus-sub')!.tokens)).toBeCloseTo(20_000_100, -1);
+  });
+
   it(`fewer than ${MIN_HISTORY} cards on the track: the median of all tracks; no history: no forecast`, () => {
     const { b, l } = setup([10]);
     b.cards.find((c) => c.title === 'open')!.track = 'full';
@@ -202,6 +225,16 @@ describe('forecast', () => {
     expect(totalTokens(f.tokens)).toBe(100_000_000);
     expect(f.tokens.cache_read).toBe(99_000_000);
     expect(f.api_usd).toBeCloseTo(99 * 0.2 + 1 * 20, 6);
+  });
+
+  it('coming back from the archive or from Retro is not a second acceptance', () => {
+    const { b, l } = setup([10]);
+    const later = '2027-02-01T10:00:00+03:00';
+    moveCard(b, 'K-001', 'retro', null, later, HUMAN);
+    moveCard(b, 'K-001', 'release', null, later, HUMAN);
+    shelveCard(b, 'K-001', 'archive', null, later, HUMAN);
+    restoreCard(b, 'K-001', later, HUMAN);
+    expect(economicsReport('beta', b, l, CONFIG).cards.find((c) => c.id === 'K-001')!.accepted_at).toBe(NOW);
   });
 
   it('accepted and trashed cards have no forecast; the archive is history too; a deleted card with spend is visible', () => {

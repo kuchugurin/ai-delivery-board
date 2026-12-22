@@ -10,7 +10,7 @@
 // visible area are removed just as rows below it are not drawn, so the number of rows in the DOM has an upper bound
 // that does not depend on the total.
 
-import { tokens } from '../../foundations/tokens/generated';
+import { tokens } from '../../foundations/tokens/generated/tokens';
 
 /**
  * THE ROW HEIGHT IS FIXED. Virtualisation is impossible without it: to know which rows are visible and how far to

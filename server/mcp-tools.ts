@@ -159,7 +159,8 @@ function list(who: Writer, a: Args): Json {
   });
   const offset = Number(a.offset ?? 0);
   const cards = found.slice(offset, offset + Number(a.limit ?? PAGE));
-  return { total: found.length, ...(offset ? { offset } : {}), cards: cards.map((c) => row(c, heldNow(who))) };
+  const held = heldNow(who);
+  return { total: found.length, ...(offset ? { offset } : {}), cards: cards.map((c) => row(c, held)) };
 }
 
 function anywhere(board: Board, id: string): { card: Card; place: string } {

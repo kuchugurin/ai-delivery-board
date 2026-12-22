@@ -16,6 +16,7 @@ import { isReturn } from '../domain/board';
 import type { AcceptMode, Board, Card, CardFields, CardPatch, Gate, ShelfId, StageId, WipStage } from '../domain/board';
 import { tally } from './digest';
 import { pullTrouble } from './pulls';
+import { reuse, sameFields } from './reuse';
 import { EMPTY_FILTER, matchesFilter, readView } from './view';
 import type { KanbanFilter, KanbanView } from './view';
 
@@ -31,6 +32,8 @@ export type KanbanDialog =
   | null;
 
 const VIEW_KEY = 'kanban-view';
+/** How often a page in sight looks whether somebody has written to the board. */
+const REFRESH_MS = 30_000;
 const seenKey = (tenant: string) => `kanban-seen:${tenant}`;
 
 function stored(key: string): string | null {
@@ -57,6 +60,8 @@ export interface OperationResult {
   readonly message: string | null;
   /** What git did, for a commit or a push. */
   readonly said?: string;
+  /** Somebody had written to the board first: this is what is there now. */
+  readonly fresh?: Board;
 }
 
 const OK: OperationResult = { ok: true, message: null };
@@ -101,6 +106,8 @@ export interface KanbanContextValue {
   readonly openDialog: (dialog: KanbanDialog) => boolean;
   /** The form in the window says whether it holds something that is not saved. */
   readonly setUnsaved: (unsaved: boolean) => void;
+  /** Whether the page may show something else. `false`: the form holds unsaved text, and a notice says so. */
+  readonly mayLeave: () => boolean;
   readonly shelfView: KanbanShelfView;
   /** `query` prefills the search of the archive or the trash (the number of a card opened by a link). */
   readonly openShelfView: (view: KanbanShelfView, query?: string) => void;
@@ -157,6 +164,21 @@ export interface KanbanContextValue {
 
 const Ctx = createContext<KanbanContextValue | null>(null);
 
+const wordsOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Of several requests for the same thing only the last one asked counts: a slow early answer must not land over a newer one. */
+function useLatest() {
+  const asked = useRef(0);
+  return useCallback(<T,>(request: Promise<T>, done: (answer: T) => void, failed: (message: string) => void) => {
+    asked.current += 1;
+    const mine = asked.current;
+    request.then(
+      (answer) => (mine === asked.current ? done(answer) : undefined),
+      (e: unknown) => (mine === asked.current ? failed(wordsOf(e)) : undefined),
+    );
+  }, []);
+}
+
 export function useKanban(): KanbanContextValue {
   const value = useContext(Ctx);
   if (value === null) throw new Error('useKanban works only inside KanbanProvider');
@@ -209,24 +231,28 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
 
   const accept = useCallback((next: BoardPayload) => {
     version.current = next.board.version;
-    setPayload(next);
+    setPayload((was) => (was === null ? next : reuse(was, next)));
     setStatus('ready');
     setLoadError(null);
   }, []);
 
   // The spend report depends on the board (estimates, stages) and on the ledger, so it is read together with the board.
+  const latestEconomics = useLatest();
   const loadEconomics = useCallback(() => {
-    api.economics(tenant).then(
+    latestEconomics(
+      api.economics(tenant),
       ({ report }) => {
         setEconomics(report);
         setEconomicsError(null);
       },
-      (e: unknown) => setEconomicsError(e instanceof Error ? e.message : String(e)),
+      setEconomicsError,
     );
-  }, [tenant]);
+  }, [latestEconomics, tenant]);
 
+  const latestActivity = useLatest();
   const loadActivity = useCallback(() => {
-    api.activity(tenant).then(
+    latestActivity(
+      api.activity(tenant),
       ({ activity: next }) => {
         setActivity(next);
         setActivityError(null);
@@ -240,9 +266,9 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
           setSeenActivity(newest);
         }
       },
-      (e: unknown) => setActivityError(e instanceof Error ? e.message : String(e)),
+      setActivityError,
     );
-  }, [tenant]);
+  }, [latestActivity, tenant]);
   const markActivitySeen = useCallback(() => {
     const newest = activity?.entries[0]?.n;
     if (newest === undefined) return;
@@ -255,43 +281,73 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   }, []);
 
   // GitHub answers in a second or two, so the board does not wait for it. A failure leaves what was known.
+  const latestPulls = useLatest();
   const loadPulls = useCallback(() => {
-    api.pulls(tenant).then(({ pulls: next }) => setPulls(next), () => undefined);
-  }, [tenant]);
-
-  const reload = useCallback(() => {
+    latestPulls(api.pulls(tenant), ({ pulls: next }) => setPulls(next), () => undefined);
+  }, [latestPulls, tenant]);
+  const loadAround = useCallback(() => {
     loadEconomics();
     loadPulls();
     loadActivity();
-    const started = answered.current;
-    api.board(tenant).then(
-      (next) => {
-        // A board read again must not roll back a write whose answer is still on its way, or has come meanwhile.
-        if (next.board.version >= version.current && answered.current === started) accept(next);
-      },
-      (e: unknown) => {
-        setStatus('error');
-        setLoadError(e instanceof Error ? e.message : String(e));
-      },
-    );
-  }, [accept, loadActivity, loadEconomics, loadPulls, tenant]);
+  }, [loadActivity, loadEconomics, loadPulls]);
+
+  const latestBoard = useLatest();
+  /** The board alone. `onNew`: it is not the version this page has shown. An older one counts too: git may bring back an old file. */
+  const loadBoard = useCallback(
+    (onNew?: () => void) => {
+      const started = answered.current;
+      latestBoard(
+        api.board(tenant),
+        (next) => {
+          // It was asked before a write was answered, so it may not know of that write.
+          if (answered.current !== started) return;
+          const known = version.current;
+          accept(next);
+          if (next.board.version !== known) onNew?.();
+        },
+        (message) => {
+          setStatus((was) => (was === 'ready' ? was : 'error'));
+          setLoadError(message);
+        },
+      );
+    },
+    [accept, latestBoard, tenant],
+  );
+  const reload = useCallback(() => {
+    loadAround();
+    loadBoard();
+  }, [loadAround, loadBoard]);
 
   useEffect(() => {
     if (signedIn) reload();
   }, [reload, signedIn]);
 
-  /* The file may have been changed by hand, by an agent or in another window: read it again on return. */
+  /* The file may have been changed by hand, by an agent or in another window: read it again on return, and look at it from time
+     to time while the page is in sight. */
   useEffect(() => {
-    const onFocus = () => {
-      if (document.visibilityState === 'visible' && signedIn) reload();
+    if (!signedIn) return undefined;
+    const inSight = () => document.visibilityState === 'visible';
+    // A return to the tab is told twice, by the window and by the document.
+    let last = 0;
+    const onReturn = () => {
+      if (!inSight() || Date.now() - last < 1000) return;
+      last = Date.now();
+      reload();
     };
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onFocus);
+    const timer = window.setInterval(() => {
+      if (inSight()) loadBoard(() => {
+        loadAround();
+        onChangedRef.current?.();
+      });
+    }, REFRESH_MS);
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
     return () => {
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onFocus);
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
     };
-  }, [reload, signedIn]);
+  }, [loadAround, loadBoard, reload, signedIn]);
 
   const write = useCallback(
     (send: (v: number) => Promise<BoardPayload>): Promise<OperationResult> => {
@@ -301,18 +357,16 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
           const next = await send(version.current);
           answered.current += 1;
           accept(next);
-          loadEconomics();
-          loadPulls();
-          loadActivity();
+          loadAround();
           onChangedRef.current?.();
           return next.said ? { ok: true, message: null, said: next.said } : OK;
         } catch (e) {
           if (e instanceof ApiError) {
             const { board, meta, git, claims } = e.payload;
             if (board && meta && git && claims) accept({ board, meta, git, claims });
-            return { ok: false, message: e.message };
+            return { ok: false, message: e.message, fresh: e.status === 409 ? board : undefined };
           }
-          return { ok: false, message: e instanceof Error ? e.message : String(e) };
+          return { ok: false, message: wordsOf(e) };
         } finally {
           setSaving(false);
         }
@@ -321,7 +375,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       queue.current = next;
       return next;
     },
-    [accept, loadActivity, loadEconomics, loadPulls],
+    [accept, loadAround],
   );
 
   const collectUsage = useCallback(async () => {
@@ -332,7 +386,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       const broken = collected.sources.filter((s) => s.error).map((s) => `${s.harness}: ${s.error}`);
       return { ok: broken.length === 0, message: broken.length ? t(`Not everything could be read: ${broken.join('; ')}`, `Не всё прочиталось - ${broken.join('; ')}`) : null, collected };
     } catch (e) {
-      return { ok: false, message: e instanceof Error ? e.message : String(e) };
+      return { ok: false, message: wordsOf(e) };
     } finally {
       setCollecting(false);
     }
@@ -351,18 +405,28 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const setUnsaved = useCallback((next: boolean) => {
     unsaved.current = next;
   }, []);
+  const mayLeave = useCallback((): boolean => {
+    if (!unsaved.current) return true;
+    setNotice(t('The card window has unsaved changes: save or cancel them first.', 'В окне карточки есть несохранённые изменения: сначала сохраните или отмените их.'));
+    return false;
+  }, []);
+  // Closing the tab or reloading the page: the browser asks in its own words.
+  useEffect(() => {
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (unsaved.current) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, []);
   const shownDialog = useRef(dialog);
   shownDialog.current = dialog;
   const openDialog = useCallback((next: KanbanDialog): boolean => {
     const now = shownDialog.current;
     const same = now?.kind === 'edit' && next?.kind === 'edit' ? now.id === next.id && next.start !== 'trash' : now?.kind === 'create' && next?.kind === 'create' && next.fields === undefined;
-    if (unsaved.current && !same) {
-      setNotice(t('The card window has unsaved changes: save or cancel them first.', 'В окне карточки есть несохранённые изменения: сначала сохраните или отмените их.'));
-      return false;
-    }
+    if (!same && !mayLeave()) return false;
     setDialog(next);
     return true;
-  }, []);
+  }, [mayLeave]);
 
   const board = payload?.board ?? null;
   const openCardRef = useCallback(
@@ -427,6 +491,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       dialog,
       openDialog,
       setUnsaved,
+      mayLeave,
       shelfView,
       openShelfView,
       shelfQuery,
@@ -444,7 +509,14 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         if (made !== undefined && !matchesFilter(made, filter)) setNotice(t(`${made.id} is added to Inbox, but the filter hides it.`, `${made.id} добавлена в Inbox, но её скрывает отбор.`));
         return r;
       },
-      updateCard: (id, patch, reason) => write((v) => api.updateCard(tenant, v, id, patch, reason)),
+      updateCard: async (id, patch, reason) => {
+        const seen = board?.cards.find((c) => c.id === id);
+        const send = () => write((v) => api.updateCard(tenant, v, id, patch, reason));
+        const r = await send();
+        // An agent has written to the board meanwhile. If not to these fields, the person need not press the button again.
+        const now = r.fresh?.cards.find((c) => c.id === id);
+        return seen !== undefined && now !== undefined && sameFields(seen, now, patch) ? send() : r;
+      },
       moveCard: (id, stage, beforeId) => {
         const card = board?.cards.find((c) => c.id === id);
         if (card === undefined || !isReturn(card.stage, stage)) return write((v) => api.moveCard(tenant, v, id, stage, beforeId));
@@ -483,7 +555,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, board, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
+  }, [activity, activityError, board, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -2,6 +2,8 @@
 //
 //   - Collecting again does not add twice: a session is kept by its key `<harness>:<id>`, and a freshly read one replaces
 //     the previous one as a whole.
+//   - A continued or forked session begins with a copy of the earlier one. The same answer in two logs is counted once, in the
+//     log that was read first.
 //   - A session whose log is already deleted (Claude Code cleans up old logs) stays in the ledger: the money is spent.
 //   - A log that has not changed since the last run is not read again: fingerprints and parsed sessions are cached in the
 //     board's `.cache/usage-scan.json`. The cache can be deleted: the next run just reads everything again.
@@ -15,7 +17,7 @@ import type { Store } from '../store.ts';
 import { attribute } from './attribute.ts';
 import type { AttributedPart, SessionTrace } from './attribute.ts';
 import { claudeLogs, codexLogs, defaultSources, readClaudeSession, readCodexSession, readOpencode } from './sources.ts';
-import type { UsageSources } from './sources.ts';
+import type { LogFile, UsageSources } from './sources.ts';
 
 /** A parsed session: what is kept in the cache and split between the ledgers. */
 interface ScannedSession {
@@ -27,10 +29,20 @@ interface ScanCache {
   readonly version: number;
   /** The fingerprint of the set of projects: with another set the split may differ, so the cache is no good. */
   readonly tenants: string;
-  readonly files: Record<string, { fingerprint: string; session: ScannedSession | null }>;
+  readonly files: Record<string, ScannedFile>;
 }
 
-const CACHE_VERSION = 1;
+interface ScannedFile {
+  readonly fingerprint: string;
+  /** The key of the session in the ledger. */
+  readonly key: string | null;
+  /** `null`: the log has no answers of its own. */
+  readonly session: ScannedSession | null;
+  /** The answers counted in this log. */
+  readonly answers: readonly string[];
+}
+
+const CACHE_VERSION = 2;
 
 export interface SourceReport {
   readonly harness: string;
@@ -61,12 +73,27 @@ export function folderOf(root: string, cwd: string): string {
   return rel.split(sep)[0].split('/')[0];
 }
 
+/** The session without the answers another log has already counted. */
+function own(trace: SessionTrace, counted: Set<string>): { trace: SessionTrace | null; answers: string[] } {
+  const answers: string[] = [];
+  const events = trace.events.filter((e) => {
+    if (e.kind !== 'usage' || e.id === undefined) return true;
+    if (counted.has(e.id)) return false;
+    counted.add(e.id);
+    answers.push(e.id);
+    return true;
+  });
+  return { trace: events.some((e) => e.kind === 'usage') ? { ...trace, events } : null, answers };
+}
+
+const keyOf = (trace: SessionTrace) => `${trace.harness}:${trace.session}`;
+
 function scan(trace: SessionTrace, root: string, known: ReadonlySet<string>, withBoard: ReadonlySet<string>): ScannedSession {
   const folder = folderOf(root, trace.cwd);
   const parts = attribute(trace, withBoard.has(folder) ? folder : null, known);
   return {
     meta: {
-      key: `${trace.harness}:${trace.session}`,
+      key: keyOf(trace),
       harness: trace.harness,
       session: trace.session,
       folder,
@@ -117,49 +144,46 @@ async function run(store: Store, options: CollectOptions): Promise<CollectReport
   const cache = readCache(cachePath, [...withBoard].sort().join('|'));
   const nextFiles: ScanCache['files'] = {};
   const scanned: ScannedSession[] = [];
+  /** Sessions whose logs are here, also those with nothing of their own: what the ledger has of them is replaced. */
+  const readKeys = new Set<string>();
   const reports: SourceReport[] = [];
 
-  const reuse = async (path: string, fingerprint: string, read: () => Promise<SessionTrace | null>): Promise<boolean> => {
-    const hit = cache.files[path];
-    if (hit && hit.fingerprint === fingerprint) {
-      nextFiles[path] = hit;
-      if (hit.session) scanned.push(hit.session);
-      return false;
-    }
-    const trace = await read();
-    const session = trace ? scan(trace, store.root, known, withBoard) : null;
-    nextFiles[path] = { fingerprint, session };
-    if (session) scanned.push(session);
-    return true;
-  };
-
-  // Claude Code
+  const harnesses: Array<{ harness: string; logs: Array<LogFile & { read: () => Promise<SessionTrace | null> }> }> = [];
   if (sources.claudeProjectsDir) {
-    const before = scanned.length;
-    let read = 0;
-    let error: string | null = null;
-    for (const log of claudeLogs(sources.claudeProjectsDir, store.root)) {
-      try {
-        if (await reuse(log.path, log.fingerprint, () => readClaudeSession(log))) read += 1;
-      } catch (e) {
-        error = `${log.path}: ${(e as Error).message}`;
-      }
-    }
-    reports.push({ harness: 'claude-code', sessions: scanned.length - before, read, error });
+    harnesses.push({ harness: 'claude-code', logs: claudeLogs(sources.claudeProjectsDir, store.root).map((log) => ({ ...log, read: () => readClaudeSession(log) })) });
   }
-  // Codex
   if (sources.codexSessionsDir) {
+    harnesses.push({ harness: 'codex', logs: codexLogs(sources.codexSessionsDir).map((log) => ({ ...log, read: async () => readCodexSession(log) })) });
+  }
+  // What was counted before keeps its answers, also when its log is gone: a copy of them in a new log is not counted.
+  const present = new Map(harnesses.flatMap((h) => h.logs.map((log) => [log.path, log.fingerprint] as const)));
+  const counted = new Set<string>();
+  for (const [path, file] of Object.entries(cache.files)) {
+    if (present.has(path) && present.get(path) !== file.fingerprint) continue;
+    nextFiles[path] = file;
+    for (const id of file.answers) counted.add(id);
+  }
+  for (const { harness, logs } of harnesses) {
     const before = scanned.length;
     let read = 0;
     let error: string | null = null;
-    for (const log of codexLogs(sources.codexSessionsDir)) {
+    for (const log of logs) {
       try {
-        if (await reuse(log.path, log.fingerprint, async () => readCodexSession(log))) read += 1;
+        let file = nextFiles[log.path];
+        if (!file) {
+          const trace = await log.read();
+          const mine = trace ? own(trace, counted) : null;
+          file = { fingerprint: log.fingerprint, key: trace ? keyOf(trace) : null, session: mine?.trace ? scan(mine.trace, store.root, known, withBoard) : null, answers: mine?.answers ?? [] };
+          nextFiles[log.path] = file;
+          read += 1;
+        }
+        if (file.key !== null) readKeys.add(file.key);
+        if (file.session) scanned.push(file.session);
       } catch (e) {
         error = `${log.path}: ${(e as Error).message}`;
       }
     }
-    reports.push({ harness: 'codex', sessions: scanned.length - before, read, error });
+    reports.push({ harness, sessions: scanned.length - before, read, error });
   }
   // opencode: the whole database, it is small.
   if (sources.opencodeDb) {
@@ -177,7 +201,7 @@ async function run(store: Store, options: CollectOptions): Promise<CollectReport
 
   // Split by project: a session goes to the ledger of every project whose cards (or folder) it touched.
   const now = localIso(new Date());
-  const scannedKeys = new Set(scanned.map((s) => s.meta.key));
+  for (const s of scanned) readKeys.add(s.meta.key);
   const tenants: CollectReport['tenants'] = [];
   for (const name of [...withBoard].sort()) {
     let ledger: UsageLedger;
@@ -191,7 +215,7 @@ async function run(store: Store, options: CollectOptions): Promise<CollectReport
       .map((s) => ({ ...s.meta, parts: s.parts.filter((p) => p.tenant === name).map(({ tenant: _t, ...part }) => part) }))
       .filter((s) => s.parts.length > 0);
     // The log is deleted: the session stays as it was.
-    const kept = ledger.sessions.filter((s) => !scannedKeys.has(s.key));
+    const kept = ledger.sessions.filter((s) => !readKeys.has(s.key));
     const sessions = [...kept, ...mine].sort((a, b) => (a.started_at < b.started_at ? 1 : a.started_at > b.started_at ? -1 : a.key < b.key ? -1 : 1));
     const changed = JSON.stringify(sessions) !== JSON.stringify(ledger.sessions);
     if (changed) {

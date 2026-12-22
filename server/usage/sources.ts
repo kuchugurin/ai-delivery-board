@@ -58,10 +58,13 @@ const list = (dir: string) => {
   }
 };
 
+/** Tools that write text to a file or keep notes: an address in that text is not a call to the board. */
+const WRITES_TEXT = /^(?:Write|Edit|MultiEdit|NotebookEdit|TodoWrite|apply_patch|patch)$/i;
+
 function touchEvents(at: string, tool: string, input: unknown): TraceEvent[] {
   const byTool = touchOfTool(tool, input);
   const text = typeof input === 'string' ? input : JSON.stringify(input ?? '');
-  return (byTool ? [byTool] : touchesIn(text)).map((t) => ({ at, kind: 'touch' as const, tenant: t.tenant, card: t.card }));
+  return (byTool ? [byTool] : WRITES_TEXT.test(tool) ? [] : touchesIn(text)).map((t) => ({ at, kind: 'touch' as const, tenant: t.tenant, card: t.card }));
 }
 
 function trace(partial: Omit<SessionTrace, 'started_at' | 'ended_at'>): SessionTrace | null {
@@ -129,7 +132,7 @@ async function readClaudeFile(path: string, into: { events: TraceEvent[]; cwd: s
     const at = typeof o.timestamp === 'string' ? o.timestamp : '';
     if (isObj(m.usage) && typeof m.id === 'string' && typeof m.model === 'string' && m.model !== '<synthetic>') {
       const model = m.usage.speed === 'fast' ? `${m.model}-fast` : m.model;
-      const event: TraceEvent = { at, kind: 'usage', model, tokens: claudeTokens(m.usage), cost_usd: null };
+      const event: TraceEvent = { at, kind: 'usage', id: m.id, model, tokens: claudeTokens(m.usage), cost_usd: null };
       const seen = answers.get(m.id);
       // The next block of the same answer: the usage is the same or extended, so take the last one but keep the first place.
       if (seen) events[seen.index] = { ...event, at: seen.event.at };
@@ -187,7 +190,7 @@ function codexTokens(u: CodexUsage): Tokens {
 export function readCodexSession(log: LogFile): SessionTrace | null {
   const raw = readFileSync(log.path);
   const text = log.path.endsWith('.zst') ? zstdDecompressSync(raw).toString('utf8') : raw.toString('utf8');
-  let session = basename(log.path).replace(/\.jsonl(\.zst)?$/, '');
+  let session: string | null = null;
   let cwd = '';
   let model = 'codex';
   let plan: Billing | null = null;
@@ -205,6 +208,8 @@ export function readCodexSession(log: LogFile): SessionTrace | null {
     const p = o.payload;
     const at = typeof o.timestamp === 'string' ? o.timestamp : '';
     if (o.type === 'session_meta') {
+      // The first one is this session. A forked session goes on with the record of the one it came from.
+      if (session !== null) continue;
       if (typeof p.id === 'string') session = p.id;
       if (typeof p.cwd === 'string') cwd = p.cwd;
     } else if (o.type === 'turn_context') {
@@ -235,7 +240,7 @@ export function readCodexSession(log: LogFile): SessionTrace | null {
       events.push(...touchEvents(at, `${String(p.namespace ?? '')}${String(p.name ?? '')}`, p.arguments ?? p.input ?? p.action ?? ''));
     }
   }
-  return trace({ harness: 'codex', session, cwd, billing_hint: plan, events });
+  return trace({ harness: 'codex', session: session ?? basename(log.path).replace(/\.jsonl(\.zst)?$/, ''), cwd, billing_hint: plan, events });
 }
 
 // ---------------------------------------------------------------------------------------------- opencode

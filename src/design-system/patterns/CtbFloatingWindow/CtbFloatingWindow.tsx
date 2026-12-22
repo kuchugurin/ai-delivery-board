@@ -218,6 +218,12 @@ export function CtbFloatingWindow({
       data-auto-height={autoHeight ? '' : undefined}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabel ? undefined : titleId}
+      onKeyDown={(event) => {
+        // A list or a calendar open over the window takes its own Escape.
+        if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        event.stopPropagation();
+        onClose();
+      }}
     >
       <header
         className={styles.head}

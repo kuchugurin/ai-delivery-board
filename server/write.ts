@@ -30,7 +30,7 @@ export const claimant = (who: Writer): Claimant => ({ by: who.agent?.name ?? nul
 
 export const now = () => localIso(new Date());
 
-const CARD_ID = /^K-\d{3,}$/;
+export const CARD_ID = /^K-\d{3,}$/;
 /** Changed by every write, so naming them in the log says nothing. */
 const NOISE = new Set(['updated_at', 'history', 'stage', 'shelf']);
 

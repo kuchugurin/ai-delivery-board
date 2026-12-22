@@ -5,7 +5,7 @@ import { CtbButton, CtbDialog, CtbEmptyState, CtbErrorState, CtbIcon, CtbIconBut
 import type { ThemeName } from '../design-system';
 import { api } from '../api/client';
 import type { TenantsPayload } from '../api/client';
-import { lang, locale, t } from '../i18n';
+import { locale, t } from '../i18n';
 import type { Lang } from '../i18n';
 import { KanbanProvider } from '../kanban/KanbanProvider';
 import { CardPanel } from '../kanban/CardPanel';
@@ -13,6 +13,7 @@ import { KanbanWorkspace } from '../kanban/KanbanWorkspace';
 import { PRODUCT } from '../product';
 import { ContextRow } from '../shell/ContextRow';
 import { Guide } from '../shell/Guide';
+import { LangButton } from '../shell/LangButton';
 import { ProjectListEditor } from '../shell/ProjectListEditor';
 import { ShelfButtons } from '../shell/ShelfButtons';
 import { SignInForm } from '../shell/SignInForm';
@@ -173,15 +174,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
           {session === 'in' ? (
             <CtbIconButton icon="user" label={t('You are signed in. Settings and sign out', 'Вы вошли. Настройки входа и выход')} onPress={() => setSignInSettings(true)} data-kanban-signed-in="" />
           ) : null}
-          <CtbButton
-            variant="quiet"
-            size="sm"
-            aria-label={lang() === 'ru' ? 'Switch to English' : 'Переключить на русский'}
-            data-kanban-lang=""
-            onPress={() => onLang(lang() === 'ru' ? 'en' : 'ru')}
-          >
-            {lang() === 'ru' ? 'EN' : 'RU'}
-          </CtbButton>
+          <LangButton onLang={onLang} />
           <CtbIconButton
             icon={theme === 'light' ? 'moon' : 'sun'}
             label={theme === 'light' ? t('Dark theme', 'Тёмная тема') : t('Light theme', 'Светлая тема')}
@@ -213,7 +206,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
         </section>
       </div>
     );
-  } else if (tenantsError !== null) {
+  } else if (tenantsError !== null && tenants === null) {
     body = (
       <div className={styles.center}>
         <CtbErrorState

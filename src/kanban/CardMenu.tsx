@@ -14,6 +14,14 @@ import { useKanban } from './KanbanProvider';
 const MOVE = 'move:';
 const LINK = 'link:';
 
+/** The neighbours of a card in the column on the screen. */
+export interface Place {
+  /** Goes before this card. */
+  readonly up?: string;
+  /** Goes before this card; `null` is the end of the column. */
+  readonly down?: string | null;
+}
+
 export interface CardMenuHandle {
   readonly open: (card: Card, anchor: Element) => void;
   /** The addresses to check, when a card has several. */
@@ -29,7 +37,8 @@ function keepFocus(id: string, frames = 30): void {
   });
 }
 
-export const CardMenu = forwardRef<CardMenuHandle>(function CardMenu(_props, ref) {
+/** `placeOf`: only the board has an order to change. */
+export const CardMenu = forwardRef<CardMenuHandle, { readonly placeOf?: (card: Card) => Place }>(function CardMenu({ placeOf }, ref) {
   const { board, openDialog, moveCard, shelveCard, showNotice, gateOf } = useKanban();
   const [asked, setAsked] = useState<{ id: string; anchor: Element; links: boolean } | null>(null);
   useImperativeHandle(ref, () => ({ open: (c, anchor) => setAsked({ id: c.id, anchor, links: false }), links: (c, anchor) => setAsked({ id: c.id, anchor, links: true }) }), []);
@@ -37,6 +46,7 @@ export const CardMenu = forwardRef<CardMenuHandle>(function CardMenu(_props, ref
   const card = asked === null ? undefined : board?.cards.find((c) => c.id === asked.id);
 
   const links = asked?.links ?? false;
+  const place = card === undefined ? undefined : placeOf?.(card);
 
   const items = useMemo<CtbMenuItem[]>(() => {
     if (board === null || card === undefined) return [];
@@ -49,21 +59,25 @@ export const CardMenu = forwardRef<CardMenuHandle>(function CardMenu(_props, ref
       { id: 'open', label: t('Open', 'Открыть'), icon: 'file-text' },
       { id: 'edit', label: t('Edit', 'Править'), icon: 'edit' },
       { id: 'move', label: t('Move to', 'Перенести в'), icon: 'route', items: stages },
+      ...(place?.up === undefined ? [] : [{ id: 'up', label: t('Higher in the column', 'Выше в колонке'), icon: 'chevron-up' } as const]),
+      ...(place?.down === undefined ? [] : [{ id: 'down', label: t('Lower in the column', 'Ниже в колонке'), icon: 'chevron-down' } as const]),
       ...(ACCEPTED_STAGES.includes(card.stage) ? [{ id: 'archive', label: t('To the archive', 'В архив'), icon: 'archive', separated: true } as const] : []),
       { id: 'trash', label: t('To the trash…', 'В корзину…'), icon: 'delete', separated: !ACCEPTED_STAGES.includes(card.stage) },
     ];
-  }, [board, card, gateOf, links]);
+  }, [board, card, gateOf, links, place?.up, place?.down]);
 
   const act = (id: string) => {
     // A link opens by itself.
     if (card === undefined || id.startsWith(LINK)) return;
     const report = (r: { ok: boolean; message: string | null }) => (!r.ok && r.message ? showNotice(r.message) : undefined);
-    if (id.startsWith(MOVE)) {
-      void moveCard(card.id, id.slice(MOVE.length) as StageId, null).then((r) => {
+    const move = (stage: StageId, before: string | null) =>
+      void moveCard(card.id, stage, before).then((r) => {
         report(r);
         keepFocus(card.id);
       });
-    }
+    if (id.startsWith(MOVE)) move(id.slice(MOVE.length) as StageId, null);
+    else if (id === 'up') move(card.stage, place?.up ?? null);
+    else if (id === 'down') move(card.stage, place?.down ?? null);
     else if (id === 'archive') void shelveCard(card.id, 'archive', null).then(report);
     else openDialog({ kind: 'edit', id: card.id, start: id === 'edit' ? 'form' : id === 'trash' ? 'trash' : undefined });
   };

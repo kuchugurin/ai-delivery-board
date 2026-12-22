@@ -289,7 +289,9 @@ export function emptyBoard(): Board {
 
 export const cardId = (n: number): string => `K-${String(n).padStart(3, '0')}`;
 export const docsLink = (id: string): string => `${PDLC_DIR}/${id}/`;
-export const hasCriteria = (card: Pick<Card, 'criteria'>): boolean => card.criteria.some((c) => c.text.trim() !== '');
+/** Something a person can see: not only spaces and invisible characters. */
+const visible = (text: string): boolean => /[^\s\p{C}]/u.test(text);
+export const hasCriteria = (card: Pick<Card, 'criteria'>): boolean => card.criteria.some((c) => visible(c.text));
 export const stageCards = (board: Board, stage: StageId): Card[] => board.cards.filter((c) => c.stage === stage);
 export const cardLabel = (card: Pick<Card, 'id' | 'title'>): string => `${card.id} (${card.title})`;
 export const placeTitle = (p: Place): string => (STAGE_IDS.includes(p as StageId) ? stageTitle(p as StageId) : shelfWord(p as ShelfId));
@@ -526,7 +528,7 @@ function cleanCriteria(raw: unknown): Criterion[] {
     const c = typeof item === 'string' ? { text: item, done: false } : item;
     if (!isObj(c) || typeof c.text !== 'string') throw new Refusal('invalid_criteria', t('A criterion must be a string or {text, done}.', 'Критерий приёмки - строка или {text, done}.'));
     const text = squash(c.text);
-    if (!text) continue;
+    if (!visible(text)) continue;
     if (text.length > LIMITS.criterion) throw new Refusal('criterion_too_long', t(`A criterion is longer than ${LIMITS.criterion} characters.`, `Критерий длиннее ${LIMITS.criterion} знаков.`));
     out.push({ text, done: c.done === true });
   }
@@ -627,8 +629,8 @@ const noCriteria = () =>
 /** Why the card cannot enter the stage; `null` means it can. Reordering within a stage is always allowed. */
 export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate: Gate = AGENT_GATE): Refusal | null {
   if (!STAGE_IDS.includes(stage)) return new Refusal('unknown_stage', t('There is no such stage.', 'Такой стадии нет.'));
-  if (stage !== 'inbox' && !hasCriteria(card)) return noCriteria();
   if (card.stage === stage) return null;
+  if (stage !== 'inbox' && !hasCriteria(card)) return noCriteria();
   if (gate.actor !== 'human' && (isAccepted(stage) || isAccepted(card.stage))) {
     if (acceptMode(board) !== 'word' || card.stage !== 'verify' || stage !== 'release') {
       return humanOnly(
@@ -674,8 +676,11 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
 /** What an agent may still write on an accepted card. The rest, the commit message included, is what was accepted. */
 const OPEN_AFTER_ACCEPT = new Set(['state', 'next', 'section', 'estimate_tokens', 'pull_requests']);
 
-/** Taking the card back to Plan does not undo it, or an agent would step back, ease the criteria and return. */
-const buildStarted = (card: Card) => [card.stage, ...card.history.map((h) => h.to)].some((s) => STAGE_IDS.indexOf(s as StageId) >= stageIndex('build'));
+/**
+ * Taking the card back to Plan does not undo it, or an agent would step back, ease the criteria and return. Both ends of a move
+ * count: a card that came to the board in Build has no move into it, only the one out.
+ */
+const buildStarted = (card: Card) => [card.stage, ...card.history.flatMap((h) => [h.from, h.to])].some((s) => STAGE_IDS.indexOf(s as StageId) >= stageIndex('build'));
 
 /** An agent may tighten a card but not loosen it: otherwise it could walk around the gate it has to pass. */
 function agentEditRefusal(card: Card, fields: Partial<CardFields>): Refusal | null {

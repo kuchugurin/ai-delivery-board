@@ -8,7 +8,7 @@
 // visibility. For another host say it yourself: `git config kanban.visibility private` in the project.
 
 import { execFile } from 'node:child_process';
-import { ACTIVITY_FILE, BOARD_FILE, isSensitive, upgradeBoard } from '../src/domain/board.ts';
+import { ACTIVITY_FILE, isSensitive, upgradeBoard } from '../src/domain/board.ts';
 import type { Board } from '../src/domain/board.ts';
 import { USAGE_FILE } from '../src/domain/economics.ts';
 import { t } from '../src/i18n/index.ts';
@@ -20,8 +20,19 @@ export type VisibilityLookup = (repo: string) => Promise<Visibility>;
 /** Files of the board that name agent sessions and spend. They stay out of a repository others can read. */
 export const LOCAL_FILES: readonly string[] = [USAGE_FILE, ACTIVITY_FILE];
 
-const GITHUB = /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([A-Za-z0-9][\w-]*\/[\w.-]+?)(?:\.git)?\/?$/;
-const NETWORK = /^[a-z][a-z0-9+.-]*:\/\/|^[^/\\]+@[^/\\]+:/i;
+const GITHUB = /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|ssh:\/\/(?:git@)?github\.com\/|(?:git@)?github\.com:\/?)([A-Za-z0-9][\w-]*\/[\w.-]+?)(?:\.git)?\/?$/i;
+
+/**
+ * Whether git would go to another machine for this address. By git's own rule a colon before the first slash is a host:
+ * `host:path`, with or without a user, so an alias from ~/.ssh/config is a network address too. On Windows a drive letter is
+ * not a host. A shared folder (`//server/share`) lies on another machine as well.
+ */
+function overNetwork(url: string, platform: NodeJS.Platform): boolean {
+  if (/^file:\/\//i.test(url)) return !/^file:\/\/(?:localhost)?\//i.test(url);
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return true;
+  if (platform === 'win32' && /^[a-z]:/i.test(url)) return false;
+  return /^(?:\/\/|\\\\)[^/\\]/.test(url) || /^[^/\\]*:/.test(url);
+}
 
 const gitSays = (dir: string, args: readonly string[]): Promise<string | null> =>
   new Promise((done) => {
@@ -55,15 +66,13 @@ export const askGitHub: VisibilityLookup = (repo) =>
   });
 
 /** The widest audience among the remotes. No remote or a folder on this disk is private: nobody else sees it. */
-export async function visibilityOf(urls: readonly string[], declared: string | null, ask: VisibilityLookup): Promise<Visibility> {
+export async function visibilityOf(urls: readonly string[], declared: string | null, ask: VisibilityLookup, platform: NodeJS.Platform = process.platform): Promise<Visibility> {
   let widest: Visibility = 'private';
   for (const url of new Set(urls)) {
     const github = GITHUB.exec(url)?.[1];
-    const file = /^file:\/\//i.test(url);
     let v: Visibility;
     if (github) v = await ask(github);
-    else if (file || !NETWORK.test(url)) v = 'private';
-    else v = 'unknown';
+    else v = overNetwork(url, platform) ? 'unknown' : 'private';
     // A declaration fills a gap in our knowledge; it does not overrule a host that answered "public".
     if (v === 'unknown' && declared === 'private') v = 'private';
     if (v === 'public') return 'public';
@@ -88,7 +97,7 @@ export const isExposed = (e: Exposed): boolean => e.cards.length + e.files.lengt
 export function exposureMessage(e: Exposed, v: Visibility): string {
   const shown = e.cards.slice(0, 5).join(', ') + (e.cards.length > 5 ? ', …' : '');
   const what = [
-    e.cards.length ? t(`${BOARD_FILE} holds confidential or personal cards: ${shown}`, `в ${BOARD_FILE} есть карточки с конфиденциальными или персональными данными: ${shown}`) : '',
+    e.cards.length ? t(`confidential or personal cards would go with it: ${shown}`, `с этим уйдут карточки с конфиденциальными или персональными данными: ${shown}`) : '',
     e.files.length ? t(`session ids and spend are in ${e.files.join(', ')}`, `ID сессий и расходы лежат в ${e.files.join(', ')}`) : '',
   ].filter(Boolean).join('; ');
   const why =

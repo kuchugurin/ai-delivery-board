@@ -48,7 +48,7 @@ export function scaffoldArtifacts(projectDir: string, card: Card): string[] {
   // A link on the way may lead out of the project, so look where the nearest existing folder really is, before making any.
   let there = dir;
   while (!existsSync(there)) there = dirname(there);
-  const inside = relative(realpathSync(resolve(projectDir)), realpathSync(there));
+  const inside = relative(realpathSync.native(resolve(projectDir)), realpathSync.native(there));
   if (inside.startsWith('..') || isAbsolute(inside)) {
     throw new Refusal('file_outside', t('The documents folder leads outside the project.', 'Папка документов ведёт за пределы проекта.'), 403);
   }

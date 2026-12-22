@@ -172,3 +172,30 @@ describe('a project file by a link from a record', () => {
     expect((await get(file('docs/a.md'), 'GET', 'evil.example:80')).status).toBe(403);
   });
 });
+
+describe.runIf(process.platform === 'win32')('names that only Windows has', () => {
+  const refusal = (path: string) => {
+    try {
+      projectFile(join(root, 'alpha'), path);
+      return 'opened';
+    } catch (e) {
+      return (e as { code?: string }).code;
+    }
+  };
+
+  it('a short name is the same file and is closed the same way', (ctx) => {
+    // The disk may be set up without short names; then there is nothing to get around with.
+    const names = execFileSync('cmd', ['/d', '/c', 'dir', '/x', '/a', join(root, 'alpha')], { encoding: 'latin1' });
+    const short = names.split(/\r?\n/).find((l) => l.trim().endsWith(' .env'))?.trim().split(/\s+/).at(-2);
+    if (!short?.includes('~')) return ctx.skip();
+    expect(refusal(short)).toBe('file_denied');
+  });
+
+  it.each(['docs/a.md::$DATA', 'docs/server.key::$DATA', 'docs/a.md:hidden'])('%s: a stream of a file does not open', (path) => {
+    expect(refusal(path)).toBe('file_path');
+  });
+
+  it.each(['docs/server.key.', 'docs/server.key ', '.env.'])('%j: a dot or a space at the end, which Windows drops, does not open a closed file', (path) => {
+    expect(refusal(path)).not.toBe('opened');
+  });
+});

@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { xlsxLines } from './xlsx-text.mjs';
 
 const BUILT_IN = [
   ['a home folder path', /(?:[A-Za-z]:[\\/]+Users[\\/]+|\/home\/|\/Users\/)(?!<|you\b|user\b|name\b|runner\b)[\w.-]+/],
@@ -20,14 +21,20 @@ const OWN = '.private/patterns.txt';
 /**
  * Lines the owner has decided to publish although a private word is in them: this very line in this very file, by its SHA-256,
  * because the line itself here would be one more place with the word. `LICENSE` names the owner's site; both
- * READMEs tell a newcomer the address of this repository and name the author by the same site.
+ * READMEs tell a newcomer the address of this repository and name the author by the same site; so do the Excel templates.
  */
 const PUBLISHED = new Set([
-  '4781bff5d5da410748e9cc2bbd377c024592034f5fd6cfbde3dc2122c1dd4f8d',
+  '259892c76ace262ca267c22772134b3aa288c3b4658ddae648289eb0f225509d',
   '01f94f6d8840500dc6535d479ff24b0bc14342dd8ce57fbdf642906993f70bbc',
   '0df8b6f7f1bfabb9770a610529f151d079bdcb48e448bb12490f4e6dc7270ada',
   'c3b50b8076dc47b15976d82a4c343602c452f522d993a0f76b2b2ef2604169f6',
   'd44777ab2f043cb43564f18381af2ed50ab395dd06f1e781e4f5677fa92e6797',
+  '85fd347dbd9bb475b2ce830f54c668052f80eb46a404bb9bffcae612359f2009',
+  '980c483c8ad7f7945083faa09e6dd412f2f15ff682ad4943c1597818acacae81',
+  '8c3528d3fa2ee844e15f3143183177b64e66308d3eb10225a6ce3b0b2bf0398b',
+  'c316483cec38abc92c88250916e833ef23ad092fbffa1b9fe239ca0fed51f21b',
+  '86cf490f8cbdb3c275bf3e90fb1f43a5e09ece9c230af05f3cdc8487b7297a76',
+  'f498a29c76d6abdae03837830a233ab8bcffc2d91f8d2d47c57f5edfdc27154b',
 ]);
 const published = (file, line) => PUBLISHED.has(createHash('sha256').update(`${file}\n${line.trimEnd()}`).digest('hex'));
 
@@ -41,7 +48,8 @@ for (const file of files) {
   if (FORBIDDEN_FILES.test(file)) found.push(`${file}: this file must not be published`);
   for (const [what, rx] of own) if (rx.test(file)) found.push(`${file}: ${what} in the file name`);
   if (BINARY.test(file) || SKIP.has(file) || !existsSync(file)) continue;
-  readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+  const lines = file.endsWith('.xlsx') ? xlsxLines(file) : readFileSync(file, 'utf8').split('\n');
+  lines.forEach((line, i) => {
     // The place is printed, the match is not: this output may end up in a public CI log.
     for (const [what, rx] of [...BUILT_IN, ...own]) if (rx.test(line) && !(what === 'a private word' && published(file, line))) found.push(`${file}:${i + 1}: ${what}`);
   });

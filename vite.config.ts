@@ -6,6 +6,8 @@ import { kanbanApiPlugin } from './server/vite-plugin.ts';
 import pkg from './package.json' with { type: 'json' };
 
 const PORT = 7771;
+// Another site must not show the board inside its own page and collect clicks on it.
+const headers = { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" };
 
 export default defineConfig({
   plugins: [react(), guidePlugin(), kanbanApiPlugin()],
@@ -13,8 +15,8 @@ export default defineConfig({
   // Vite serves every file of this folder by its address. The page needs only its own sources and packages, so the rest is
   // closed: config/, board/, .private/, .cache/ hold prices, session ids and private words.
   // By default Vite lets a page from any port of this computer read the answers. This page needs no such permission.
-  server: { host: '127.0.0.1', port: PORT, strictPort: true, cors: false, fs: { strict: true, allow: ['index.html', 'src', 'node_modules'] } },
-  preview: { host: '127.0.0.1', port: PORT, strictPort: true, cors: false },
+  server: { host: '127.0.0.1', port: PORT, strictPort: true, cors: false, headers, fs: { strict: true, allow: ['index.html', 'src', 'node_modules'] } },
+  preview: { host: '127.0.0.1', port: PORT, strictPort: true, cors: false, headers },
   test: {
     globals: true,
     environment: 'node',

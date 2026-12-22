@@ -175,6 +175,7 @@ describe('agent logs', () => {
     expect(touchOfTool('mcp__kanban__move_card', card)).toEqual({ tenant: '', card: 'K-012' });
     expect(touchOfTool('mcp__kanban-shop__update_card', card)).toEqual({ tenant: 'shop', card: 'K-012' });
     expect(touchOfTool('kanban_move_card', JSON.stringify(card))).toEqual({ tenant: '', card: 'K-012' });
+    expect(touchOfTool('mcp__kanban__take_card', card)).toEqual({ tenant: '', card: 'K-012' });
     for (const name of ['mcp__kanban__get_card', 'mcp__other__move_card', 'Bash']) expect(touchOfTool(name, card)).toBe(null);
     expect(touchOfTool('mcp__kanban__move_card', { card: 'the first one' })).toBe(null);
     expect(touchOfTool('mcp__kanban__move_card', 'not json')).toBe(null);
@@ -264,6 +265,68 @@ describe('collecting into the project ledgers', () => {
     const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
     expect(validate(ledgerOf('alpha'))).toBe(true);
     expect(validate.errors ?? []).toEqual([]);
+  });
+
+  it('a continued session that begins with a copy of the earlier one is not counted twice, whatever happens to the logs', async () => {
+    const store = new Store(root);
+    const dir = join(claudeDir(), `${encoded(root)}-alpha`);
+    const cwd = join(root, 'alpha');
+    const collect = () => collectUsage(store, { sources: { claudeProjectsDir: claudeDir(), codexSessionsDir: null, opencodeDb: null }, cachePath });
+    const spent = () => ledgerOf('alpha').sessions.flatMap((s) => s.parts).reduce((n, p) => n + totalTokens(p.tokens), 0);
+    await collect();
+    const before = spent();
+    const copy = readFileSync(join(dir, 'sess-1.jsonl'), 'utf8');
+    writeFileSync(join(dir, 'sess-9.jsonl'), copy);
+    await collect();
+    expect(spent()).toBe(before);
+    const more = { type: 'assistant', cwd, timestamp: '2026-11-22T09:00:00.000Z', message: { id: 'm9', model: 'claude-opus-5-5', content: [], usage: usage(1000, 0, 0, 0) } };
+    writeFileSync(join(dir, 'sess-9.jsonl'), copy + jsonl([more]));
+    await collect();
+    expect(spent()).toBe(before + 1000);
+    // Claude Code cleans up old logs: the answers stay counted where they were.
+    rmSync(join(dir, 'sess-1.jsonl'));
+    writeFileSync(join(dir, 'sess-9.jsonl'), copy + jsonl([more, { ...more, message: { ...more.message, id: 'm10' } }]));
+    await collect();
+    expect(spent()).toBe(before + 2000);
+    // Without the cache both logs are read again, in one run.
+    writeFileSync(join(dir, 'sess-1.jsonl'), copy);
+    rmSync(cachePath);
+    await collect();
+    expect(spent()).toBe(before + 2000);
+  });
+
+  it('Codex: after the counter starts again, the last answer is taken as it is', () => {
+    const dir = join(logs, 'codex', 'reset');
+    mkdirSync(dir, { recursive: true });
+    const count = (at: string, input: number, output: number, last: [number, number]) => ({ timestamp: at, type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: input, output_tokens: output }, last_token_usage: { input_tokens: last[0], output_tokens: last[1] } } } });
+    writeFileSync(join(dir, 'rollout-reset.jsonl'), jsonl([count('1', 1000, 100, [1000, 100]), count('2', 300, 20, [40, 7])]));
+    const events = readCodexSession(codexLogs(dir)[0]!)?.events ?? [];
+    expect(events.map((e) => (e.kind === 'usage' ? totalTokens(e.tokens) : 0))).toEqual([1100, 47]);
+  });
+
+  it('Claude Code: cache writes of an old log, without the split by time, are the short ones', async () => {
+    const dir = join(claudeDir(), `${encoded(root)}-alpha`);
+    const old = { input_tokens: 1, cache_creation_input_tokens: 500, cache_read_input_tokens: 0, output_tokens: 1 };
+    writeFileSync(join(dir, 'sess-old.jsonl'), jsonl([{ type: 'assistant', cwd: join(root, 'alpha'), timestamp: '2026-11-20T10:00:00.000Z', message: { id: 'old', model: 'claude-opus-5-5', content: [], usage: old } }]));
+    const trace = await readClaudeSession(claudeLogs(claudeDir(), root).find((l) => l.path.endsWith('sess-old.jsonl'))!);
+    expect(trace?.events[0]).toMatchObject({ tokens: { cache_write_5m: 500, cache_write_1h: 0 } });
+  });
+
+  it('a forked Codex session keeps its own number', () => {
+    const dir = join(logs, 'codex', 'fork');
+    mkdirSync(dir, { recursive: true });
+    const [meta, ...rest] = codexLines('cx-parent', true);
+    writeFileSync(join(dir, 'rollout-fork.jsonl'), jsonl([{ ...meta, payload: { id: 'cx-fork', cwd: join(root, 'alpha'), forked_from_id: 'cx-parent' } }, meta, ...rest]));
+    const log = codexLogs(dir)[0]!;
+    expect(readCodexSession(log)?.session).toBe('cx-fork');
+  });
+
+  it('a card address in a text that an agent writes to a file is not work on that card', async () => {
+    const dir = join(claudeDir(), `${encoded(root)}-alpha`);
+    const call = (id: string, name: string, input: unknown) => ({ type: 'assistant', cwd: join(root, 'alpha'), timestamp: `2026-11-20T10:00:0${id}.000Z`, message: { id: `t${id}`, model: 'claude-opus-5-5', content: [{ type: 'tool_use', name, input }], usage: usage(1, 0, 0, 1) } });
+    writeFileSync(join(dir, 'sess-7.jsonl'), jsonl([call('1', 'Write', { content: `${API}/alpha/cards/K-001` }), call('2', 'Bash', { command: `curl ${API}/alpha/cards/K-002/move` })]));
+    const trace = await readClaudeSession(claudeLogs(claudeDir(), root).find((l) => l.path.endsWith('sess-7.jsonl'))!);
+    expect(trace?.events.flatMap((e) => (e.kind === 'touch' ? [e.card] : []))).toEqual(['K-002']);
   });
 
   it('a damaged ledger is not overwritten, and the collector says so', async () => {

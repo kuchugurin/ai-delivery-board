@@ -3,7 +3,7 @@
 // the icons, its body is tables: the facts, the acceptance criteria, the artifacts, the costs, the commit of an accepted
 // card, and the task record.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CtbButton, CtbCheckbox, CtbIconButton, CtbSelect, CtbServicePanel, CtbTextField } from '../design-system';
 import type { CtbWindowGeometry } from '../design-system';
 import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, hasCriteria, moveRefusal } from '../domain/board';
@@ -20,6 +20,7 @@ import { EconomicsBlock } from './EconomicsBlock';
 import { PANEL_MAX, PANEL_MIN, PANEL_WIDTH, docked, inside, widthOf } from './geometry';
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import type { KanbanDialog } from './KanbanProvider';
 import { Inline, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
@@ -61,6 +62,36 @@ function useGeometry(isOpen: boolean) {
   return { geometry, place };
 }
 
+const shownIn = (dialog: KanbanDialog): string | null => (dialog === null ? null : dialog.kind === 'create' ? 'new' : dialog.id);
+
+/** Whether anything has been pressed since the page was loaded. The browser's own flag outlives a reload. */
+let pressed = false;
+for (const kind of ['pointerdown', 'keydown']) window.addEventListener(kind, () => { pressed = true; }, { capture: true, once: true });
+
+/**
+ * The keyboard goes into the window when it opens or shows something else, and back to the card when it closes. `shown` names
+ * what is in the window; a field that takes the focus by itself keeps it. A page that opens with a card in its address leaves the
+ * focus where the browser put it: nobody has pressed anything yet.
+ */
+function useFocusInWindow(shown: string | null, id: string | null) {
+  const from = useRef<{ element: Element | null; id: string | null }>({ element: null, id: null });
+  useEffect(() => {
+    const at = document.activeElement;
+    const lost = at === null || at === document.body;
+    if (shown === null) {
+      const { element, id: last } = from.current;
+      from.current = { element: null, id: null };
+      const back = element?.isConnected ? element : last === null ? null : document.querySelector(`[data-kanban-card="${CSS.escape(last)}"]`);
+      if (lost && back instanceof HTMLElement) back.focus({ preventScroll: true });
+      return;
+    }
+    const body = document.querySelector<HTMLElement>('[data-ctb="service-panel-body"]');
+    const inside = body?.closest('[data-ctb-window]')?.contains(at) ?? false;
+    from.current = { element: lost || inside ? from.current.element : at, id };
+    if (!inside && pressed) body?.focus({ preventScroll: true });
+  }, [shown, id]);
+}
+
 export function CardPanel() {
   const { dialog, openDialog, board, meta, git, shelveCard, saving } = useKanban();
   const { geometry, place } = useGeometry(dialog !== null);
@@ -74,6 +105,12 @@ export function CardPanel() {
   const [draft, setDraft] = useState(0);
   if (asked !== dialog) {
     setAsked(dialog);
+    // Another card: the form, the reason and the refusal of the last one stay with it.
+    if (shownIn(asked) !== shownIn(dialog)) {
+      setEditing(null);
+      setTrashing(null);
+      setRefused(null);
+    }
     if (dialog?.kind === 'create' && dialog.fields !== undefined) setDraft((n) => n + 1);
     if (dialog?.kind === 'edit' && dialog.start === 'form') setEditing(dialog.id);
     if (dialog?.kind === 'edit' && dialog.start === 'trash') {
@@ -81,11 +118,10 @@ export function CardPanel() {
       setTrashing(dialog.id);
     }
   }
+  useFocusInWindow(dialog === null ? null : `${shownIn(dialog)}:${editing}:${draft}`, dialog?.kind === 'edit' ? dialog.id : null);
   if (dialog === null || board === null) return null;
   const card = dialog.kind === 'edit' ? (board.cards.find((c) => c.id === dialog.id) ?? null) : null;
-  const close = () => {
-    if (openDialog(null)) setEditing(null);
-  };
+  const close = () => void openDialog(null);
   const isEditing = card !== null && editing === card.id;
   const title = dialog.kind === 'create' ? t('New card', 'Новая карточка') : `${t('Card', 'Карточка')} · ${card?.id ?? dialog.id}`;
 
@@ -133,7 +169,10 @@ export function CardPanel() {
               />
             ) : null}
             <CtbIconButton icon="delete" label={t('To the trash', 'В корзину')} isDisabled={saving} onPress={() => setTrashing((t) => (t === card.id ? null : card.id))} />
-            <CtbIconButton icon="edit" label={t('Edit the card', 'Править карточку')} onPress={() => setEditing(card.id)} />
+            <CtbIconButton icon="edit" label={t('Edit the card', 'Править карточку')} onPress={() => {
+              setTrashing(null);
+              setEditing(card.id);
+            }} />
           </>
         ) : null
       }

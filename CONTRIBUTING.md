@@ -23,7 +23,12 @@ npm run verify     # lint, tokens, types, build, tests, private-data check: the 
 - **Nothing private.** No real cards, names, paths or keys, also in tests and screenshots. `npm run check:private` looks for
   common cases; put your own words into `.private/patterns.txt`, which git ignores.
 
-Your change stays yours; by sending it you license it under the [license of this repository](LICENSE).
+Not sure where to start? Take an issue marked "good first issue" and say there that you are on it. Questions and ideas go to
+[Discussions](../../discussions).
+
+Your change stays yours. By sending it you license it under the [license of this repository](LICENSE), and you let the author of
+the board license it on any other terms as well, together with the rest of the code. If your employer owns what you write, ask
+them first.
 
 Work done with an AI agent is welcome. You answer for it as for your own: read it, run it, and say in the pull request what
 you checked.

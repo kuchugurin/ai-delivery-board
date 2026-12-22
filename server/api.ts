@@ -64,7 +64,7 @@ import { SignInMethods } from './sign-in.ts';
 import type { Store } from './store.ts';
 import { collectUsage } from './usage/collect.ts';
 import type { CollectOptions } from './usage/collect.ts';
-import { leaveCard, log, now, prepareArtifacts, takeCard, write } from './write.ts';
+import { CARD_ID, leaveCard, log, now, prepareArtifacts, takeCard, write } from './write.ts';
 import type { Writer } from './write.ts';
 
 /** The language of the request being served: messages are written in it, whatever else is in flight. */
@@ -309,7 +309,7 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     new RegExp(`^${T}/push$`),
     async (ctx) => {
       const { store, args: [t], options } = ctx;
-      return gitAction(ctx, 'push', null, (b) => pushProject(store.projectDir(t), b.head, options.visibility ?? askGitHub));
+      return gitAction(ctx, 'push', null, (b) => pushProject(store.projectDir(t), store.read(t), b.head, options.visibility ?? askGitHub));
     },
   ],
 ];
@@ -318,7 +318,9 @@ async function cardReply(ctx: Ctx, status: number, done: { board: Board; result:
   return [status, { ...(await payload(ctx.store, ctx.options, ctx.args[0] ?? '', done.board)), card: done.result }];
 }
 
-async function gitAction(ctx: Ctx, action: string, card: string | null, run: (body: Json) => ReturnType<typeof pushProject>): Promise<[number, Json]> {
+async function gitAction(ctx: Ctx, action: string, asked: string | null, run: (body: Json) => ReturnType<typeof pushProject>): Promise<[number, Json]> {
+  // The address is written by whoever calls; only a card number goes into the log.
+  const card = asked !== null && CARD_ID.test(asked) ? asked : null;
   try {
     humanOnly(ctx.actor);
   } catch (e) {

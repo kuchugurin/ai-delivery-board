@@ -30,6 +30,11 @@ it('serves the page and its sources', async () => {
   expect((await fetch(`${base}/src/main.tsx`)).status).toBe(200);
 });
 
+it('the page cannot be shown inside the page of another site', async () => {
+  const { headers } = await fetch(`${base}/`);
+  expect([headers.get('x-frame-options'), headers.get('content-security-policy')]).toEqual(['DENY', "frame-ancestors 'none'"]);
+});
+
 it('a page from another port of this computer gets no permission to read', async () => {
   for (const path of ['/api/tenants', '/mcp/x', '/src/main.tsx']) {
     const answer = await fetch(base + path, { headers: { Origin: 'http://localhost:3000' } });

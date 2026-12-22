@@ -14,7 +14,8 @@ import { addTokens, zeroTokens } from '../../src/domain/economics.ts';
 import type { Billing, HarnessId, Tokens, UsagePart } from '../../src/domain/economics.ts';
 
 export type TraceEvent =
-  | { readonly at: string; readonly kind: 'usage'; readonly model: string; readonly tokens: Tokens; readonly cost_usd: number | null }
+  /** `id`: the answer's own number, when its log has one: a copied session repeats it. */
+  | { readonly at: string; readonly kind: 'usage'; readonly id?: string; readonly model: string; readonly tokens: Tokens; readonly cost_usd: number | null }
   | { readonly at: string; readonly kind: 'touch'; readonly tenant: string; readonly card: string };
 
 /** An agent session as the collector read it from the log. */
@@ -51,7 +52,7 @@ export function touchesIn(text: string): Array<{ tenant: string; card: string }>
  * How agents name a connector tool in their logs: `mcp__kanban__move_card` (Claude Code, Codex), `kanban_move_card`
  * (opencode). A second connector is named after its project: `kanban-shop`. Reading a card is not work on it.
  */
-const TOOL_RE = /(?:^|__)kanban(?:-(.+?))?_{1,2}(?:update_card|move_card|trash_card|prepare_artifacts)$/;
+const TOOL_RE = /(?:^|__)kanban(?:-(.+?))?_{1,2}(?:take_card|leave_card|update_card|move_card|trash_card|prepare_artifacts)$/;
 
 export function touchOfTool(name: string, input: unknown): { tenant: string; card: string } | null {
   const m = TOOL_RE.exec(name);
@@ -91,19 +92,20 @@ export function attribute(trace: SessionTrace, folderTenant: string | null, know
     next[i] = upcoming;
   }
   let last: Target | null = null;
-  const parts = new Map<string, { tenant: string; card: string | null; model: string; messages: number; tokens: Tokens; cost: number; costKnown: boolean }>();
+  const parts = new Map<string, { tenant: string; card: string | null; model: string; messages: number; tokens: Tokens; cost: number | null }>();
   events.forEach((e, i) => {
     if (touchAt[i]) last = touchAt[i];
     if (e.kind !== 'usage') return;
     const target: Target | null = next[i] ?? last ?? (folderTenant === null ? null : { tenant: folderTenant, card: null });
     if (target === null) return;
-    const key = `${target.tenant}\u0000${target.card ?? ''}\u0000${e.model}`;
-    const part = parts.get(key) ?? { tenant: target.tenant, card: target.card, model: e.model, messages: 0, tokens: zeroTokens(), cost: 0, costKnown: true };
+    // Answers with a recorded cost and without one are separate parts: one unknown must not throw the known money away.
+    const known = e.cost_usd !== null;
+    const key = `${target.tenant}\u0000${target.card ?? ''}\u0000${e.model}\u0000${known}`;
+    const part = parts.get(key) ?? { tenant: target.tenant, card: target.card, model: e.model, messages: 0, tokens: zeroTokens(), cost: known ? 0 : null };
     parts.set(key, part);
     part.messages += 1;
     addTokens(part.tokens, e.tokens);
-    if (e.cost_usd === null) part.costKnown = false;
-    else part.cost += e.cost_usd;
+    if (part.cost !== null) part.cost += e.cost_usd ?? 0;
   });
   return [...parts.values()].map((p) => ({
     tenant: p.tenant,
@@ -111,6 +113,6 @@ export function attribute(trace: SessionTrace, folderTenant: string | null, know
     model: p.model,
     messages: p.messages,
     tokens: p.tokens,
-    cost_usd: p.costKnown ? Math.round(p.cost * 1e6) / 1e6 : null,
+    cost_usd: p.cost === null ? null : Math.round(p.cost * 1e6) / 1e6,
   }));
 }

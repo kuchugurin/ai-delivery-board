@@ -16,78 +16,13 @@ import {
   CtbTextArea,
   CtbTextField,
 } from '../design-system';
-import { DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isReturn, isValidDate, localIso, moveRefusal } from '../domain/board';
-import { lang, t } from '../i18n';
+import { DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isReturn, isValidDate, moveRefusal } from '../domain/board';
+import { t } from '../i18n';
 import type { Board, Card, CardFields, Criterion, DataClassId, StageId, TrackId } from '../domain/board';
+import { changed, cleanCriteria, emptyRow, fieldName, follow, formOf, newForm, parseEstimate, parsePulls, patchOf } from './form';
+import type { FormKey, FormState } from './form';
 import { useKanban } from './KanbanProvider';
 import styles from './Kanban.module.css';
-
-interface FormState extends CardFields {
-  stage: StageId;
-  /** The estimate as typed: millions of tokens, a comma or a point. Empty means a forecast from history. */
-  estimate: string;
-  /** Pull requests as typed: "14, 15". */
-  pulls: string;
-}
-
-/** "40" or "2.5" (million tokens) to tokens. Empty is `null`, not a number is `undefined`. */
-export function parseEstimate(text: string): number | null | undefined {
-  const typed = text.trim().replace(',', '.');
-  if (typed === '') return null;
-  const n = Number(typed);
-  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) return undefined;
-  return n === 0 ? null : Math.round(n * 1_000_000);
-}
-
-/** "14, #15" to numbers; `undefined` when something in it is not a number. */
-export function parsePulls(text: string): number[] | undefined {
-  const typed = text.split(/[\s,;#]+/).filter(Boolean);
-  return typed.every((n) => /^[1-9]\d{0,8}$/.test(n)) ? [...new Set(typed.map(Number))] : undefined;
-}
-
-const estimateText = (tokens: number | null | undefined) => (tokens ? String(tokens / 1_000_000).replace('.', lang() === 'ru' ? ',' : '.') : '');
-
-const emptyRow = (): Criterion => ({ text: '', done: false });
-
-function initialState(card: Card | null, fields: Partial<CardFields> = {}): FormState {
-  if (card === null) {
-    return {
-      title: '',
-      track: 'small',
-      data_class: 'internal',
-      criteria: [emptyRow()],
-      ok_owner: '',
-      date: localIso(new Date()).slice(0, 10),
-      state: '',
-      next: '',
-      section: '',
-      record: '',
-      stage: 'inbox',
-      estimate: '',
-      pulls: '',
-      ...fields,
-    };
-  }
-  return {
-    title: card.title,
-    track: card.track,
-    data_class: card.data_class,
-    criteria: card.criteria.length ? card.criteria.map((c) => ({ ...c })) : [emptyRow()],
-    ok_owner: card.ok_owner,
-    date: card.date,
-    state: card.state,
-    next: card.next,
-    section: card.section,
-    record: card.record,
-    stage: card.stage,
-    estimate: estimateText(card.estimate_tokens),
-    pulls: (card.pull_requests ?? []).join(', '),
-  };
-}
-
-/** What goes to the server: empty rows are not criteria. */
-const cleanCriteria = (rows: Criterion[]) => rows.filter((c) => c.text.trim() !== '');
-const snapshot = (s: FormState) => JSON.stringify({ ...s, criteria: cleanCriteria(s.criteria) });
 
 export interface CardFormProps {
   /** `null` means a new card in Inbox. */
@@ -102,15 +37,27 @@ export interface CardFormProps {
 
 export function CardForm({ card, fields: known, board, onDone, onCancel }: CardFormProps) {
   const { createCard, updateCard, saving, gateOf, setUnsaved } = useKanban();
-  const [form, setForm] = useState<FormState>(() => initialState(card, known));
-  const [initial] = useState(() => snapshot(initialState(card)));
+  const [form, setForm] = useState<FormState>(() => (card === null ? newForm(known) : formOf(card)));
+  const [seen, setSeen] = useState(card);
+  /** Fields that the person and somebody else have both changed. */
+  const [clashes, setClashes] = useState<readonly FormKey[]>([]);
+  if (card !== null && seen !== null && card !== seen) {
+    const next = follow(form, formOf(seen), formOf(card));
+    setSeen(card);
+    setForm(next.form);
+    setClashes((was) => [...new Set([...was, ...next.clashes])]);
+  }
+  /** What the form differs from: the card in the file, or an empty one. What was known beforehand counts as typed. */
+  const [blank] = useState(newForm);
+  const edited = changed(form, card === null ? blank : formOf(card));
+  const clashing = clashes.filter((key) => edited.includes(key));
   const [error, setError] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [why, setWhy] = useState('');
   const goesBack = card !== null && isReturn(card.stage, form.stage);
 
-  const dirty = snapshot(form) !== initial;
+  const dirty = edited.length > 0;
   useEffect(() => {
     setUnsaved(dirty);
     return () => setUnsaved(false);
@@ -160,16 +107,19 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
       setError(t('Pull requests are numbers, such as 14 or 14, 15.', 'Pull request\'ы - номера, например 14 или 14, 15.'));
       return;
     }
-    const { stage, estimate: _typed, pulls: _pulls, ...rest } = form;
-    // The estimate is sent only when touched, or every edited card would get an empty field in the file.
-    const touched = estimate !== (card?.estimate_tokens ?? null);
-    const relinked = JSON.stringify(pulls) !== JSON.stringify(card?.pull_requests ?? []);
-    const fields: CardFields = { ...rest, criteria: cleanCriteria(form.criteria), ...(touched ? { estimate_tokens: estimate } : {}), ...(relinked ? { pull_requests: pulls } : {}) };
-    const r = card === null ? await createCard(fields) : await updateCard(card.id, { ...fields, stage }, goesBack ? why : undefined);
+    if (card !== null && !dirty) {
+      onDone();
+      return;
+    }
+    const r = card === null ? await createCard({ title: form.title, ...patchOf(form, blank) }) : await updateCard(card.id, patchOf(form, formOf(card)), goesBack ? why : undefined);
     if (r.ok) {
       setUnsaved(false);
       onDone();
-    } else setError(r.message);
+      return;
+    }
+    // Both have changed one field: that message stands in the bar by itself.
+    const theirs = card === null ? undefined : r.fresh?.cards.find((c) => c.id === card.id);
+    setError(card !== null && theirs !== undefined && follow(form, formOf(card), formOf(theirs)).clashes.length > 0 ? null : r.message);
   };
 
   const gated = card !== null && form.stage !== 'inbox' && !hasCriteria({ criteria: cleanCriteria(form.criteria) });
@@ -201,11 +151,20 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
             {error}
           </p>
         ) : null}
+        {clashing.length > 0 ? (
+          <p className={`${styles.dialogError} ${styles.panelError}`} role="alert" data-kanban-clash="">
+            {t(
+              `Somebody else has changed this meanwhile: ${clashing.map(fieldName).join(', ')}. Save puts your version over theirs, Cancel shows theirs.`,
+              `Пока вы правили, это изменил кто-то ещё: ${clashing.map(fieldName).join(', ')}. "Сохранить" запишет ваше поверх, "Отмена" покажет новое.`,
+            )}
+          </p>
+        ) : null}
       </div>
 
       <CtbTextField
         label={t('Title', 'Название')}
         isRequired
+        autoFocus={card === null}
         value={form.title}
         onChange={(v) => {
           set('title', v);

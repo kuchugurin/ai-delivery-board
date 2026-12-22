@@ -103,7 +103,7 @@ The board checks these on every write through the API. "A human" is someone sign
    current number throws nothing out; it closes the entrance. **A human** changes the limit.
 3. **A new card** starts in Inbox.
 4. **Acceptance is a human act.** A card enters Release only from Verify and only with every criterion checked, and Retro
-   only from Release. Only **a human** moves cards into Release and Retro or out of them.
+   only from Release; from Retro it may step back to Release. Only **a human** moves cards into Release and Retro or out of them.
 
    One exception, which only **a human** can switch on for a project: with `accept_by: "word"` an agent may also move a card
    from Verify to Release if it quotes the human's word, up to 500 characters. The other conditions stay. The quote is kept
@@ -220,7 +220,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `git_changed`, `no_board` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `create_in_inbox`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `before_not_in_stage`, `source_immutable`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 
@@ -294,7 +294,8 @@ Every write to the board, every refusal at a gate (403, 422) and every attempt o
 - `actor` is `human` or `agent`; `agent` is `{name, model, session}` from the headers (section 7) or `null`.
 - `fields` are the names of changed fields. Values, titles and card texts are not logged.
 - `hash` is SHA-256 of the line together with `prev`, the previous hash. `GET …/activity` checks the chain and gives the
-  first broken line in `broken_at`. This reveals a later edit; it does not stop someone who can rewrite the whole file.
+  first broken line in `broken_at`. This reveals a later edit. It does not reveal lines
+  cut off the end and does not stop someone who can rewrite the whole file.
 - The board only appends to the file and never commits it itself. If the log cannot be written, the change is refused.
 - `take` and `leave` say who held a card; `fields: ["take_over"]` means it was taken from another agent.
 - Not logged: requests that never reach a gate (400, 401, 404, other 409, a foreign `Host` or `Origin`) and refusals in a project
@@ -309,7 +310,7 @@ numbers come from agent logs on this machine.
 
 | Agent | Log | What is taken |
 |---|---|---|
-| Claude Code | `~/.claude/projects/<folder>/*.jsonl` and subagents next to it | `usage` of each answer, once; fast mode is the model `<model>-fast` |
+| Claude Code | `~/.claude/projects/<folder>/*.jsonl` and subagents next to it | `usage` of each answer, once, also when a resumed session repeats it in another log; fast mode is the model `<model>-fast` |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl[.zst]` | growth of `total_token_usage`; `rate_limits` means a subscription |
 | opencode | `~/.local/share/opencode/opencode.db` | tokens and `cost` of each answer |
 
@@ -318,7 +319,7 @@ are read. Collect with the button on the Costs tab, `npm run usage:collect` or `
 
 ### Which card
 
-An agent touches a card when it writes to it through the connector or calls `/api/tenants/<project>/cards/K-NNN`. Tokens go to the card it touches **next**: work
+An agent touches a card when it takes it, writes to it or leaves it through the connector, or calls `/api/tenants/<project>/cards/K-NNN`. Tokens go to the card it touches **next**: work
 comes before the report about it. What is spent after the last touch goes to the last card. A session that touched no
 card counts as spend outside cards. This is a heuristic; it is most precise when the agent reports every step.
 
@@ -350,9 +351,11 @@ so a rule sets it: `{"harness": "claude-code", "projects": ["shop"], "from": "20
 For every open card and every agent, the first that exists:
 
 1. `estimate_tokens` of the card, split into token kinds like accepted cards of the same size;
-2. the median of accepted cards of the same size done by this agent, if there are at least 3;
+2. the median of accepted cards of the same size where this agent spent more than half of the tokens, if there are at least 3;
 3. the median of accepted cards of the same size, if there are at least 3;
 4. the median of all accepted cards.
+
+The median is taken of whole cards and then split into token kinds the way those cards are.
 
 `GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total`, `tracks` and
 `weeks` (spend by the week a session ended in, from its Monday). A card there has `section` and `accepted_at`: when it last

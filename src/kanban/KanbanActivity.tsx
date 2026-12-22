@@ -2,7 +2,7 @@
 // the agents did, what waits for your check, and where the rules said no. The full log, every write of a human or an agent and
 // every refusal, is one press away: it is the evidence, and nothing here deletes from it.
 import { useEffect, useState } from 'react';
-import { CtbEmptyState, CtbErrorState, CtbFieldInfo, CtbIcon, CtbLoadingState, CtbRadioGroup, CtbTable } from '../design-system';
+import { CTB_REGISTER_WINDOW_ROWS, CTB_TABLE_ROW_HEIGHT, CtbEmptyState, CtbErrorState, CtbFieldInfo, CtbIcon, CtbLoadingState, CtbRadioGroup, CtbTable } from '../design-system';
 import type { CtbTableColumn, CtbTableRowData } from '../design-system';
 import type { ActivityEntry } from '../api/client';
 import { localIso, placeTitle, stamp } from '../domain/board';
@@ -238,6 +238,8 @@ function Log({ entries, searched, intact }: { readonly entries: readonly Activit
         rows={rows}
         bodyScroll
         fitWidth
+        rowHeight={CTB_TABLE_ROW_HEIGHT}
+        windowRows={CTB_REGISTER_WINDOW_ROWS}
         emptyContent={<CtbEmptyState icon="shield" title={searched ? t('Nothing found', 'Ничего не найдено') : t('Nothing here yet', 'Пока пусто')} description={searched ? t('Clear the search to see everything.', 'Очистите поиск, чтобы увидеть всё.') : t('Every change to the board will be recorded here.', 'Здесь появится каждое изменение доски.')} />}
       />
     </>

@@ -1095,35 +1095,6 @@
     font-size: var(--font-size-100);
   }
 
-  .history {
-    font-size: var(--font-size-200);
-    color: var(--semantic-color-text-secondary);
-  }
-
-  .history summary {
-    cursor: pointer;
-    color: var(--semantic-color-text-primary);
-    font-weight: var(--font-weight-medium);
-  }
-
-  .history ol {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-25);
-    margin-block-start: var(--space-75);
-  }
-
-  .history li {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-200);
-  }
-
-  .historyAt {
-    font-variant-numeric: tabular-nums;
-    color: var(--semantic-color-text-muted);
-  }
-
   .dialogError {
     margin: 0;
     color: var(--semantic-color-status-critical-fg);

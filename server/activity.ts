@@ -3,7 +3,8 @@
 // everyone, and every refusal at a gate, and nothing in the product deletes from it.
 //
 // Lines are chained: `hash` covers the line and the previous hash, so an edited, removed or reordered line shows up in
-// `verifyChain`. It is tamper-EVIDENT, not tamper-proof: whoever can write the file can rebuild the whole chain.
+// `verifyChain`. It is tamper-EVIDENT, not tamper-proof: whoever can write the file can rebuild the whole chain, and lines
+// cut off the end leave a chain that is still whole.
 //
 // The agent names itself in headers (X-Agent-Name, X-Agent-Model, X-Agent-Session). The server cannot check that, and
 // says so in the contract. Card titles and texts are NOT logged: only field names, so the log leaks less than the board.

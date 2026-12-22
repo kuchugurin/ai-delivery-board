@@ -17,14 +17,14 @@ a tunnel or `--host`: it is a development server with one user and no access con
 | Somebody at your computer opens the address of the board | A browser gets nothing before the human has signed in: no cards, no project names, no files. When the session ends, the page is covered |
 | An agent accepts its own work, deletes or archives cards | These need a human session, unless you let agents accept on your word (see below). The code is one-time and printed to the terminal; five wrong tries change it and lock it for a minute. After that the human may switch on the device (a PIN, a finger or a face each time) or a password |
 | An agent weakens a card to pass a gate | It cannot lower the data class, make the task size smaller, change who says OK, or rewrite criteria once the card has been in Build |
-| Another site writes to the board through your browser | `Host` and `Origin` are checked, the session is a header and not a cookie, bodies must be JSON. The connector refuses every request that has an `Origin` |
+| Another site writes to the board through your browser | `Host` and `Origin` are checked, the session is a header and not a cookie, bodies must be JSON, and the page refuses to be shown inside another one. The connector refuses every request that has an `Origin` |
 | An agent reaches a project it does not work on | The connector's address opens one project |
 | Card text carries orders for an agent (prompt injection) | The contract calls card text data; the fields are listed in `untrusted_text`; the gates do not depend on what an agent believes |
 | A stranger's pull request passes for the work on a card | One from a fork is not matched by its title or branch, only by a number written on the card. Agents get no text from it |
 | Card text runs as code in the page | It is rendered as text; only `http` and `https` become links; project files open sandboxed |
 | Secrets leak through the file viewer | Env files, keys, credential files, hidden folders and anything outside the project are refused. The server gives out only the page itself, not the folder it runs from |
 | Sensitive cards or agent logs reach a public repository | The board checks what a commit or push carries and refuses if the repository is public or unknown |
-| History is quietly rewritten | The activity log is a hash chain and the What's new tab shows where it breaks |
+| History is quietly rewritten | The activity log is a hash chain and the What's new tab shows where it breaks. Lines cut off the end leave no trace in the file; commit the log, and git will show it |
 | A dependency or an action is hijacked | Exact versions from the lock file, audit in CI, actions pinned by commit, no secrets in CI |
 
 ## What they do not protect from

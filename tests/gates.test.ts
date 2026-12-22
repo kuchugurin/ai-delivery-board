@@ -116,14 +116,32 @@ describe('acceptance is a human act', () => {
   });
 
   it('stepping back to Plan does not open the criteria to an agent', () => {
+    // Also when the card came to the board in Build, and its history has only the move out of it.
     const b = card('build');
     moveCard(b, 'K-001', 'plan', null, NOW, AGENT);
-    expect(code(() => updateCard(b, 'K-001', { criteria: ['easier'] }, NOW, AGENT))).toBe('allowed');
+    expect(code(() => updateCard(b, 'K-001', { criteria: ['easier'] }, NOW, AGENT))).toBe('human_only');
+    expect(code(() => updateCard(card('plan'), 'K-001', { criteria: ['easier'] }, NOW, AGENT))).toBe('allowed');
     const c = card('plan');
     moveCard(c, 'K-001', 'build', null, NOW, AGENT);
     moveCard(c, 'K-001', 'plan', null, NOW, AGENT);
     expect(code(() => updateCard(c, 'K-001', { criteria: ['easier'] }, NOW, AGENT))).toBe('human_only');
     expect(code(() => updateCard(c, 'K-001', { criteria: ['easier'] }, NOW, HUMAN))).toBe('allowed');
+  });
+
+  it.each([
+    ['title', { title: 'another' }],
+    ['criteria', { criteria: [{ text: 'works', done: true }, { text: 'and this', done: true }] }],
+    ['record', { record: 'x' }],
+    ['task size', { track: 'full' }],
+    ['data class', { data_class: 'personal' }],
+    ['date', { date: '2026-01-01' }],
+  ])('accepted work is closed to an agent: %s', (_name, patch) => {
+    for (const stage of ['release', 'retro'] as const) expect(code(() => updateCard(card(stage), 'K-001', patch, NOW, AGENT))).toBe('human_only');
+  });
+
+  it('what lives after acceptance stays open: state, next, section, estimate, pull requests', () => {
+    const patch = { state: 'on the site', next: 'watch the errors', section: 'Shop', estimate_tokens: 5, pull_requests: [7] };
+    expect(updateCard(card('release'), 'K-001', patch, NOW, AGENT)).toMatchObject(patch);
   });
 
   it('a human who accepts by hand leaves no quote', () => {

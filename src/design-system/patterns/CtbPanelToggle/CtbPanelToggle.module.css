@@ -1,9 +1,0 @@
-@layer components {
-  /* Open/active state - visually detectable without relying on colour alone: a restrained active surface,
-     mirroring the accepted selected/active token. The combined attribute selector outranks CtbIconButton's own
-     resting `.button` background deterministically, and its `[data-hovered]` still wins on hover. */
-  .open[data-ctb='icon-button'] {
-    background: var(--semantic-color-surface-selected, var(--component-shell-nav-item-active-bg));
-    color: var(--semantic-color-text-primary);
-  }
-}

@@ -12,7 +12,7 @@ import type { Card, CardFields, StageId } from '../domain/board';
 import { t } from '../i18n';
 import { CanvasWorkspace } from '../workspace/CanvasWorkspace';
 import { CardMenu } from './CardMenu';
-import type { CardMenuHandle } from './CardMenu';
+import type { CardMenuHandle, Place } from './CardMenu';
 import { KanbanCard, markStyle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import { AcceptEditor } from './AcceptEditor';
@@ -91,6 +91,13 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
   const group = view.group === 'none' ? null : view.group;
   const rowOf = (card: Card): string => (group === null ? '' : card[group]);
   const cellOf = (row: string, stage: StageId): readonly Card[] => cells.get(`${row}|${stage}`) ?? [];
+
+  /** The order in a column by the keyboard: past the next card on the screen, whatever the filter hides between them. */
+  const placeOf = (card: Card): Place => {
+    const cell = cellOf(rowOf(card), card.stage);
+    const at = cell.findIndex((c) => c.id === card.id);
+    return { up: at > 0 ? cell[at - 1]?.id : undefined, down: at < 0 || at === cell.length - 1 ? undefined : (cell[at + 2]?.id ?? null) };
+  };
 
   /** What is under the pointer. We ask the DOM instead of computing rectangles: the canvas zooms and scrolls. */
   const targetAt = (clientX: number, clientY: number, moving: Card): DropTarget | null => {
@@ -352,7 +359,7 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
           </div>
         )}
       </div>
-      <CardMenu ref={menu} />
+      <CardMenu ref={menu} placeOf={placeOf} />
     </CanvasWorkspace>
   );
 }

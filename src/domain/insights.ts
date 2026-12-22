@@ -68,13 +68,16 @@ export const ABOVE = 2;
 export const WEEKS = 12;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** Accepted, with spend, and every model in it has a price: a sum with a hole in it would pull the usual cost down. */
+const countsAsUsual = (c: CardEconomics): boolean => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0 && !c.actual.unpriced;
+
 /** The usual cost of a card of this size, and of any size while its own has too little history. */
 export function usualOf(report: EconomicsReport): (card: Pick<CardEconomics, 'track'>) => number | null {
-  const done = report.cards.filter((c) => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0);
+  const done = report.cards.filter(countsAsUsual);
   const any = done.length >= MIN_HISTORY ? median(done.map((c) => c.actual.api_usd)) : null;
   return ({ track }) => {
     const own = report.tracks.find((s) => s.track === track);
-    return own && own.cards >= MIN_HISTORY ? own.median_api_usd : any;
+    return own && own.priced >= MIN_HISTORY ? own.median_api_usd : any;
   };
 }
 
@@ -139,7 +142,7 @@ export function insightsOf(report: EconomicsReport, agentId: string): Insights {
   const left = [...ahead.values()];
   const agent = report.config.agents.find((a) => a.id === agentId);
   const priced = agent !== undefined && report.config.models[agent.model] !== undefined;
-  const history = report.cards.filter((c) => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0);
+  const history = report.cards.filter(countsAsUsual);
   return {
     fates,
     sections: [...sections].map(([section, s]) => ({ section, ...s })).filter((s) => s.spent + s.ahead > 0).sort((a, b) => b.spent - a.spent || b.ahead - a.ahead),

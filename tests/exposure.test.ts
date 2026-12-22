@@ -125,6 +125,81 @@ describe('publishing sensitive data', () => {
     expect(await visibilityOf(['git@gitlab.example:a/b.git'], 'private', ask('private'))).toBe('private');
     expect(await visibilityOf(['git@github.com:a/b.git'], 'private', ask('public'))).toBe('public');
     expect(await visibilityOf([], null, ask('public'))).toBe('private');
-    expect(await visibilityOf(['C:/repos/b.git', '/srv/b.git'], null, ask('public'))).toBe('private');
+    expect(await visibilityOf(['C:/repos/b.git', '/srv/b.git'], null, ask('public'), 'win32')).toBe('private');
+  });
+
+  it.each([
+    ['github.com:acme/shop.git', 'public'],
+    ['ssh://github.com/acme/shop', 'public'],
+    ['GitHub.com:acme/shop', 'public'],
+    ['my-alias:acme/shop.git', 'unknown'],
+    ['ext::ssh host shop', 'unknown'],
+    ['//server/share/shop.git', 'unknown'],
+    ['file://server/share/shop.git', 'unknown'],
+    ['file:///srv/shop.git', 'private'],
+    ['../shop.git', 'private'],
+    ['./a:b/shop.git', 'private'],
+  ])('%s is %s: an address of another machine is not a folder on this disk', async (url, expected) => {
+    for (const platform of ['linux', 'win32'] as const) expect(await visibilityOf([url], null, () => Promise.resolve('public'), platform)).toBe(expected);
+  });
+
+  it('what an agent stages while GitHub is being asked is not committed', async () => {
+    addRemote(PUBLIC);
+    mkdirSync(join(root, 'repo', 'docs', 'pdlc', 'K-001'), { recursive: true });
+    writeFileSync(join(root, 'repo', 'docs', 'pdlc', 'K-001', 'threat-model.md'), 'threats and answers '.repeat(40));
+    await acceptedCard('repo', RECORD, { data_class: 'personal' });
+    stage('a.ts');
+    w.visibility = 'private';
+    w.during = () => stage('board/activity.jsonl');
+    const r = await commit();
+    expect([r.status, r.data.error?.code]).toEqual([409, 'git_changed']);
+    expect(g(join(root, 'repo'), 'log', '--format=%s')).toBe('init');
+  });
+
+  it('a push ends at the commit that was checked', async () => {
+    const repo = join(root, 'repo');
+    await call('POST', '/api/tenants/repo/cards', { card: { title: 'John Smith', data_class: 'personal' } });
+    g(repo, 'add', 'board/tasks.json');
+    g(repo, 'commit', '-qm', 'board');
+    addRemote(PUBLIC);
+    const { head } = await git();
+    w.during = () => {
+      stage('late.ts');
+      g(repo, 'commit', '-qm', 'late');
+      w.during = () => {};
+    };
+    expect((await call('POST', '/api/tenants/repo/push', { head })).status).toBe(200);
+    expect(g(w.base, '--git-dir=remote.git', 'log', '--format=%s', 'main')).toBe('board\ninit');
+    expect((await git()).ahead.map((c: { subject: string }) => c.subject)).toEqual(['late']);
+  });
+
+  it('a sensitive card is seen when git ignores the board: by its message and by its documents', async () => {
+    const repo = join(root, 'repo');
+    writeFileSync(join(repo, '.git', 'info', 'exclude'), 'board/\n');
+    addRemote(PUBLIC);
+    w.visibility = 'public';
+    mkdirSync(join(repo, 'docs', 'pdlc', 'K-001'), { recursive: true });
+    writeFileSync(join(repo, 'docs', 'pdlc', 'K-001', 'threat-model.md'), 'threats and answers '.repeat(40));
+    await acceptedCard('repo', RECORD, { data_class: 'personal' });
+    stage('a.ts');
+    expect((await commit()).data.error?.message).toContain('K-001');
+    // The same from a terminal, and then a push from the board.
+    g(repo, 'commit', '-qm', 'feat: K-001 statement import');
+    expect((await call('POST', '/api/tenants/repo/push', { head: (await git()).head })).data.error?.message).toContain('K-001');
+    g(repo, 'reset', '-q', '--hard', 'HEAD~1');
+    stage('docs/pdlc/K-001/threat-model.md');
+    g(repo, 'commit', '-qm', 'docs');
+    expect((await call('POST', '/api/tenants/repo/push', { head: (await git()).head })).data.error?.message).toContain('K-001');
+    expect(g(w.base, '--git-dir=remote.git', 'log', '--format=%s', 'main')).toBe('init');
+  });
+
+  it('a hook that refuses leaves the board as it was in the index', async () => {
+    const repo = join(root, 'repo');
+    await acceptedCard('repo', RECORD);
+    stage('a.ts');
+    writeFileSync(join(repo, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\necho "tests are red" >&2\nexit 1\n', { mode: 0o755 });
+    const r = await commit();
+    expect([r.status, r.data.error?.message]).toEqual([422, expect.stringContaining('tests are red')]);
+    expect(g(repo, 'diff', '--cached', '--name-only')).toBe('a.ts');
   });
 });

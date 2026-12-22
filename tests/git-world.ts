@@ -46,9 +46,11 @@ export async function openRepo() {
   const root = join(base, 'projects');
   const repo = join(root, 'repo');
   const { sessions, token } = signedIn();
-  const world = { base, root, repo, visibility: 'private' as Visibility, asked: [] as string[] };
+  /** `during` runs while GitHub is being asked: what an agent does in those seconds. */
+  const world = { base, root, repo, visibility: 'private' as Visibility, asked: [] as string[], during: () => {} };
   const visibility = (name: string) => {
     world.asked.push(name);
+    world.during();
     return Promise.resolve(world.visibility);
   };
   const server: Server = createServer(createApiHandler(new Store(root), { sessions, visibility }));

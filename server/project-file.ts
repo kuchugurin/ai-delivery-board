@@ -3,6 +3,8 @@
 // THREATS
 //   - leaving the project folder (`..`, an absolute path, a link that leads outside): the path is checked AFTER links are
 //     resolved, and the real file must lie in the real project folder;
+//   - other names of the same file, which Windows has: a short one (`ENV~1`) is turned into the full name before the rules
+//     look at it, and a colon (`notes.md::$DATA`) is refused;
 //   - secrets: hidden files and folders (`.env`, `.git`, `.claude`, `.ssh`, everything with a leading dot except
 //     `.github`), env files under any name (`prod.env`), keys and stores by extension, credential files by name, and any
 //     text file that contains a private key;
@@ -66,13 +68,15 @@ export function projectFile(projectDir: string, rel: string | null): ProjectFile
   }
   const segments = path.split('/').filter((s) => s !== '');
   if (segments.some((s) => s === '..' || s === '.')) throw new Refusal('file_outside', t('Leaving the project folder (`..`) is not allowed.', 'Выход из папки проекта (`..`) не открывается.'), 403);
-  const root = realpathSync(resolve(projectDir));
-  const ofTheBoard = root === realpathSync(process.cwd());
+  if (process.platform === 'win32' && path.includes(':')) throw new Refusal('file_path', t('The file path cannot be read.', 'Путь к файлу не читается.'), 400);
+  // `native` asks the system for the real name; the plain function leaves a short name as it was typed.
+  const root = realpathSync.native(resolve(projectDir));
+  const ofTheBoard = root === realpathSync.native(process.cwd());
   denyByName(segments, ofTheBoard);
 
   let real: string;
   try {
-    real = realpathSync(resolve(root, ...segments));
+    real = realpathSync.native(resolve(root, ...segments));
   } catch {
     throw new Refusal('file_missing', t(`The project has no file ${segments.join('/')}.`, `В проекте нет файла ${segments.join('/')}.`), 404);
   }

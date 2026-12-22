@@ -77,6 +77,18 @@ Something went wrong? See [If something is wrong](docs/wiki/en/first-steps.md#if
   accepted work and how much past it, which cards are dearer than usual, and what the open ones will cost with each agent.
 - **English and Russian**, switched in the header.
 
+## No board yet? Start with a table
+
+The same approach as an Excel file: [ai-delivery-board-en.xlsx](docs/excel/ai-delivery-board-en.xlsx?raw=true). One table holds
+the tasks: what you accept each by and how you check, the date it reached a stage, what you got and who accepted it. A return is a
+row of its own with a reason, the spend is one number a month. A kanban builds itself from this and shows which cards wait for a
+person; two more sheets count the price of an accepted task, the share of fixes in it and what changed since last month. It comes
+with a filled example; nothing to install, no macros. A stage takes a date by the same rules: no criterion, no further than Inbox;
+nobody has accepted, no Release.
+
+What it cannot do: stop someone who pastes over a cell, share the work between agents and read what they spent. That is what the
+board is for.
+
 ## Settings
 
 - **Projects in another folder.** The board lists the folders next to its own. To name their root yourself:
@@ -112,10 +124,17 @@ templates/pdlc/      artifact templates
 
 ## License
 
-[Sustainable Use License 1.0](LICENSE). In short, and the license text decides:
+[Functional Source License 1.1](LICENSE), FSL-1.1-ALv2. In short, and the license text decides.
 
-- **You may** use the board at work and at home, change it, and pass it on free of charge.
-- **You may not** sell it, whole or in part, or build it into a paid product or service for others.
+**You may:**
 
-The source is open to read and change, but this is not an "open source" license as the OSI defines it. What you make with the
+- use the board at work and at home, for any number of projects and people;
+- read the code, change it and pass it on, changed or not, together with the license and the copyright line;
+- set it up and adapt it for a client who works with it, also for pay;
+- use it in teaching and research that are not commercial.
+
+**You may not** offer it to others in a paid product or service that takes the place of the board or does much the same.
+
+**Two years after a version comes out** it becomes open source under Apache 2.0, and this limit is gone. Until then the board is
+"fair source": the code is public, but this is not an "open source" license as the OSI defines it. What you make with the
 board, your cards, documents and code, is yours. The npm packages it uses keep their own licenses.

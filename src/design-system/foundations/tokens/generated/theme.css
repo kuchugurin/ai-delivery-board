@@ -13,6 +13,7 @@
     --color-neutral-300: #bcc3c7;
     --color-neutral-400: #a1a9af;
     --color-neutral-500: #68757f;
+    --color-neutral-550: #5c6872;
     --color-neutral-600: #4e565c;
     --color-neutral-700: #363c41;
     --color-neutral-800: #262b2e;
@@ -117,8 +118,8 @@
     --semantic-color-surface-disabled: var(--color-neutral-100);
     --semantic-color-overlay-backdrop: rgba(22, 25, 27, 0.45);
     --semantic-color-text-primary: var(--color-neutral-900);
-    --semantic-color-text-secondary: var(--color-neutral-500);
-    --semantic-color-text-muted: var(--color-neutral-400);
+    --semantic-color-text-secondary: var(--color-neutral-600);
+    --semantic-color-text-muted: var(--color-neutral-550);
     --semantic-color-text-disabled: var(--color-neutral-300);
     --semantic-color-text-inverse: var(--color-neutral-0);
     --semantic-color-link: var(--color-blue-700);
@@ -167,7 +168,6 @@
     --component-button-font-weight: var(--font-weight-medium);
     --component-icon-button-size: var(--size-control-md);
     --component-icon-button-radius: var(--radius-md);
-    --component-icon-button-icon-size: var(--size-icon-md);
     --component-icon-button-rest-bg: var(--semantic-color-surface);
     --component-icon-button-rest-fg: var(--semantic-color-text-secondary);
     --component-icon-button-hover-bg: var(--semantic-color-surface-hover);
@@ -183,7 +183,6 @@
     --component-field-font-size: var(--font-size-300);
     --component-field-label-weight: var(--font-weight-medium);
     --component-textarea-min-height: 64px;
-    --component-select-popover-gap: var(--space-50);
     --component-select-popover-max-height: 288px;
     --component-date-picker-cell-size: var(--size-control-md);
     --component-date-picker-popover-gap: var(--space-50);
@@ -193,8 +192,6 @@
     --component-switch-width: 32px;
     --component-switch-height: 18px;
     --component-switch-thumb: 14px;
-    --component-breadcrumbs-gap: var(--space-50);
-    --component-breadcrumbs-font-size: var(--font-size-300);
     --component-tabs-height: var(--size-control-lg);
     --component-tabs-padding-x: var(--space-150);
     --component-tabs-gap: var(--space-50);
@@ -206,11 +203,6 @@
     --component-table-cell-padding-x: var(--space-150);
     --component-table-font-size: var(--font-size-300);
     --component-table-row-height: 36px;
-    --component-badge-padding-x: var(--space-75);
-    --component-badge-padding-y: var(--space-25);
-    --component-badge-radius: var(--radius-sm);
-    --component-badge-font-size: var(--font-size-100);
-    --component-badge-font-weight: var(--font-weight-medium);
     --component-tooltip-bg: var(--semantic-color-surface-elevated);
     --component-tooltip-fg: var(--semantic-color-text-primary);
     --component-tooltip-border: var(--semantic-color-border-default);
@@ -230,8 +222,6 @@
     --component-empty-state-fg: var(--semantic-color-text-secondary);
     --component-empty-state-gap: var(--space-150);
     --component-loading-state-fg: var(--semantic-color-text-muted);
-    --component-loading-state-track: var(--semantic-color-surface-secondary);
-    --component-loading-state-indicator: var(--semantic-color-border-strong);
     --component-error-state-fg: var(--semantic-color-status-critical-fg);
     --component-error-state-bg: var(--semantic-color-status-critical-bg);
     --component-error-state-border: var(--semantic-color-status-critical-border);
@@ -239,25 +229,11 @@
     --component-canvas-dot-color: var(--semantic-color-canvas-grid);
     --component-canvas-dot-step: 22px;
     --component-canvas-dot-size: 1px;
-    --component-shell-rail-width-expanded: 248px;
     --component-shell-context-row-height: 44px;
     --component-shell-context-row-border: var(--semantic-color-border-subtle);
     --component-shell-control-lane-height: var(--component-shell-context-row-height);
-    --component-shell-nav-item-height: var(--size-control-lg);
-    --component-shell-nav-item-radius: var(--radius-md);
-    --component-shell-nav-item-gap: var(--space-25);
-    --component-shell-nav-item-padding-x: var(--space-100);
-    --component-shell-nav-section-gap: var(--space-200);
-    --component-shell-nav-section-label-fg: var(--semantic-color-text-muted);
-    --component-shell-nav-item-fg: var(--semantic-color-text-secondary);
-    --component-shell-nav-item-active-fg: var(--semantic-color-text-primary);
-    --component-shell-nav-item-active-bg: var(--semantic-color-surface-secondary);
-    --component-shell-nav-item-hover-bg: var(--semantic-color-surface-hover);
     --component-shell-workspace-inset-x: var(--space-300);
-    --component-shell-workspace-inset-top: var(--space-300);
-    --component-shell-workspace-max-width: 1120px;
     --component-shell-breadcrumb-tabs-gap: var(--space-100);
-    --component-shell-separator: var(--semantic-color-border-subtle);
     --component-shell-panel-width-min: 320px;
     --component-shell-panel-width-default: 400px;
     --component-shell-panel-width-max: 960px;
@@ -272,7 +248,6 @@
     --component-shell-window-bg: var(--semantic-color-surface-elevated);
     --component-shell-window-border: var(--semantic-color-border-default);
     --component-shell-window-head-height: var(--component-shell-control-lane-height);
-    --component-shell-window-min-height: 200px;
     --component-shell-window-grip-fg: var(--semantic-color-text-muted);
     --component-shell-window-resizer-hit: var(--space-100);
   }

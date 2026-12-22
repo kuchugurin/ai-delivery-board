@@ -18,6 +18,24 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
   yours that moves cards through the API without the connector has to send `reason`, or it gets `return_reason_required`.
 - **Costs answer questions**: what an accepted task usually costs, where the money went (accepted, waiting for you, in work,
   outside cards, thrown away), what each section and week took, what is dearer than usual. Cards and agents have views of their own.
+- **An Excel template**, for a team that does not need the board yet: a kanban that builds
+  itself from one table with the tasks, the date each reached a stage and the spend of each month; analytics, what changed since last month, and a
+  filled example. The link is in the README.
+- **A new license**: [FSL-1.1-ALv2](LICENSE) instead of the Sustainable Use License. Work and home use stays free, setting the board
+  up for a client is allowed in so many words, and each version becomes Apache 2.0 two years after it comes out. Version 0.1.0
+  stays under its old license.
+- **Grey text is easier to read** in both themes: at least 4.5 to 1 against every background it stands on.
+- **You and an agent on one card**: the form sends only what you changed and follows the agent in the rest. If both changed the
+  same field, it says which one before anything is overwritten.
+- **The board refreshes itself** every half a minute while you look at it, also when git has brought back an older file. If it
+  cannot be read, the page says so.
+- **Nothing typed is lost**: with an unsaved form the project, the language and the tab do not go away without a word.
+- **Keyboard**: Enter opens a card and takes you into its window, Escape brings you back. The menu of a card also moves it up and
+  down in its column.
+- **Spend is counted more exactly**: an answer that Claude Code repeats in the log of a resumed session is counted once. Press
+  **Count again** once: the numbers may become a little lower. A forecast for an agent looks at the cards where it did most of the work.
+- **Commit and push look closer** at what would become public: repositories behind an ssh alias or a network folder, cards the
+  commit itself belongs to, and what an agent stages while the check is running.
 - **The list has groups**: from what waits for your OK down to what is done, or by section, size or person. A heading folds its
   group; empty and repeating values are gone.
 - **Projects in the guide**, and a new folder is under the pencil without reloading the page.

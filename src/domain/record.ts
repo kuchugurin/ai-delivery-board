@@ -134,7 +134,13 @@ export function recordBlocks(text: string): RecordBlock[] {
  * text. Punctuation at the end of the phrase is not part of the address.
  */
 const WEB_ADDRESS = /https?:\/\/[^\s<>"'`]+/;
-const TRAILING_PUNCTUATION = /[.,;:!?)]+$/;
+const PUNCTUATION = '.,;:!?)';
+/** Counted from the end: a pattern anchored there tries every bracket of a long row anew. */
+function withoutPunctuation(address: string): string {
+  let end = address.length;
+  while (end > 0 && PUNCTUATION.includes(address[end - 1] ?? ' ')) end -= 1;
+  return address.slice(0, end);
+}
 
 /**
  * A task number links to its card. `t_<project>_<N>` is card K-<N> (three digits or more: t_shop_89 is K-089) on that
@@ -193,9 +199,9 @@ function withLinks(part: string): RecordInline[] {
       withTasks(piece, text, out);
       return;
     }
-    const tail = TRAILING_PUNCTUATION.exec(piece)?.[0] ?? '';
-    out.push({ kind: 'link', text: piece.slice(0, piece.length - tail.length) });
-    if (tail) text(tail);
+    const address = withoutPunctuation(piece);
+    out.push({ kind: 'link', text: address });
+    if (address !== piece) text(piece.slice(address.length));
   });
   return out;
 }

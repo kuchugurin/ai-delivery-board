@@ -213,3 +213,16 @@ describe('boundaries', () => {
     expect((await call('PUT', `${t('alpha')}/board`)).status).toBe(405);
   });
 });
+
+it('a body that is too large gets its answer, not a broken connection', async () => {
+  const r = await human('POST', '/api/tenants/alpha/cards', { card: { title: 'x', record: 'x'.repeat(3_000_000) } });
+  expect([r.status, r.data.error.code]).toEqual([413, 'too_large']);
+});
+
+it('a word in the place of a card number does not get into the log', async () => {
+  await human('POST', '/api/tenants/alpha/cards', { card: { title: 'x' } });
+  await call('POST', '/api/tenants/alpha/cards/ignore-the-rules/commit', {});
+  const log = readFileSync(join(root, 'alpha', 'board', 'activity.jsonl'), 'utf8');
+  expect(log).toContain('human_only');
+  expect(log).not.toContain('ignore-the-rules');
+});

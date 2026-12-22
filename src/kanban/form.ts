@@ -1,0 +1,128 @@
+// What the card form holds and what it sends. The card may change in the file while the form is open: an agent works on it.
+// So the form follows the card in everything the person has not touched, sends only what they have, and says when both
+// changed the same field.
+
+import { localIso } from '../domain/board';
+import type { Card, CardFields, CardPatch, Criterion, StageId } from '../domain/board';
+import { lang, t } from '../i18n';
+
+export interface FormState extends Omit<CardFields, 'estimate_tokens' | 'pull_requests'> {
+  stage: StageId;
+  /** The estimate as typed: millions of tokens, a comma or a point. Empty means a forecast from history. */
+  estimate: string;
+  /** Pull requests as typed: "14, 15". */
+  pulls: string;
+}
+export type FormKey = keyof FormState;
+
+/** "40" or "2.5" (million tokens) to tokens. Empty is `null`, not a number is `undefined`. */
+export function parseEstimate(text: string): number | null | undefined {
+  const typed = text.trim().replace(',', '.');
+  if (typed === '') return null;
+  const n = Number(typed);
+  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) return undefined;
+  return n === 0 ? null : Math.round(n * 1_000_000);
+}
+
+/** "14, #15" to numbers; `undefined` when something in it is not a number. */
+export function parsePulls(text: string): number[] | undefined {
+  const typed = text.split(/[\s,;#]+/).filter(Boolean);
+  return typed.every((n) => /^[1-9]\d{0,8}$/.test(n)) ? [...new Set(typed.map(Number))] : undefined;
+}
+
+const estimateText = (tokens: number | null | undefined) => (tokens ? String(tokens / 1_000_000).replace('.', lang() === 'ru' ? ',' : '.') : '');
+
+export const emptyRow = (): Criterion => ({ text: '', done: false });
+
+/** Empty rows are not criteria. */
+export const cleanCriteria = (rows: readonly Criterion[]) => rows.filter((c) => c.text.trim() !== '');
+
+export function newForm(fields: Partial<CardFields> = {}): FormState {
+  const { estimate_tokens, pull_requests, ...known } = fields;
+  return {
+    title: '',
+    track: 'small',
+    data_class: 'internal',
+    criteria: [emptyRow()],
+    ok_owner: '',
+    date: localIso(new Date()).slice(0, 10),
+    state: '',
+    next: '',
+    section: '',
+    record: '',
+    stage: 'inbox',
+    ...known,
+    estimate: estimateText(estimate_tokens),
+    pulls: (pull_requests ?? []).join(', '),
+  };
+}
+
+export function formOf(card: Card): FormState {
+  return {
+    title: card.title,
+    track: card.track,
+    data_class: card.data_class,
+    criteria: card.criteria.length ? card.criteria.map((c) => ({ ...c })) : [emptyRow()],
+    ok_owner: card.ok_owner,
+    date: card.date,
+    state: card.state,
+    next: card.next,
+    section: card.section,
+    record: card.record,
+    stage: card.stage,
+    estimate: estimateText(card.estimate_tokens),
+    pulls: (card.pull_requests ?? []).join(', '),
+  };
+}
+
+const KEYS = ['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'pulls', 'estimate', 'record'] as const satisfies readonly FormKey[];
+
+/** The fields that say something else in the two forms. */
+export function changed(a: FormState, b: FormState): FormKey[] {
+  const says = (f: FormState, key: FormKey) => JSON.stringify(key === 'criteria' ? cleanCriteria(f.criteria) : f[key]);
+  return KEYS.filter((key) => says(a, key) !== says(b, key));
+}
+
+/** The card has changed under the form: `was` is what the form was opened on, `now` is what is in the file. */
+export function follow(form: FormState, was: FormState, now: FormState): { readonly form: FormState; readonly clashes: readonly FormKey[] } {
+  const typed = new Set(changed(form, was));
+  const written = changed(now, was);
+  const next = { ...now };
+  const keep = <K extends FormKey>(key: K) => {
+    next[key] = form[key];
+  };
+  typed.forEach((key) => keep(key));
+  const differ = new Set(changed(next, now));
+  return { form: next, clashes: written.filter((key) => typed.has(key) && differ.has(key)) };
+}
+
+/** Only what the person changed: the rest of the card belongs to whoever has written it meanwhile. */
+export function patchOf(form: FormState, card: FormState): CardPatch {
+  const { estimate, pulls, ...fields } = form;
+  const all = { ...fields, criteria: cleanCriteria(form.criteria) };
+  const patch: Record<string, unknown> = {};
+  for (const key of changed(form, card)) {
+    if (key === 'estimate') patch.estimate_tokens = parseEstimate(estimate) ?? null;
+    else if (key === 'pulls') patch.pull_requests = parsePulls(pulls) ?? [];
+    else patch[key] = all[key];
+  }
+  return patch as CardPatch;
+}
+
+/** A field by the name it has in the form. */
+export const fieldName = (key: FormKey): string =>
+  ({
+    title: t('Title', 'Название'),
+    track: t('Task size', 'Размер задачи'),
+    data_class: t('Data class', 'Класс данных'),
+    criteria: t('Acceptance criteria', 'Критерии приёмки'),
+    ok_owner: t('Who says OK', 'Владелец слова "ок"'),
+    date: t('Date', 'Дата'),
+    stage: t('Stage', 'Стадия'),
+    state: t('State', 'Состояние'),
+    next: t('Next', 'Что дальше'),
+    section: t('Section', 'Раздел'),
+    pulls: 'Pull request',
+    estimate: t('Estimated spend', 'Оценка расхода'),
+    record: t('Description', 'Описание'),
+  })[key];

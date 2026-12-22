@@ -151,7 +151,7 @@ export function CostsOverview({ report, agent }: { readonly report: EconomicsRep
       />
     );
   }
-  const sizes = report.tracks.filter((s) => s.cards >= MIN_HISTORY);
+  const sizes = report.tracks.filter((s) => s.priced >= MIN_HISTORY);
   return (
     <div className={styles.overview}>
       <dl className={styles.figures}>

@@ -8,6 +8,8 @@ import { t } from '../src/i18n/index.ts';
 export type Json = Record<string, unknown>;
 
 const MAX_BODY = 1_000_000;
+/** A body that is too large is read to its end and thrown away, or the refusal would never arrive; but not without a limit. */
+const MAX_DRAIN = 50 * MAX_BODY;
 
 export function send(res: ServerResponse, status: number, data: Json, headers: Record<string, string> = {}): void {
   const body = JSON.stringify(data);
@@ -34,8 +36,9 @@ export function readBody(req: IncomingMessage): Promise<Json> {
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
       if (size > MAX_BODY) {
+        chunks.length = 0;
         reject(new Refusal('too_large', t('The request body is larger than 1 MB.', 'Тело запроса больше 1 МБ.'), 413));
-        req.destroy();
+        if (size > MAX_DRAIN) req.destroy();
       } else chunks.push(chunk);
     });
     req.on('end', () => {
