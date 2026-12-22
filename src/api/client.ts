@@ -1,0 +1,122 @@
+// The board API client, the only way to the network in the app. The answer is either data or an `ApiError` with a sentence
+// for the screen and, when a write is refused, the fresh board from the file. Writes carry the session of the signed-in human.
+import type { AcceptMode, Board, Card, CardFields, CardPatch, ShelfId, StageId, WipStage } from '../domain/board';
+import { lang, t } from '../i18n';
+import type { DeviceAnswer, NewDevice } from './device';
+import { askToSignIn, keepSession, sessionToken } from './session';
+import type { ActivityEntry, ActivityReport } from '../../server/activity';
+import type { BoardMeta } from '../../server/store';
+import type { ListedTenant as TenantInfo } from '../../server/project-list';
+import type { CommitState, GitView } from '../../server/git';
+import type { Held } from '../../server/claims';
+import type { PullRef, PullsReport } from '../../server/pulls';
+import type { EconomicsReport } from '../domain/economics';
+import type { CollectReport } from '../../server/usage/collect';
+import type { SignInWays } from '../../server/sign-in';
+
+export type { ActivityEntry, ActivityReport, BoardMeta, CollectReport, CommitState, EconomicsReport, GitView, Held, PullRef, PullsReport, SignInWays, TenantInfo };
+
+export interface BoardPayload {
+  readonly board: Board;
+  readonly meta: BoardMeta;
+  readonly git: GitView;
+  /** Cards an agent is working on right now. */
+  readonly claims: Readonly<Record<string, Held>>;
+  /** What git did, for a commit or a push. */
+  readonly said?: string;
+}
+
+export interface TenantsPayload {
+  readonly projects_root: string;
+  readonly board_file: string;
+  readonly tenants: TenantInfo[];
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+    readonly payload: Partial<BoardPayload>,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  const token = sessionToken();
+  try {
+    res = await fetch(path, {
+      method,
+      headers: {
+        'Accept-Language': lang(),
+        ...(token === null ? {} : { 'X-Kanban-Session': token }),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(t('The board server does not answer. Is it running?', 'Сервер доски не отвечает. Он запущен?'), 0, 'network', {});
+  }
+  const data = (await res.json().catch(() => null)) as (T & { error?: { code: string; message: string } }) | null;
+  if (!res.ok || data === null) {
+    const error = data?.error;
+    // A late refusal of an old session must not end the new one.
+    if (error?.code === 'sign_in_required' && sessionToken() === token) {
+      keepSession(null);
+      askToSignIn();
+    }
+    throw new ApiError(
+      error?.message ?? t(`The server answered ${res.status}`, `Ответ сервера ${res.status}`),
+      res.status,
+      error?.code ?? 'http',
+      (data ?? {}) as Partial<BoardPayload>,
+    );
+  }
+  return data;
+}
+
+const tenantPath = (tenant: string) => `/api/tenants/${encodeURIComponent(tenant)}`;
+const cardPath = (tenant: string, id: string) => `${tenantPath(tenant)}/cards/${encodeURIComponent(id)}`;
+
+export const api = {
+  session: () => request<{ signed_in: boolean }>('GET', '/api/session'),
+  signIn: (proof: { code: string } | { password: string } | { device: DeviceAnswer }) => request<{ signed_in: boolean; token: string }>('POST', '/api/session', proof),
+  signInWays: () => request<SignInWays>('GET', '/api/sign-in'),
+  signInChallenge: () => request<{ challenge: string }>('POST', '/api/sign-in/challenge', {}),
+  setPassword: (password: string) => request<SignInWays>('PUT', '/api/sign-in/password', { password }),
+  dropPassword: () => request<SignInWays>('DELETE', '/api/sign-in/password'),
+  addDevice: (device: NewDevice) => request<SignInWays>('POST', '/api/sign-in/devices', device),
+  dropDevice: (id: string) => request<SignInWays>('DELETE', `/api/sign-in/devices/${id}`),
+  signOut: () => request<{ signed_in: boolean }>('DELETE', '/api/session'),
+  activity: (tenant: string) => request<{ activity: ActivityReport }>('GET', `${tenantPath(tenant)}/activity`),
+  createArtifacts: (tenant: string, id: string) => request<BoardPayload>('POST', `${cardPath(tenant, id)}/artifacts`, {}),
+  tenants: () => request<TenantsPayload>('GET', '/api/tenants'),
+  setListed: (tenant: string, listed: boolean) => request<TenantsPayload>('PATCH', tenantPath(tenant), { listed }),
+  board: (tenant: string) => request<BoardPayload>('GET', `${tenantPath(tenant)}/board`),
+  createCard: (tenant: string, version: number, card: Partial<CardFields>) =>
+    request<BoardPayload & { readonly card: Card }>('POST', `${tenantPath(tenant)}/cards`, { base_version: version, card }),
+  updateCard: (tenant: string, version: number, id: string, patch: CardPatch) =>
+    request<BoardPayload>('PATCH', cardPath(tenant, id), { base_version: version, patch }),
+  moveCard: (tenant: string, version: number, id: string, stage: StageId, beforeId: string | null) =>
+    request<BoardPayload>('POST', `${cardPath(tenant, id)}/move`, { base_version: version, stage, before_id: beforeId }),
+  shelveCard: (tenant: string, version: number, id: string, shelf: ShelfId, reason: string | null) =>
+    request<BoardPayload>('POST', `${cardPath(tenant, id)}/shelve`, { base_version: version, shelf, reason }),
+  restoreCard: (tenant: string, version: number, id: string) =>
+    request<BoardPayload>('POST', `${cardPath(tenant, id)}/restore`, { base_version: version }),
+  deleteCard: (tenant: string, version: number, id: string) =>
+    request<BoardPayload>('DELETE', `${cardPath(tenant, id)}?base_version=${version}`),
+  setWip: (tenant: string, version: number, stage: WipStage, limit: number) =>
+    request<BoardPayload>('PATCH', `${tenantPath(tenant)}/wip`, { base_version: version, stage, limit }),
+  setAcceptMode: (tenant: string, version: number, mode: AcceptMode) =>
+    request<BoardPayload>('PATCH', `${tenantPath(tenant)}/acceptance`, { base_version: version, accept_by: mode }),
+  commit: (tenant: string, id: string, index: string, head: string | null) =>
+    request<BoardPayload>('POST', `${cardPath(tenant, id)}/commit`, { index, head }),
+  push: (tenant: string, head: string | null) => request<BoardPayload>('POST', `${tenantPath(tenant)}/push`, { head }),
+  pulls: (tenant: string) => request<{ pulls: PullsReport }>('GET', `${tenantPath(tenant)}/pulls`),
+  freeCard: (tenant: string, id: string) => request<BoardPayload>('DELETE', `${cardPath(tenant, id)}/claim`),
+  economics: (tenant: string) => request<{ report: EconomicsReport }>('GET', `${tenantPath(tenant)}/economics`),
+  collectUsage: () => request<{ collected: CollectReport }>('POST', '/api/usage/collect', {}),
+};

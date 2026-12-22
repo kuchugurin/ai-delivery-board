@@ -1,0 +1,403 @@
+@layer components {
+  .scroll {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-family-sans);
+    font-size: var(--component-table-font-size);
+    color: var(--semantic-color-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .columnHeader {
+    /* CONTAINING BLOCK FOR THE HIDDEN LABEL — prevents the page from growing wider. `.srOnlyLabel` is absolutely
+       positioned; without a positioned ancestor its containing block is the INITIAL one, the window, and the
+       `overflow` of the table's scrolling wrapper does not clip it. It stays at its absolute coordinate and stretches
+       `documentElement`: the WHOLE PAGE starts to scroll together with the rail and the header. Visible only when the
+       table is wider than the window AND has a column with a hidden label. */
+    position: relative;
+    text-align: left;
+    color: var(--component-table-heading-fg);
+    font-weight: var(--component-table-heading-weight);
+    padding: var(--component-table-cell-padding-y) var(--component-table-cell-padding-x);
+    border-bottom: var(--border-width-thick) solid var(--component-table-heading-border);
+    white-space: nowrap;
+    cursor: default;
+  }
+  .columnHeader[data-allows-sorting='true'] {
+    cursor: pointer;
+  }
+  /* Opt-in per column (`labelWrap`): the header may take a second line. For tables whose tracks are flexible so
+     the register fits its container — there a one-line header holds the track open at its own text width. */
+  .columnHeader[data-label-wrap='true'] {
+    /* pre-line: a line break in the name is a line break too ("Claude Code⏎Opus 5.5⏎subscription"). */
+    white-space: pre-line;
+  }
+  .columnHeader[data-label-wrap='true'] .columnInner {
+    align-items: flex-start;
+  }
+  .columnHeader[data-align='end'] {
+    text-align: right;
+  }
+  .columnHeader[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .columnInner {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-50);
+  }
+
+  /* `labelHidden` columns: the label stays in the DOM and the accessibility tree (so the column is announced and
+     the header is never empty) but paints nothing and contributes no intrinsic width, letting an icon-only
+     action column be sized by its declared `width`. The clip technique is deliberate — `display: none` /
+     `visibility: hidden` would strip the name from assistive technology. */
+  .srOnlyLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* A column header in TWO lines: the name on top, the count under it. On one line the count takes track width from
+     the name, and narrow columns break into syllables. The name comes first because columns with a count are a
+     minority: a count on top would push their names to the second line, out of the common row. Alignment is inherited
+     from the column: numeric headers are right-aligned, and the count with them. */
+  .columnStack {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-inline-size: 0;
+  }
+  .columnHeader[data-align='end'] .columnStack {
+    align-items: flex-end;
+  }
+
+  /* The count: quieter and smaller than the name, with tabular figures so that neighbouring columns do not twitch when
+     it changes. Not a badge: it is a label, not a state. */
+  .columnCount {
+    color: var(--semantic-color-text-muted);
+    font-size: var(--font-size-100);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--font-line-height-tight);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* COLUMN GROUP (`group`): a strip above the names of neighbouring columns. The strip of each column takes its whole
+     width, so the strips of one group join into one cell; at the edges of a group there is a gap, so that two groups
+     in a row do not merge. The label is in the first column. In a table with groups all column names stand at the
+     bottom of the header. */
+  .table[data-ctb-grouped] .columnHeader {
+    vertical-align: bottom;
+  }
+  .columnHeader[data-group] {
+    padding-block-start: calc(var(--component-table-cell-padding-y) * 2 + var(--space-300));
+  }
+  .columnGroup {
+    position: absolute;
+    inset-block-start: var(--component-table-cell-padding-y);
+    inset-inline: 0;
+    display: flex;
+    align-items: center;
+    block-size: var(--space-300);
+    padding-inline: var(--component-table-cell-padding-x);
+    border-bottom: var(--border-width-hair) solid var(--semantic-color-border-default);
+    color: var(--component-table-heading-fg);
+    font-weight: var(--component-table-heading-weight);
+    text-align: start;
+    white-space: nowrap;
+  }
+  .columnHeader[data-group~='start'] .columnGroup {
+    inset-inline-start: var(--space-75);
+    padding-inline-start: calc(var(--component-table-cell-padding-x) - var(--space-75));
+  }
+  .columnHeader[data-group~='end'] .columnGroup {
+    inset-inline-end: var(--space-75);
+  }
+
+  .sortIcon {
+    color: var(--semantic-color-text-muted);
+  }
+
+  .row {
+  }
+  .row[data-hovered] {
+    background: var(--semantic-color-surface-hover);
+  }
+  .row[data-selected] {
+    background: var(--semantic-color-surface-selected);
+  }
+  .row[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .cell {
+    padding: var(--component-table-cell-padding-y) var(--component-table-cell-padding-x);
+    border-bottom: var(--border-width-hair) solid var(--component-table-row-border);
+    color: var(--semantic-color-text-primary);
+    vertical-align: middle;
+  }
+  .cell[data-align='end'] {
+    text-align: right;
+  }
+
+  /* Structure, not decoration. A dense register was hard to track across because every column read with the
+     same weight and the rows were separated by an almost-invisible line: the eye had no anchor and no rhythm.
+     Three restrained rules fix that without adding zebra striping, vertical grid lines or an outer frame —
+     all three remain prohibited for this primitive:
+       1. the ROW HEADER (the record's name) carries the row, so it is the one column with emphasis;
+       2. long values are clamped to a single line, so a row is one line high and rows stay comparable;
+       3. secondary columns read one step quieter than the name, so the name wins the scan.
+     Row separators themselves got stronger through the shared `--component-table-row-border` token. */
+  .cell:where(th) {
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-medium);
+    text-align: left;
+  }
+
+  .cell:where(td) {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  /* One line per row. A wrapped cell used to make one row three times taller than its neighbours, which is
+     what turned a correct table into an unreadable one. The full value stays reachable — consumers already
+     put it on the cell's `title`. */
+  .cell > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* CELL RANGE SELECTION (`cellSelection`), as in Excel.
+     The attributes are set not by React but by the primitive itself on the DOM (see `ctbPaintCellSelection`): a
+     selection changes dozens of times per second during a drag, while a re-render of the table costs seconds.
+     Everything here appears only in this mode.
+     ONE FRAME, AROUND THE PERIMETER. Outlining every cell would turn a range into a mesh, and the eye would stop
+     seeing one area. So an edge is drawn only where it is a border, and as an INNER SHADOW, not a border: a border
+     would add width to the cell and the columns would move under the pointer. */
+  .cell[data-ctb-cell-in-range] {
+    --ctb-cell-edge-t: 0px;
+    --ctb-cell-edge-r: 0px;
+    --ctb-cell-edge-b: 0px;
+    --ctb-cell-edge-l: 0px;
+    background: var(--semantic-color-selection);
+    box-shadow:
+      inset 0 var(--ctb-cell-edge-t) 0 0 var(--semantic-color-accent-strong),
+      inset calc(-1 * var(--ctb-cell-edge-r)) 0 0 0 var(--semantic-color-accent-strong),
+      inset 0 calc(-1 * var(--ctb-cell-edge-b)) 0 0 var(--semantic-color-accent-strong),
+      inset var(--ctb-cell-edge-l) 0 0 0 var(--semantic-color-accent-strong);
+  }
+
+  .cell[data-ctb-cell-edge~='top'] {
+    --ctb-cell-edge-t: var(--border-width-thick);
+  }
+  .cell[data-ctb-cell-edge~='right'] {
+    --ctb-cell-edge-r: var(--border-width-thick);
+  }
+  .cell[data-ctb-cell-edge~='bottom'] {
+    --ctb-cell-edge-b: var(--border-width-thick);
+  }
+  .cell[data-ctb-cell-edge~='left'] {
+    --ctb-cell-edge-l: var(--border-width-thick);
+  }
+
+  /* THE ANCHOR — the active cell: inside the range but NOT filled, as in Excel. It says where the area grows from and
+     where the next input goes. */
+  .cell[data-ctb-cell-anchor] {
+    background: var(--semantic-color-surface);
+  }
+
+  /* No text selection while dragging: otherwise a drag over numbers brings the ordinary text selection with it, and
+     the screen shows two different highlights of the same thing. */
+  .scroll[data-ctb-cell-dragging] {
+    user-select: none;
+  }
+
+  /* THE EMPTY STATE READS FROM THE LEFT EDGE, like everything else in the table: it is a line of text in a register,
+     and the eye looks for its start where any row starts. The line width is limited ON PURPOSE: in a table thousands
+     of pixels wide the phrase would become one line across the whole screen. */
+  .state {
+    padding: var(--space-300);
+    text-align: start;
+    max-inline-size: 68ch;
+    color: var(--semantic-color-text-secondary);
+  }
+
+  /* OPT-IN body-only scroll — `bodyScroll` only.
+     Everything below is gated on [data-body-scroll='true'], so the default table keeps the whole-table scroll wrapper.
+     Structure is UNCHANGED — one <table role=grid> with one thead + one tbody rowgroup, one column collection, one
+     React Aria state. Only the layout mode changes: the table becomes a grid whose column tracks come from the single
+     derived --ctb-table-cols, and BOTH rowgroups take those very tracks through `subgrid`. That is what keeps the
+     header and body aligned: they are not two grids that happen to agree, they are literally the same tracks, sized by
+     header and body content together (the same thing table-layout:auto did).
+     ONE SCROLL AREA FOR BOTH AXES. With two (horizontal on the wrapper, vertical on the body) FROZEN COLUMNS are
+     impossible: the nearest scrolling ancestor of a cell is the body, the body does not scroll sideways, and
+     `position: sticky` never works for a column. So the WRAPPER scrolls on both axes and the header stays with
+     `position: sticky`. The scrollbar belongs to the wrapper and is subtracted from the header and the body EQUALLY,
+     so its width does not have to be measured. */
+  .scroll[data-body-scroll='true'] {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    block-size: 100%;
+    overflow: auto;
+  }
+
+  /* ONE SET OF TRACKS for the header and the body. No separate track for the scrollbar: it belongs to the wrapper,
+     which both share. */
+  .scroll[data-body-scroll='true'] .table {
+    display: grid;
+    grid-template-columns: var(--ctb-table-cols);
+    grid-auto-rows: max-content;
+    align-content: start;
+    /* Width by the tracks, not by the wrapper: otherwise a table wider than the screen would shrink into it and there
+       would be nothing to scroll sideways. */
+    inline-size: max-content;
+    min-inline-size: 100%;
+  }
+
+  .scroll[data-body-scroll='true'] thead,
+  .scroll[data-body-scroll='true'] tbody,
+  .scroll[data-body-scroll='true'] tr {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+  }
+
+  /* MOVING ROW WINDOW: the place of rows not drawn is kept by the padding of the body, not by empty rows. The number
+     of rows in the DOM is limited whatever the size of the set, and the scrollbar keeps its true length. The values
+     come from the window arithmetic (`table-window.ts`); in the ordinary mode there are none, and `0px` takes no
+     space. */
+  .scroll[data-ctb-fixed-rows] tbody {
+    padding-block-start: var(--ctb-rows-before, 0px);
+    padding-block-end: var(--ctb-rows-after, 0px);
+  }
+
+  /* THE ROW HEIGHT IS FIXED ONLY FOR VIRTUALISED TABLES (`data-ctb-fixed-rows`).
+     Virtualisation is impossible without a known height: to know which rows are visible and how far to shift the rest,
+     the height of a row not drawn yet is needed. But a common height cuts the second line of two-line cells in half,
+     so only a table that needs virtualisation gets it. For that one it is no loss: the primitive's rule is "one row —
+     one line", and long values are cut with an ellipsis. */
+  .scroll[data-ctb-fixed-rows] tbody tr {
+    block-size: var(--component-table-row-height);
+  }
+
+  .scroll[data-ctb-fixed-rows] tbody tr > * {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    align-content: center;
+  }
+
+  /* THE HEADER STAYS BY STICKING, not by a scroll area of its own. The background is required: rows pass under it. */
+  .scroll[data-body-scroll='true'] thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: var(--semantic-color-surface);
+  }
+
+  /* FITTED (`fitWidth`, and always with widths set by hand): the table is exactly as wide as its place, one row is one line, and a value that
+     does not fit ends with an ellipsis. */
+  .scroll[data-ctb-fit] {
+    overflow-x: hidden;
+  }
+  .scroll[data-ctb-fit] .table {
+    inline-size: 100%;
+  }
+  .scroll[data-ctb-fit] .columnHeader,
+  .scroll[data-ctb-fit] tbody:not([data-empty='true']) .cell {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .scroll[data-ctb-fit] .columnStack {
+    max-inline-size: 100%;
+    overflow: hidden;
+    outline: none;
+  }
+  .scroll[data-ctb-fit] .columnHeader:focus-within:has(.columnStack:focus-visible) {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: -2px;
+  }
+  /* The mark of a possible sorting takes the place of the name; here only the sorted column has one. */
+  .scroll[data-ctb-fit] [aria-sort='none'] .sortIcon {
+    display: none;
+  }
+
+  /* The edge: easy to grab, and visible only near the header. */
+  .edge {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    inline-size: 10px;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+  }
+  .edge::after {
+    content: '';
+    position: absolute;
+    inset-block: 22%;
+    inset-inline-end: 0;
+    inline-size: var(--border-width-hair);
+    background: var(--semantic-color-border-default);
+  }
+  .edge:hover::after,
+  .edge:focus-visible::after,
+  .edge[data-dragging]::after {
+    inset-block: 0;
+    inline-size: var(--border-width-thick);
+    background: var(--semantic-color-accent-strong);
+  }
+
+  /* FROZEN COLUMNS (`frozenColumns`). The offset of each column comes from ITS OWN declared width, added up in `calc`
+     (see `ctbFrozenOffsets`): there is no second column model. The background is required: other cells pass under a
+     frozen one. */
+  .scroll[data-body-scroll='true'] [data-ctb-frozen] {
+    position: sticky;
+    inset-inline-start: var(--ctb-frozen-start, 0px);
+    z-index: 1;
+    background: var(--semantic-color-surface);
+  }
+
+  /* A frozen HEADER cell must cover both: it stands where the two sticky directions cross. */
+  .scroll[data-body-scroll='true'] thead [data-ctb-frozen] {
+    z-index: 3;
+  }
+
+  /* The edge of the frozen area is shown by a line — otherwise numbers slide onto the row names with no border. */
+  .scroll[data-body-scroll='true'] [data-ctb-frozen-edge] {
+    border-inline-end: var(--border-width-hair) solid var(--component-table-row-border);
+  }
+
+  /* A selected or hovered row is coloured UNDER the frozen cell too: otherwise a white rectangle would remain on the
+     left and the row would read as two. */
+  .scroll[data-body-scroll='true'] tr[data-hovered] [data-ctb-frozen] {
+    background: var(--semantic-color-surface-hover);
+  }
+  .scroll[data-body-scroll='true'] tr[data-selected] [data-ctb-frozen] {
+    background: var(--semantic-color-surface-selected);
+  }
+
+  /* THE EMPTY STATE TAKES THE FULL WIDTH, not the first track. React Aria renders it as `<tr><td colspan="N">`, and in
+     grid mode `colspan` DOES NOT WORK: the cell stays in the first column and the message becomes a narrow column of
+     text. `data-empty` is set by React Aria itself, so the rule matches exactly an empty table and nothing else. */
+  .scroll[data-body-scroll='true'] tbody[data-empty='true'] > tr,
+  .scroll[data-body-scroll='true'] tbody[data-empty='true'] > tr > td {
+    grid-column: 1 / -1;
+  }
+}

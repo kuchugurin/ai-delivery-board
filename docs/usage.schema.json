@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "kanban/usage.schema.json",
+  "title": "Project usage ledger: <project>/board/usage.json, schema 1",
+  "description": "How many tokens the agents spent on the project's cards. Written only by the board's collector (npm run usage:collect or the button on the Costs tab) from the logs of Claude Code, Codex and opencode. In words: docs/DATA-CONTRACT.md §12.",
+  "type": "object",
+  "required": ["schema", "updated_at", "sessions"],
+  "properties": {
+    "schema": { "const": 1 },
+    "updated_at": { "type": "string", "description": "When the ledger last changed, local ISO time." },
+    "sessions": { "type": "array", "items": { "$ref": "#/$defs/session" }, "description": "Agent sessions, newest first." }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "tokens": {
+      "type": "object",
+      "required": ["input", "cache_write_5m", "cache_write_1h", "cache_read", "output"],
+      "properties": {
+        "input": { "$ref": "#/$defs/count", "description": "Input without the cache." },
+        "cache_write_5m": { "$ref": "#/$defs/count", "description": "Cache write for 5 minutes (for non-Anthropic models, any cache write)." },
+        "cache_write_1h": { "$ref": "#/$defs/count", "description": "Cache write for an hour." },
+        "cache_read": { "$ref": "#/$defs/count", "description": "Cache read." },
+        "output": { "$ref": "#/$defs/count", "description": "Output, reasoning included." }
+      }
+    },
+    "part": {
+      "type": "object",
+      "required": ["card", "model", "messages", "tokens", "cost_usd"],
+      "properties": {
+        "card": { "type": ["string", "null"], "description": "Card K-NNN; null means work outside cards." },
+        "model": { "type": "string", "description": "The model name as the log writes it; Claude's fast mode has the suffix -fast." },
+        "messages": { "$ref": "#/$defs/count", "description": "Number of model answers." },
+        "tokens": { "$ref": "#/$defs/tokens" },
+        "cost_usd": { "type": ["number", "null"], "minimum": 0, "description": "The cost recorded by the agent itself (opencode); null means it is computed from the price list." }
+      }
+    },
+    "session": {
+      "type": "object",
+      "required": ["key", "harness", "session", "folder", "started_at", "ended_at", "billing_hint", "parts"],
+      "properties": {
+        "key": { "type": "string", "description": "<harness>:<session id>. Collecting again replaces the session by this key." },
+        "harness": { "enum": ["claude-code", "codex", "opencode"] },
+        "session": { "type": "string" },
+        "folder": { "type": "string", "description": "The folder where the agent worked: the first step of the path inside the projects root; empty outside it." },
+        "started_at": { "type": "string" },
+        "ended_at": { "type": "string" },
+        "billing_hint": { "enum": ["subscription", "api", null], "description": "What the log itself says about billing; the auto billing rule uses it." },
+        "parts": { "type": "array", "items": { "$ref": "#/$defs/part" } }
+      }
+    }
+  }
+}

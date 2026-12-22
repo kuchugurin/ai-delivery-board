@@ -1,0 +1,457 @@
+// The provider of one project's board. It holds two things:
+//
+//   1. VIEW STATE: the tab, the filter, the open window, the last refusal. None of it is written to the file;
+//   2. THE BOARD FROM THE FILE, exactly as the server returned it. The provider keeps no copy of the rules: the server
+//      decides, the page shows. A refused write comes back with the fresh board, so the screen shows what is in the file.
+//
+// WRITES GO ONE BY ONE. Each carries the file version it was made on. A second write sent before the first answer would
+// carry the old version and get 409, so the queue sends the next one after the answer, with the version it brought.
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { ApiError, api } from '../api/client';
+import type { ActivityReport, BoardMeta, BoardPayload, CollectReport, EconomicsReport, GitView, Held, PullsReport } from '../api/client';
+import { t } from '../i18n';
+import type { AcceptMode, Board, Card, CardFields, CardPatch, Gate, ShelfId, StageId, WipStage } from '../domain/board';
+import { tally } from './digest';
+import { pullTrouble } from './pulls';
+import { EMPTY_FILTER, matchesFilter, readView } from './view';
+import type { KanbanFilter, KanbanView } from './view';
+
+export type KanbanTab = 'board' | 'register' | 'economics' | 'activity';
+
+/**
+ * The open card window: a new card or one from the board. One at a time. `start` opens it at once on the form or on the
+ * question "why not".
+ */
+export type KanbanDialog =
+  | { readonly kind: 'create'; readonly fields?: Partial<CardFields> }
+  | { readonly kind: 'edit'; readonly id: string; readonly start?: 'form' | 'trash' }
+  | null;
+
+const VIEW_KEY = 'kanban-view';
+const seenKey = (tenant: string) => `kanban-seen:${tenant}`;
+
+function stored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function store(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* a convenience, not data */
+  }
+}
+
+/** A dialog over the board: archive, trash or push. */
+export type KanbanShelfView = ShelfId | 'push' | null;
+
+export interface OperationResult {
+  readonly ok: boolean;
+  /** A sentence for the person; `null` means it worked. */
+  readonly message: string | null;
+  /** What git did, for a commit or a push. */
+  readonly said?: string;
+}
+
+const OK: OperationResult = { ok: true, message: null };
+
+export interface KanbanContextValue {
+  readonly tenant: string;
+  readonly status: 'loading' | 'ready' | 'error';
+  readonly loadError: string | null;
+  readonly board: Board | null;
+  readonly meta: BoardMeta | null;
+  readonly git: GitView | null;
+  /** Cards an agent is working on right now. */
+  readonly claims: Readonly<Record<string, Held>>;
+  /** Pull requests of the cards. `null` until GitHub has answered. */
+  readonly pulls: PullsReport | null;
+  readonly saving: boolean;
+  /** The last refusal shown outside a window (a drag, a limit). */
+  readonly notice: string | null;
+  readonly dismissNotice: () => void;
+  readonly showNotice: (message: string) => void;
+
+  readonly tab: KanbanTab;
+  readonly setTab: (tab: KanbanTab) => void;
+  readonly filter: KanbanFilter;
+  readonly setFilter: (filter: KanbanFilter) => void;
+  readonly visibleCards: readonly Card[];
+  /** Grouping and colours. Kept in this browser. */
+  readonly view: KanbanView;
+  readonly setView: (view: KanbanView) => void;
+
+  readonly dialog: KanbanDialog;
+  /** `false`: the window holds unsaved changes, so it stays as it is, and a notice says so. */
+  readonly openDialog: (dialog: KanbanDialog) => boolean;
+  /** The form in the window says whether it holds something that is not saved. */
+  readonly setUnsaved: (unsaved: boolean) => void;
+  readonly shelfView: KanbanShelfView;
+  /** `query` prefills the search of the archive or the trash (the number of a card opened by a link). */
+  readonly openShelfView: (view: KanbanShelfView, query?: string) => void;
+  readonly shelfQuery: string;
+  /**
+   * Open a card by its number: from the board, its window; from the archive or the trash, their dialog searched by the
+   * number; if there is none, a notice.
+   */
+  readonly openCardRef: (id: string) => void;
+  /** Projects in the root: a card number of another project becomes a link only if that project exists. */
+  readonly projects: readonly string[];
+
+  readonly reload: () => void;
+  /** Only the title is needed; the server fills in the rest. */
+  readonly createCard: (fields: Partial<CardFields> & Pick<CardFields, 'title'>) => Promise<OperationResult>;
+  readonly updateCard: (id: string, patch: CardPatch) => Promise<OperationResult>;
+  readonly moveCard: (id: string, stage: StageId, beforeId: string | null) => Promise<OperationResult>;
+  readonly deleteCard: (id: string) => Promise<OperationResult>;
+  readonly setWip: (stage: WipStage, limit: number) => Promise<OperationResult>;
+  readonly setAcceptMode: (mode: AcceptMode) => Promise<OperationResult>;
+  readonly shelveCard: (id: string, shelf: ShelfId, reason: string | null) => Promise<OperationResult>;
+  readonly restoreCard: (id: string) => Promise<OperationResult>;
+  /** Commit an accepted card, with the index and HEAD the window showed. */
+  readonly commitCard: (id: string) => Promise<OperationResult>;
+  readonly push: () => Promise<OperationResult>;
+  /** Put templates in place of the card's missing artifacts. */
+  readonly createArtifacts: (id: string) => Promise<OperationResult>;
+  /** Take the card away from the agent that holds it: it crashed, or was told to stop. */
+  readonly freeCard: (id: string) => Promise<OperationResult>;
+  /** What the rules are checked with on this page: a human, and the card's finished artifacts. The server decides. */
+  readonly gateOf: (id: string) => Gate;
+
+  /** Actual and forecast spend per card (economics.ts). `null` means not read yet, or that it failed. */
+  readonly economics: EconomicsReport | null;
+  readonly economicsError: string | null;
+  /** Spend is being collected from agent logs. */
+  readonly collecting: boolean;
+  /** Collect spend from agent logs into every ledger and read the report again. */
+  readonly collectUsage: () => Promise<OperationResult & { readonly collected?: CollectReport }>;
+
+  readonly activity: ActivityReport | null;
+  readonly activityError: string | null;
+  /** The last entry of the log this browser has shown. `null`: the log has not been read yet. */
+  readonly seenActivity: number | null;
+  readonly markActivitySeen: () => void;
+  /** Stories of agents that this browser has not shown yet. */
+  readonly unseenActivity: number;
+}
+
+const Ctx = createContext<KanbanContextValue | null>(null);
+
+export function useKanban(): KanbanContextValue {
+  const value = useContext(Ctx);
+  if (value === null) throw new Error('useKanban works only inside KanbanProvider');
+  return value;
+}
+
+export function useKanbanOptional(): KanbanContextValue | null {
+  return useContext(Ctx);
+}
+
+export interface KanbanProviderProps {
+  readonly tenant: string;
+  readonly projects?: readonly string[];
+  /** `false`: the session is over and the page is covered. Nothing is read until the person has signed in again. */
+  readonly signedIn?: boolean;
+  /** The card from the address (`?card=K-...`): opened as soon as the board is read. */
+  readonly initialCard?: string | null;
+  /** The board was written, so the project list should recount cards. */
+  readonly onChanged?: () => void;
+  readonly children: ReactNode;
+}
+
+export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, onChanged, children }: KanbanProviderProps) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [payload, setPayload] = useState<BoardPayload | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [tab, setTab] = useState<KanbanTab>('board');
+  const [filter, setFilter] = useState<KanbanFilter>(EMPTY_FILTER);
+  const [view, setViewRaw] = useState<KanbanView>(() => readView(stored(VIEW_KEY)));
+  const [dialog, setDialog] = useState<KanbanDialog>(null);
+  const [shelfView, setShelfView] = useState<KanbanShelfView>(null);
+  const [shelfQuery, setShelfQuery] = useState('');
+  const [economics, setEconomics] = useState<EconomicsReport | null>(null);
+  const [economicsError, setEconomicsError] = useState<string | null>(null);
+  const [collecting, setCollecting] = useState(false);
+  const [pulls, setPulls] = useState<PullsReport | null>(null);
+  const [activity, setActivity] = useState<ActivityReport | null>(null);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [seenActivity, setSeenActivity] = useState<number | null>(null);
+
+  const version = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** Writes answered so far. A read that started before one of them brings back what it has just changed. */
+  const answered = useRef(0);
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+
+  const accept = useCallback((next: BoardPayload) => {
+    version.current = next.board.version;
+    setPayload(next);
+    setStatus('ready');
+    setLoadError(null);
+  }, []);
+
+  // The spend report depends on the board (estimates, stages) and on the ledger, so it is read together with the board.
+  const loadEconomics = useCallback(() => {
+    api.economics(tenant).then(
+      ({ report }) => {
+        setEconomics(report);
+        setEconomicsError(null);
+      },
+      (e: unknown) => setEconomicsError(e instanceof Error ? e.message : String(e)),
+    );
+  }, [tenant]);
+
+  const loadActivity = useCallback(() => {
+    api.activity(tenant).then(
+      ({ activity: next }) => {
+        setActivity(next);
+        setActivityError(null);
+        // The first visit starts the count: everything before it is history, not news. A log shorter than what was seen was
+        // started anew.
+        const newest = next.entries[0]?.n ?? 0;
+        const seen = Number(stored(seenKey(tenant)) ?? NaN);
+        if (Number.isInteger(seen) && seen <= newest) setSeenActivity(seen);
+        else {
+          store(seenKey(tenant), String(newest));
+          setSeenActivity(newest);
+        }
+      },
+      (e: unknown) => setActivityError(e instanceof Error ? e.message : String(e)),
+    );
+  }, [tenant]);
+  const markActivitySeen = useCallback(() => {
+    const newest = activity?.entries[0]?.n;
+    if (newest === undefined) return;
+    store(seenKey(tenant), String(newest));
+    setSeenActivity(newest);
+  }, [activity, tenant]);
+  const setView = useCallback((next: KanbanView) => {
+    setViewRaw(next);
+    store(VIEW_KEY, JSON.stringify(next));
+  }, []);
+
+  // GitHub answers in a second or two, so the board does not wait for it. A failure leaves what was known.
+  const loadPulls = useCallback(() => {
+    api.pulls(tenant).then(({ pulls: next }) => setPulls(next), () => undefined);
+  }, [tenant]);
+
+  const reload = useCallback(() => {
+    loadEconomics();
+    loadPulls();
+    loadActivity();
+    const started = answered.current;
+    api.board(tenant).then(
+      (next) => {
+        // A board read again must not roll back a write whose answer is still on its way, or has come meanwhile.
+        if (next.board.version >= version.current && answered.current === started) accept(next);
+      },
+      (e: unknown) => {
+        setStatus('error');
+        setLoadError(e instanceof Error ? e.message : String(e));
+      },
+    );
+  }, [accept, loadActivity, loadEconomics, loadPulls, tenant]);
+
+  useEffect(() => {
+    if (signedIn) reload();
+  }, [reload, signedIn]);
+
+  /* The file may have been changed by hand, by an agent or in another window: read it again on return. */
+  useEffect(() => {
+    const onFocus = () => {
+      if (document.visibilityState === 'visible' && signedIn) reload();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [reload, signedIn]);
+
+  const write = useCallback(
+    (send: (v: number) => Promise<BoardPayload>): Promise<OperationResult> => {
+      const run = async (): Promise<OperationResult> => {
+        setSaving(true);
+        try {
+          const next = await send(version.current);
+          answered.current += 1;
+          accept(next);
+          loadEconomics();
+          loadPulls();
+          loadActivity();
+          onChangedRef.current?.();
+          return next.said ? { ok: true, message: null, said: next.said } : OK;
+        } catch (e) {
+          if (e instanceof ApiError) {
+            const { board, meta, git, claims } = e.payload;
+            if (board && meta && git && claims) accept({ board, meta, git, claims });
+            return { ok: false, message: e.message };
+          }
+          return { ok: false, message: e instanceof Error ? e.message : String(e) };
+        } finally {
+          setSaving(false);
+        }
+      };
+      const next = queue.current.then(run, run);
+      queue.current = next;
+      return next;
+    },
+    [accept, loadActivity, loadEconomics, loadPulls],
+  );
+
+  const collectUsage = useCallback(async () => {
+    setCollecting(true);
+    try {
+      const { collected } = await api.collectUsage();
+      loadEconomics();
+      const broken = collected.sources.filter((s) => s.error).map((s) => `${s.harness}: ${s.error}`);
+      return { ok: broken.length === 0, message: broken.length ? t(`Not everything could be read: ${broken.join('; ')}`, `Не всё прочиталось — ${broken.join('; ')}`) : null, collected };
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    } finally {
+      setCollecting(false);
+    }
+  }, [loadEconomics]);
+
+  const openShelfView = useCallback((view: KanbanShelfView, query = '') => {
+    setShelfQuery(query);
+    setShelfView(view);
+  }, []);
+
+  // The same function on every render, or each change on the page would start the eight seconds of a notice again.
+  const dismissNotice = useCallback(() => setNotice(null), []);
+
+  // One window for every card: another card, the trash form or the cross must not throw away what is being typed in it.
+  const unsaved = useRef(false);
+  const setUnsaved = useCallback((next: boolean) => {
+    unsaved.current = next;
+  }, []);
+  const shownDialog = useRef(dialog);
+  shownDialog.current = dialog;
+  const openDialog = useCallback((next: KanbanDialog): boolean => {
+    const now = shownDialog.current;
+    const same = now?.kind === 'edit' && next?.kind === 'edit' ? now.id === next.id && next.start !== 'trash' : now?.kind === 'create' && next?.kind === 'create' && next.fields === undefined;
+    if (unsaved.current && !same) {
+      setNotice(t('The card window has unsaved changes: save or cancel them first.', 'В окне карточки есть несохранённые изменения: сначала сохраните или отмените их.'));
+      return false;
+    }
+    setDialog(next);
+    return true;
+  }, []);
+
+  const board = payload?.board ?? null;
+  const openCardRef = useCallback(
+    (id: string) => {
+      if (board === null) return;
+      if (board.cards.some((c) => c.id === id)) {
+        if (openDialog({ kind: 'edit', id })) setShelfView(null);
+        return;
+      }
+      const shelf = (['archive', 'trash'] as const).find((s) => board[s].some((c) => c.id === id));
+      if (shelf) {
+        if (openDialog(null)) openShelfView(shelf, id);
+        return;
+      }
+      setNotice(t(`Project "${tenant}" has no card ${id}: not on the board, in the archive or in the trash.`, `Карточки ${id} на доске проекта "${tenant}" нет — ни на доске, ни в архиве, ни в корзине.`));
+    },
+    [board, openDialog, openShelfView, tenant],
+  );
+
+  // The card from the address opens once, when the board is first read.
+  const initialDone = useRef(false);
+  useEffect(() => {
+    if (initialDone.current || initialCard === null || board === null) return;
+    initialDone.current = true;
+    openCardRef(initialCard);
+  }, [board, initialCard, openCardRef]);
+
+  const claims = payload?.claims;
+  const visibleCards = useMemo(() => {
+    const facts = (id: string) => {
+      const pull = pulls?.cards[id]?.[0];
+      return { held: claims?.[id] !== undefined, pullTrouble: pull !== undefined && pullTrouble(pull) };
+    };
+    return board === null ? [] : board.cards.filter((c) => matchesFilter(c, filter, facts(c.id)));
+  }, [board, claims, filter, pulls]);
+  const unseenActivity = useMemo(
+    () => (activity === null || seenActivity === null ? 0 : tally(activity.entries, seenActivity).byAgents),
+    [activity, seenActivity],
+  );
+
+  const value = useMemo<KanbanContextValue>(() => {
+    return {
+      tenant,
+      status,
+      loadError,
+      board,
+      meta: payload?.meta ?? null,
+      git: payload?.git ?? null,
+      claims: payload?.claims ?? {},
+      pulls,
+      saving,
+      notice,
+      dismissNotice,
+      showNotice: setNotice,
+      tab,
+      setTab,
+      filter,
+      setFilter,
+      visibleCards,
+      view,
+      setView,
+      dialog,
+      openDialog,
+      setUnsaved,
+      shelfView,
+      openShelfView,
+      shelfQuery,
+      openCardRef,
+      projects,
+      reload,
+      createCard: async (fields) => {
+        let made: Card | undefined;
+        const r = await write(async (v) => {
+          const answer = await api.createCard(tenant, v, fields);
+          made = answer.card;
+          return answer;
+        });
+        // A card that the filter hides looks as if it had not been added, and gets added once more.
+        if (made !== undefined && !matchesFilter(made, filter)) setNotice(t(`${made.id} is added to Inbox, but the filter hides it.`, `${made.id} добавлена в Inbox, но её скрывает отбор.`));
+        return r;
+      },
+      updateCard: (id, patch) => write((v) => api.updateCard(tenant, v, id, patch)),
+      moveCard: (id, stage, beforeId) => write((v) => api.moveCard(tenant, v, id, stage, beforeId)),
+      deleteCard: (id) => write((v) => api.deleteCard(tenant, v, id)),
+      setWip: (stage, limit) => write((v) => api.setWip(tenant, v, stage, limit)),
+      setAcceptMode: (mode) => write((v) => api.setAcceptMode(tenant, v, mode)),
+      shelveCard: (id, shelf, reason) => write((v) => api.shelveCard(tenant, v, id, shelf, reason)),
+      restoreCard: (id) => write((v) => api.restoreCard(tenant, v, id)),
+      // Git checks not the board version but what the window showed: the index fingerprint and HEAD.
+      commitCard: (id) => write(() => api.commit(tenant, id, payload?.git.index ?? '', payload?.git.head ?? null)),
+      push: () => write(() => api.push(tenant, payload?.git.head ?? null)),
+      freeCard: (id) => write(() => api.freeCard(tenant, id)),
+      createArtifacts: (id) => write(() => api.createArtifacts(tenant, id)),
+      gateOf: (id) => ({ actor: 'human', artifacts: (payload?.meta.artifacts[id] ?? []).filter((a) => a.state === 'ok').map((a) => a.file) }),
+      economics,
+      economicsError,
+      collecting,
+      collectUsage,
+      activity,
+      activityError,
+      seenActivity,
+      markActivitySeen,
+      unseenActivity,
+    };
+  }, [activity, activityError, board, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

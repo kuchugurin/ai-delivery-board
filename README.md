@@ -1,0 +1,119 @@
+# AI Delivery Board
+
+English · [Русский](docs/ru/README.md)
+
+A local SDLC board for one person working with AI agents. Agents take cards, move them and write artifacts through a connector;
+a human accepts the work. The board runs on your machine and keeps each project's cards in that project's repository.
+
+![The board with a card open](docs/img/board.png)
+
+**New here?** [Start](#start) below, then [how it works, in one page](docs/wiki/en/short.md). The same page opens from the board:
+**How it works**, the question mark in the header.
+
+## Three questions it answers
+
+Agents write code faster than one person can follow. The board keeps three things in that person's hands, and each of them is
+code you can open.
+
+| | How the board answers | Where to look |
+|---|---|---|
+| **Who does what, and is it done?** | A card goes through eight stages, with a limit on work in progress. One agent holds a card, hands it over with the documents its size requires, and a human accepts it | [The rules](src/domain/board.ts), [one card, one agent](server/claims.ts), [the agents' tools](server/mcp-tools.ts) |
+| **What can go wrong?** | Through the board agents cannot delete, commit or push; accepting stays with the human. Confidential work does not reach a public repository. Every change and every refusal is in a log that shows where it was tampered with | [Risks and limits](SECURITY.md), [the publication gate](server/exposure.ts), [the log](server/activity.ts) |
+| **What does it cost?** | Tokens and dollars per card, by agent and model, from the agents' own logs. Open cards get a forecast from the cards already accepted | [Costs and forecast](src/domain/economics.ts), [reading the logs](server/usage) |
+
+## Start
+
+You need [Node.js](https://nodejs.org) 22.15 or newer and [git](https://git-scm.com). `node -v` and `git --version` show what
+you have. If something is missing: `winget install OpenJS.NodeJS.LTS Git.Git` on Windows, `brew install node git` on macOS, the
+two sites above on Linux. Then open a new terminal.
+
+1. **Get the code.** In a terminal, in the folder where your projects are:
+
+   ```sh
+   git clone https://github.com/kuchugurin/ai-delivery-board
+   cd ai-delivery-board
+   npm ci
+   ```
+
+   → the folder `ai-delivery-board` stands next to your projects
+2. **Look around in the demo**, if you like: `npm run demo`, then open http://localhost:7771 and type the `Sign-in code` from the
+   terminal
+   → a board with made-up cards; your projects are not touched. Ctrl+C in the terminal stops it
+3. **Start the board on your projects**: `npm run dev`, then open http://localhost:7771
+   → the terminal is now named `AI Delivery Board` and shows a line `Sign-in code`. Leave this terminal open: the board runs in it
+4. **Sign in.** The page asks for the code from that terminal; until then it shows no cards
+   → the page asks how you want to sign in from now on: PIN, finger or face, or a password. The code is not needed again
+5. **Choose a project**: the pencil next to the project picker. Then add the first card at the bottom of Inbox
+   → the project now has a file `board/tasks.json`
+6. **Connect the agent** that works in this project. In a second terminal, in the folder `ai-delivery-board`:
+
+   ```sh
+   npm run connect -- <project>            # shows what will change
+   npm run connect -- <project> --write    # writes it
+   ```
+
+   → start the agent in the project again and ask it: "What is on the board?"
+
+**Start the board yourself, in your own terminal.** An agent that starts it sees the sign-in code.
+
+Something went wrong? See [If something is wrong](docs/wiki/en/first-steps.md#if-something-is-wrong).
+
+## What it does
+
+- **A connector for agents.** Claude Code, Codex, Cursor, opencode: one command per project, nothing to install.
+- **One card, one agent.** Two agents do not take the same card: the second one is refused and told who is at work.
+- **Human gates.** Archive, delete, commit and push need a signed-in human: PIN, finger or face, or a password. So does Release,
+  unless you let agents accept on your word; then they must quote it.
+- **Artifacts before stages.** A card of size Large does not enter Build without a design and a threat model, or Release
+  without verification results and a review.
+- **What's new.** What the agents did while you were away, card by card, and where a rule stopped them. Under it is a log of every
+  change and every refusal: who, which model, what changed.
+- **Your way of looking.** Quiet cards that say only what you ask for, one search for every tab, filters, rows by section, task size or person, colours you can switch off, a list with columns you can size.
+- **Pull requests.** A card finds its pull request on GitHub by the card id and shows its state and checks.
+- **A publication gate.** Cards with confidential or personal data are not committed or pushed to a public repository.
+- **Costs.** Tokens and dollars per card, read from the logs of Claude Code, Codex and opencode, and what the open cards will
+  cost with each agent.
+- **English and Russian**, switched in the header.
+
+## Settings
+
+- **Projects in another folder.** The board lists the folders next to its own. To name their root yourself:
+
+  ```sh
+  KANBAN_PROJECTS_ROOT=~/work npm run dev                # macOS, Linux
+  $env:KANBAN_PROJECTS_ROOT = 'D:\work'; npm run dev     # Windows PowerShell
+  ```
+- **Prices and billing.** Copy `config/economics.example.json` to `config/economics.json` and edit the copy.
+- **Agents.** Which ones, what they can do and who accepts work: [Connecting an agent](docs/wiki/en/agents.md).
+- **Update.** Stop the board, `git pull`, `npm ci`, start it again. [What changed](CHANGELOG.md).
+
+## Documentation
+
+- [How it works, in one page](docs/wiki/en/short.md)
+- [How to work with the board](docs/wiki/en/README.md): first steps, the stages, the human's day, connecting an agent
+- [Data contract](docs/DATA-CONTRACT.md): the file, the rules, the API
+- [Security](SECURITY.md): what the gates protect from and what they do not
+- [What changed](CHANGELOG.md), and how to update
+- [Contributing](CONTRIBUTING.md)
+
+## How it is built
+
+React, TypeScript and Vite. The API runs inside the Vite server on `127.0.0.1`; there is no database.
+
+```
+src/domain/          the rules, shared by the server and the page
+server/              files, API, connector (MCP), sign-in, activity log, artifacts, git, publication gate, agent usage logs
+src/kanban/          the board, the card, the list, costs, what's new
+src/design-system/   the design system: tokens and Ctb* components
+templates/pdlc/      artifact templates
+```
+
+## License
+
+[Sustainable Use License 1.0](LICENSE). In short, and the license text decides:
+
+- **You may** use the board at work and at home, change it, and pass it on free of charge.
+- **You may not** sell it, whole or in part, or build it into a paid product or service for others.
+
+The source is open to read and change, but this is not an "open source" license as the OSI defines it. What you make with the
+board, your cards, documents and code, is yours. The npm packages it uses keep their own licenses.

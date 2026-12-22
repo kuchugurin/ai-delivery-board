@@ -1,0 +1,56 @@
+@layer components {
+  /* Quiet (i) trigger: blends with the surface — no border, no filled square. A calm
+     muted glyph that brightens on hover/focus, sized to sit on the label's line. */
+  .trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: var(--size-control-sm);
+    block-size: var(--size-control-sm);
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--semantic-color-text-muted);
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+  }
+
+  .trigger:hover {
+    color: var(--semantic-color-text-secondary);
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .trigger[data-pressed] {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .trigger[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Popover panel — anchored near the field (RAC collision flip/shift), capped width. */
+  .popover {
+    max-inline-size: min(22rem, 86vw);
+    background: var(--component-popover-bg);
+    border: var(--border-width-hair) solid var(--component-popover-border);
+    border-radius: var(--component-popover-radius);
+    box-shadow: var(--component-popover-shadow);
+    z-index: var(--z-overlay);
+  }
+
+  .dialog {
+    padding: var(--space-150);
+    color: var(--semantic-color-text-primary);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+    outline: none;
+  }
+}

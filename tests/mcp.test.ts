@@ -1,0 +1,320 @@
+// The connector for agents: both generations of the protocol, the doors that must stay shut, and the tools.
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApiHandler } from '../server/api';
+import { Store } from '../server/store';
+import { asHuman, http, signedIn } from './helpers';
+
+let root: string;
+let server: Server;
+let port: number;
+let token: string;
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'kanban-mcp-'));
+  for (const name of ['shop', 'billing']) mkdirSync(join(root, name));
+  const auth = signedIn();
+  token = auth.token;
+  server = createServer(createApiHandler(new Store(root), { projectList: join(root, 'projects.json'), sessions: auth.sessions }));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  port = (server.address() as { port: number }).port;
+});
+
+afterEach(async () => {
+  await new Promise<void>((r) => server.close(() => r()));
+  rmSync(root, { recursive: true, force: true });
+});
+
+const MODERN = '2026-07-28';
+const META = 'io.modelcontextprotocol/';
+let n = 0;
+
+/** A request of the current generation: version and client in the body, repeated in the headers. */
+function modern(method: string, params: Record<string, unknown> = {}, headers: Record<string, string> = {}, project = 'shop') {
+  const body = {
+    jsonrpc: '2.0',
+    id: ++n,
+    method,
+    params: { ...params, _meta: { [`${META}protocolVersion`]: MODERN, [`${META}clientInfo`]: { name: 'test-agent', version: '1.0' }, [`${META}clientCapabilities`]: {} } },
+  };
+  const name: Record<string, string> = method === 'tools/call' ? { 'Mcp-Name': String(params.name) } : {};
+  return http(port, 'POST', `/mcp/${project}`, body, { 'MCP-Protocol-Version': MODERN, 'Mcp-Method': method, ...name, ...headers });
+}
+
+const legacy = (method: string, params: Record<string, unknown> = {}, headers: Record<string, string> = {}) => http(port, 'POST', '/mcp/shop', { jsonrpc: '2.0', id: ++n, method, params }, headers);
+
+/** Call a tool; the answer is parsed, a refusal comes back as its text. */
+async function tool(name: string, args: Record<string, unknown> = {}, project = 'shop') {
+  const { status, data } = await modern('tools/call', { name, arguments: args }, {}, project);
+  expect(status).toBe(200);
+  const text: string = data.result.content[0].text;
+  return data.result.isError ? { refused: text } : JSON.parse(text);
+}
+
+const human = (method: string, path: string, body?: unknown) => http(port, method, `/api/tenants/shop${path}`, body, asHuman(port, token));
+const board = () => JSON.parse(readFileSync(join(root, 'shop', 'board', 'tasks.json'), 'utf8'));
+const log = () => readFileSync(join(root, 'shop', 'board', 'activity.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+
+describe('the protocol, 2026-07-28', () => {
+  it('discover names the version, the server and how to begin', async () => {
+    const { status, data } = await modern('server/discover');
+    expect(status).toBe(200);
+    expect(data.result).toMatchObject({ resultType: 'complete', supportedVersions: [MODERN], capabilities: { tools: {} } });
+    expect(data.result.ttlMs).toBeGreaterThanOrEqual(0);
+    expect(data.result.instructions).toContain('start');
+    expect(data.result._meta[`${META}serverInfo`].name).toBe('kanban');
+  });
+
+  it('an unknown version is refused with the versions that work', async () => {
+    const body = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { [`${META}protocolVersion`]: '1900-01-01' } } };
+    const { status, data } = await http(port, 'POST', '/mcp/shop', body, { 'MCP-Protocol-Version': '1900-01-01' });
+    expect(status).toBe(400);
+    expect(data.error).toMatchObject({ code: -32022, data: { requested: '1900-01-01' } });
+    expect(data.error.data.supported).toContain(MODERN);
+  });
+
+  it.each([
+    ['the method', { 'Mcp-Method': 'tools/list' }],
+    ['the tool', { 'Mcp-Name': 'start' }],
+    ['the version', { 'MCP-Protocol-Version': '2025-11-25' }],
+  ])('a header that says another %s than the body is refused', async (_what, headers) => {
+    const { status, data } = await modern('tools/call', { name: 'trash_card', arguments: {} }, headers);
+    expect(status).toBe(400);
+    expect(data.error.code).toBe(-32020);
+  });
+
+  it('a name in Base64 is decoded before the comparison', async () => {
+    const { status } = await modern('tools/call', { name: 'start' }, { 'Mcp-Name': `=?base64?${Buffer.from('start').toString('base64')}?=` });
+    expect(status).toBe(200);
+  });
+
+  it('an unknown method is 404, an unknown tool is an error of the call', async () => {
+    const missing = await modern('resources/list');
+    expect([missing.status, missing.data.error.code]).toEqual([404, -32601]);
+    expect((await modern('tools/call', { name: 'push' })).data.error.code).toBe(-32602);
+  });
+});
+
+describe('the protocol, 2025-11-25 and before', () => {
+  it('initialize, then calls; the name given at the start reaches the log', async () => {
+    const hello = await legacy('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'old-agent', version: '2.0' } });
+    expect(hello.data.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'kanban' }, capabilities: { tools: {} } });
+    const session = String(hello.headers['mcp-session-id']);
+    expect(session).toMatch(/^[\x21-\x7e]+$/);
+    const headers = { 'MCP-Protocol-Version': '2025-06-18', 'Mcp-Session-Id': session };
+    expect((await legacy('tools/list', {}, headers)).data.result.tools.length).toBeGreaterThan(5);
+    await legacy('tools/call', { name: 'create_card', arguments: { title: 'x' } }, headers);
+    expect(log()[0].agent).toMatchObject({ name: 'old-agent 2.0', session: session.split('.')[0] });
+  });
+
+  it('an unknown version is answered with the latest of the generation', async () => {
+    expect((await legacy('initialize', { protocolVersion: '2024-11-05', capabilities: {} })).data.result.protocolVersion).toBe('2025-11-25');
+  });
+
+  it('ping is answered; an unknown method is an error with status 200', async () => {
+    expect((await legacy('ping')).data.result).toEqual({});
+    const { status, data } = await legacy('prompts/list');
+    expect([status, data.error.code]).toEqual([200, -32601]);
+  });
+});
+
+describe('the doors that stay shut', () => {
+  it('a page in a browser is refused, also the board page of a signed-in human', async () => {
+    for (const headers of [{ Origin: 'https://evil.example' }, asHuman(port, token)]) {
+      expect((await modern('tools/call', { name: 'create_card', arguments: { title: 'x' } }, headers)).status).toBe(403);
+    }
+  });
+
+  it('another Host is refused', async () => {
+    expect((await modern('tools/list', {}, { Host: 'evil.example' })).status).toBe(403);
+  });
+
+  it('GET opens no stream', async () => {
+    const { status, headers } = await http(port, 'GET', '/mcp/shop');
+    expect([status, headers.allow]).toEqual([405, 'POST']);
+  });
+
+  it.each(['/mcp/nope', '/mcp/..', '/mcp/%2e%2e', '/mcp/..%2F..%2Fwindows', '/mcp/shop/board', '/mcp/'])('%s is a 404', async (path) => {
+    expect((await http(port, 'POST', path, { jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(404);
+  });
+
+  it('a batch or another protocol is refused', async () => {
+    expect((await http(port, 'POST', '/mcp/shop', [])).status).toBe(400);
+    expect((await http(port, 'POST', '/mcp/shop', { id: 1, method: 'ping' })).status).toBe(400);
+  });
+
+  it('a stolen session does not make an agent a human', async () => {
+    await tool('create_card', { title: 'x', criteria: ['a'] });
+    await tool('move_card', { card: 'K-001', stage: 'verify' });
+    const { data } = await modern('tools/call', { name: 'move_card', arguments: { card: 'K-001', stage: 'release' } }, { 'X-Kanban-Session': token });
+    expect(data.result.content[0].text).toMatch(/^human_only/);
+  });
+});
+
+describe('the tools', () => {
+  it('every tool is described, and every argument too', async () => {
+    for (const x of (await modern('tools/list')).data.result.tools) {
+      expect(x.name).toMatch(/^[a-z_]+$/);
+      expect(x.description.length).toBeGreaterThan(20);
+      expect(x.inputSchema.additionalProperties).toBe(false);
+      for (const p of Object.values<{ description: string }>(x.inputSchema.properties)) expect(p.description.length).toBeGreaterThan(5);
+      for (const r of x.inputSchema.required) expect(Object.keys(x.inputSchema.properties)).toContain(r);
+    }
+  });
+
+  it('a day of an agent: create, take, report, check, hand over', async () => {
+    expect((await tool('create_card', { title: 'Guest checkout', criteria: ['An order goes through', 'The email is not stored'] })).created.id).toBe('K-001');
+    const moved = await tool('move_card', { card: 'K-001', stage: 'build' });
+    const { claim } = moved;
+    expect(moved).toMatchObject({ moved: { stage: 'build' }, wip: '1 of 3' });
+    const { rev } = await tool('get_card', { card: 'K-001' });
+    await tool('update_card', { card: 'K-001', claim, rev, state: 'The form works', check: [1], append_to_record: '**How to check** · /checkout', model: 'claude-opus-5-6' });
+    const card = await tool('get_card', { card: 'K-001' });
+    expect(card.criteria).toEqual([{ n: 1, text: 'An order goes through', done: true }, { n: 2, text: 'The email is not stored', done: false }]);
+    expect(card.next_stage).toEqual({ stage: 'verify' });
+    await tool('move_card', { card: 'K-001', stage: 'verify', claim });
+    expect((await tool('get_card', { card: 'K-001' })).next_stage.refused).toMatch(/^human_only/);
+    expect(log().map((e) => [e.action, e.actor, e.agent.name, e.agent.model])).toEqual([
+      ['create', 'agent', 'test-agent 1.0', null],
+      ['move', 'agent', 'test-agent 1.0', null],
+      ['update', 'agent', 'test-agent 1.0', 'claude-opus-5-6'],
+      ['move', 'agent', 'test-agent 1.0', null],
+    ]);
+  });
+
+  it('a move to where the card already is writes nothing and keeps the order, also in Release', async () => {
+    for (const title of ['x', 'y']) await tool('create_card', { title, criteria: [title] });
+    for (const id of ['K-001', 'K-002']) {
+      await human('PATCH', `/cards/${id}`, { patch: { criteria: [{ text: 'a', done: true }], stage: 'verify' } });
+      await human('POST', `/cards/${id}/move`, { stage: 'release', before_id: null });
+    }
+    const before = JSON.stringify(board());
+    expect((await tool('move_card', { card: 'K-001', stage: 'release' })).already_there.id).toBe('K-001');
+    expect(JSON.stringify(board())).toBe(before);
+  });
+
+  it('start says who accepts, what the human moved and what is in work, without the texts of cards', async () => {
+    await tool('create_card', { title: 'First', criteria: ['a'], record: 'A long record '.repeat(50) });
+    await tool('create_card', { title: 'Second' });
+    await human('POST', '/cards/K-001/move', { stage: 'design', before_id: null });
+    const s = await tool('start');
+    expect(s).toMatchObject({ project: 'shop', in_work_total: 1, inbox_total: 1, wip: { plan: '0 of 3', build: '0 of 3' } });
+    expect(s.acceptance).toContain('Only a human');
+    expect(s.in_work[0]).toMatchObject({ id: 'K-001', stage: 'design' });
+    expect(JSON.stringify(s)).not.toContain('A long record');
+    expect(await tool('ack_journal', { ids: s.journal.map((j: { id: string }) => j.id) })).toEqual({ acknowledged: 1, left: 0 });
+  });
+
+  it('list_cards finds by words and pages', async () => {
+    for (let i = 1; i <= 5; i++) await tool('create_card', { title: `Card ${i}`, section: i % 2 ? 'Odd' : 'Even' });
+    expect((await tool('list_cards', { query: 'card odd' })).total).toBe(3);
+    const page = await tool('list_cards', { limit: 2, offset: 4 });
+    expect([page.total, page.cards.length, page.cards[0].id]).toEqual([5, 1, 'K-005']);
+  });
+
+  it('a whole text is replaced only by someone who saw its last version', async () => {
+    await tool('create_card', { title: 'x', criteria: ['a', 'b'], record: 'Written by a human' });
+    expect((await tool('update_card', { card: 'K-001', record: 'Mine' })).refused).toMatch(/^stale_card/);
+    expect((await tool('update_card', { card: 'K-001', criteria: ['c'], rev: 'old' })).refused).toMatch(/^stale_card/);
+    const { rev } = await tool('get_card', { card: 'K-001' });
+    const mine = await tool('update_card', { card: 'K-001', record: 'Mine', rev });
+    expect((await tool('get_card', { card: 'K-001' })).record).toBe('Mine');
+    // The rev from the last answer is enough: no need to read the card again.
+    expect((await tool('update_card', { card: 'K-001', record: 'Mine again', rev: mine.rev })).updated.id).toBe('K-001');
+  });
+
+  it('a criterion a human has just put first is not checked by the number of another', async () => {
+    const { rev } = await tool('create_card', { title: 'x', criteria: ['The form works'] });
+    // In the same second as the read: a time stamp would not notice it.
+    await human('PATCH', '/cards/K-001', { patch: { criteria: ['Security review done', 'The form works'] } });
+    expect((await tool('update_card', { card: 'K-001', check: [1], rev })).refused).toMatch(/^stale_card/);
+    expect((await tool('update_card', { card: 'K-001', check: [1] })).refused).toMatch(/^stale_card/);
+    expect(board().cards[0].criteria.some((c: { done: boolean }) => c.done)).toBe(false);
+  });
+
+  it('a log that cannot be written stops the write, so nothing happens without a trace', async () => {
+    await tool('create_card', { title: 'x' });
+    const file = join(root, 'shop', 'board', 'activity.jsonl');
+    rmSync(file);
+    mkdirSync(file); // a folder in its place: no system lets anyone append to it, root included
+    expect((await tool('create_card', { title: 'y' })).refused).toMatch(/^broken_log/);
+    expect((await human('PATCH', '/cards/K-001', { patch: { title: 'z' } })).data.error.code).toBe('broken_log');
+    expect(board().cards.map((c: { title: string }) => c.title)).toEqual(['x']);
+  });
+
+  it('wrong arguments are explained and write nothing', async () => {
+    await tool('create_card', { title: 'x', criteria: ['a'] });
+    expect((await tool('move_card', { card: 'K-001' })).refused).toContain('Missing arguments: stage');
+    expect((await tool('move_card', { card: 'K-001', stage: 'done' })).refused).toContain('stage must be one of');
+    expect((await tool('update_card', { card: 'K-001', stage: 'release' })).refused).toContain('Unknown arguments: stage');
+    expect((await tool('update_card', { card: 'K-001', check: [7], rev: (await tool('get_card', { card: 'K-001' })).rev })).refused).toMatch(/^no_such_criterion/);
+    expect((await tool('update_card', { card: 'K-001' })).refused).toMatch(/^nothing_to_change/);
+    expect((await tool('get_card', { card: 'K-099' })).refused).toMatch(/^card_not_found/);
+    expect(board().version).toBe(1);
+  });
+
+  it('an entry after a torn one is not lost, and the break stays visible', async () => {
+    await tool('create_card', { title: 'x' });
+    appendFileSync(join(root, 'shop', 'board', 'activity.jsonl'), '{"n":2,"at":"20');
+    await tool('create_card', { title: 'y' });
+    const { activity } = (await http(port, 'GET', '/api/tenants/shop/activity')).data;
+    expect([activity.entries[0].card, activity.total, activity.broken_at]).toEqual(['K-002', 3, 2]);
+  });
+
+  it('documents that lead out of the project are refused, and the refusal is in the log', async (test) => {
+    await tool('create_card', { title: 'x', track: 'full', criteria: ['a'] });
+    mkdirSync(join(root, 'elsewhere'));
+    try {
+      symlinkSync(join(root, 'elsewhere'), join(root, 'shop', 'docs'), 'junction');
+    } catch {
+      return test.skip();
+    }
+    expect((await tool('prepare_artifacts', { card: 'K-001' })).refused).toMatch(/^file_outside/);
+    expect(log().at(-1)).toMatchObject({ action: 'artifacts', card: 'K-001', refused: 'file_outside' });
+    expect(readdirSync(join(root, 'elsewhere'))).toEqual([]);
+  });
+
+  it('documents: templates are made, and an unfinished one is called a draft', async () => {
+    await tool('create_card', { title: 'x', track: 'full', criteria: ['a'] });
+    const made = await tool('prepare_artifacts', { card: 'K-001' });
+    expect(made.created).toContain('design.md');
+    expect(made.documents[0]).toEqual({ file: 'docs/pdlc/K-001/design.md', state: 'draft' });
+    expect((await tool('move_card', { card: 'K-001', stage: 'build' })).refused).toMatch(/^artifacts_required/);
+    writeFileSync(join(root, 'shop', 'docs', 'pdlc', 'K-001', 'design.md'), 'A real design. '.repeat(30));
+    expect((await tool('get_card', { card: 'K-001' })).documents[0].state).toBe('ok');
+  });
+
+  it('one address, one project', async () => {
+    await tool('create_card', { title: 'x' });
+    expect((await tool('start', {}, 'billing')).inbox_total).toBe(0);
+  });
+});
+
+describe('acceptance on the word of a human', () => {
+  beforeEach(async () => {
+    const { rev } = await tool('create_card', { title: 'x', criteria: ['a'] });
+    await tool('update_card', { card: 'K-001', check: [1], rev });
+    await tool('move_card', { card: 'K-001', stage: 'verify' });
+  });
+
+  it('is off until a human turns it on, and an agent cannot', async () => {
+    expect((await tool('move_card', { card: 'K-001', stage: 'release', word: 'ok, accepted' })).refused).toMatch(/^human_only/);
+    const agent = await http(port, 'PATCH', '/api/tenants/shop/acceptance', { accept_by: 'word' });
+    expect([agent.status, agent.data.error.code]).toEqual([403, 'human_only']);
+    expect((await human('PATCH', '/acceptance', { accept_by: 'anyone' })).status).toBe(400);
+  });
+
+  it('then takes a quote, keeps it on the card and shows the move as made by an agent', async () => {
+    expect((await human('PATCH', '/acceptance', { accept_by: 'word' })).data.board.accept_by).toBe('word');
+    expect((await tool('start')).acceptance).toContain('quote their words');
+    expect((await tool('move_card', { card: 'K-001', stage: 'release' })).refused).toMatch(/^word_required/);
+    expect((await tool('move_card', { card: 'K-001', stage: 'release', word: '  ' })).refused).toMatch(/^word_required/);
+    expect((await tool('move_card', { card: 'K-001', stage: 'release', word: 'Да, принимаю K-001' })).moved.stage).toBe('release');
+    expect(board().cards[0].history.at(-1)).toMatchObject({ from: 'verify', to: 'release', word: 'Да, принимаю K-001' });
+    expect(log().at(-1)).toMatchObject({ action: 'move', actor: 'agent', from: 'verify', to: 'release', refused: null });
+  });
+});

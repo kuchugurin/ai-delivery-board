@@ -1,0 +1,32 @@
+# First steps
+
+Not installed yet? [Start](../../../README.md#start) in the README.
+
+1. Start the board in your own terminal: `npm run dev`. Open http://localhost:7771.
+   → the terminal is now named `AI Delivery Board` and shows `Sign-in code`, eight characters. It is a window of its own or the
+   Terminal tab of your IDE, wherever you ran the command. The code is never in the chat with an agent
+2. The page asks you to sign in. Enter the code, the last one in the terminal. Until then it shows no cards.
+   → the window **How to sign in** opens. Switch on your PIN, finger or face (Windows Hello, Touch ID), a password, or both, and
+   you will not need the code again. The session lasts 7 days or until the board restarts; the person icon opens the settings
+3. Press the pencil next to the project picker and check your project.
+   → the project opens with an empty board
+4. Press **Add a card** at the bottom of Inbox, type a title and press Enter. A press on the card opens it; there you set:
+   - **Task size**: Trivial (a typo), Small (an ordinary change), Large (big or risky; needs artifacts);
+   - **Data class**: Public, Internal, Confidential, Personal data. It decides whether the card may reach a public repository;
+   - **Acceptance criteria**: what must be true for you to say OK. Without them the card stays in Inbox.
+5. [Connect your agent](agents.md): `npm run connect -- <project>`.
+
+## If something is wrong
+
+| You see | Do this |
+|---|---|
+| "node" or "git" is not recognized | It is not installed, or the terminal was open while you installed it. Open a new terminal |
+| "running scripts is disabled on this system" (Windows) | PowerShell blocks `npm`. Type `npm.cmd` in its place, or use Command Prompt |
+| The page shows only the sign-in | The board was restarted, or a week has passed. Sign in again |
+| PIN, finger or face is not offered | Browsers do it only at http://localhost:7771, not at 127.0.0.1 |
+| A second finger cannot be added | One record is the whole computer, with every finger, face and PIN it knows. Add the finger in the settings of the system |
+| The password is lost | Sign in with the code from the terminal and set a new one |
+| The code does not work | It is used once. After five wrong tries a new one is printed and sign-in waits a minute |
+| Port 7771 is busy | The board is already running in another terminal |
+| "The board file cannot be read" | `board/tasks.json` was edited by hand and is broken. Restore it with git; the board does not write over it |
+| Commit or push says the repository is public or unknown | The board holds a confidential or personal card. For a private repository outside GitHub: `git config kanban.visibility private` |

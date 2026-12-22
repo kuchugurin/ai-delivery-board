@@ -1,0 +1,56 @@
+# How it works, in one page
+
+Agents do the work, you accept it. The board lets nobody skip a check and writes down who did what.
+
+## The way of a card
+
+| Stage | Who | What happens | To go further |
+|---|---|---|---|
+| Inbox | **You** | Write the idea and the acceptance criteria: what must be true for you to say OK | At least one criterion |
+| Discovery, Design | Agent | Finds out what is needed and chooses a solution. A simple task does without it | |
+| Plan | Agent | Takes the card and splits the work into steps | Room in Build. For Large, a design and a threat model |
+| Build | Agent | Does the work. A second agent cannot take this card | |
+| Verify | **You** | Check it and move it to Release. Not right? Back to Build, and write in Next what to fix | All criteria ticked. For Large, verification results and a review |
+| Release | **You** | The work is accepted. Press Commit in the card window, then the cloud at the top | |
+| Retro | **You** | Write down what you learned. You may skip it and put the card in the archive at once | |
+
+## Where to press
+
+| You want to | Where |
+|---|---|
+| Find a card | The search in the right corner, one for all the tabs |
+| Add a card | <!--plus--> The plus next to the search, or Add a card at the bottom of Inbox |
+| Edit, move or put away | <!--more--> The three dots on the card, or the right mouse button |
+| See only some of the cards | <!--filter--> Filter |
+| Switch the colours off | <!--palette--> Colours of the cards |
+| Rows, zoom, what the cards say | <!--view--> View |
+| Bring a card back | <!--archive--> Archive and Trash at the top |
+| Change a limit, let agents accept | <!--edit--> The pencil at Plan, Build and Release; it comes with the mouse |
+| Learn what was done without you | The tab What's new |
+| Learn what it costs | The tab Costs: spent on the left, forecast on the right |
+| Connect an agent | In the folder of the board: `npm run connect -- <project> --write`, then start the agent again |
+
+## Icons and words
+
+| Icon or word | What it means |
+|---|---|
+| <!--lock--> Lock | No acceptance criteria: the card goes no further |
+| <!--shield--> Shield | Confidential or personal data |
+| <!--external-link--> Arrow | Opens what there is to check |
+| <!--circle-dot--> Circle with a name | Who is at work on the card now |
+| 1/2 | One criterion of two is ticked |
+| #12 | A pull request on GitHub. A triangle next to it: something is wrong there |
+| Trivial, Small, Large | Task size: a typo, an ordinary change, anything risky. Large needs documents |
+| Documents | Design, threat model, verification results, review. The button Create templates in the card window makes the drafts |
+| Data class | Confidential and personal data does not go to a public repository, and needs a threat model before Build |
+| WIP limit | How many cards may be in Plan, and how many in Build, at once |
+
+## If the board says no
+
+| You see | Why | What to do |
+|---|---|---|
+| Only the sign-in, no cards | The board was restarted, or a week has passed | Sign in: PIN, finger, face or password |
+| A card does not enter a stage | A criterion, a document or room is missing | Open the menu of the card: it says which |
+| Another agent is at work | Only one agent works on a card | Wait, or press Free the card in its window |
+| The agent does not see the board | The board is not running, or the agent was not restarted after connecting | Run `npm run dev` in the folder of the board, then start the agent again |
+| Commit or push is refused | The board holds private data, and the repository is public or unknown | Make the repository private. It is private, but not on GitHub: `git config kanban.visibility private` |

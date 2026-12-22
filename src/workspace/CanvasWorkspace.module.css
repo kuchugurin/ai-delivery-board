@@ -1,0 +1,48 @@
+/* CanvasWorkspace — full-height canvas frame with FLOATING overlay slots. Tokens only; no route-local geometry. The
+   canvas fills the available height as far as the shell allows. */
+
+/* THE CANVAS SURFACE IS DEFINED HERE AND ONLY HERE. A dotted background copied into every surface's own module drifts
+   apart in step and colour. The frame draws the surface; a consumer puts a transparent viewport layer on top of it and
+   defines no background of its own. */
+.canvas {
+  position: relative;
+  min-inline-size: 0;
+  background-color: var(--component-canvas-bg);
+  background-image: radial-gradient(
+    var(--component-canvas-dot-color) var(--component-canvas-dot-size),
+    transparent var(--component-canvas-dot-size)
+  );
+  background-size: var(--component-canvas-dot-step) var(--component-canvas-dot-step);
+  /* The canvas fills the working area: the parent is a full-height flex column (the application shell). The canvas
+     viewport fills this frame with `position:absolute; inset:0` in its own module. */
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+/* Floating overlays do not consume layout height; only their content is interactive. */
+.overlayToolbar,
+.overlayControls,
+.overlayTray {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  gap: var(--space-75);
+  min-inline-size: 0;
+  pointer-events: none;
+}
+.overlayToolbar > *,
+.overlayControls > *,
+.overlayTray > * { pointer-events: auto; }
+
+/* AN EMPTY SLOT DOES NOT EXIST. A consumer passes an ELEMENT into the slot, and the frame cannot know in advance that
+   it will render null: `tray={<Notices/>}` always looks like "there is a tray". An empty box would catch the pointer
+   through its `> *` rule and take a place in the markup, so it is handled here once for all canvases. */
+.overlayToolbar:empty,
+.overlayControls:empty,
+.overlayTray:empty { display: none; }
+
+/* The canonical internal 20px safe inset: the canvas is edge-to-edge (no external shell margin), so the floating
+   controls keep a 20px safe distance from the canvas edge HERE — the only place the 20px rule lives. */
+.overlayToolbar { inset-block-start: var(--space-300); inset-inline-start: var(--space-300); }
+.overlayControls { inset-block-start: var(--space-300); inset-inline-end: var(--space-300); align-items: flex-start; }
+.overlayTray { inset-inline: var(--space-300); inset-block-end: var(--space-300); justify-content: flex-start; align-items: flex-end; flex-wrap: wrap; }

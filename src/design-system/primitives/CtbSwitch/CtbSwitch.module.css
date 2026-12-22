@@ -1,0 +1,63 @@
+@layer components {
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-75);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-field-font-size);
+    line-height: var(--font-line-height-snug);
+    color: var(--semantic-color-text-primary);
+    cursor: pointer;
+  }
+
+  .track {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    width: var(--component-switch-width);
+    height: var(--component-switch-height);
+    padding: var(--space-25);
+    background: var(--semantic-color-surface-secondary);
+    border: var(--border-width-hair) solid var(--semantic-color-border-strong);
+    border-radius: var(--radius-pill);
+    transition: background var(--motion-duration-fast) var(--motion-easing-standard),
+      border-color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .thumb {
+    width: var(--component-switch-thumb);
+    height: var(--component-switch-thumb);
+    background: var(--semantic-color-surface);
+    border-radius: var(--radius-pill);
+    transition: transform var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .switch[data-hovered] .track {
+    border-color: var(--semantic-color-accent);
+  }
+
+  .switch[data-selected] .track {
+    background: var(--semantic-color-action-primary-bg);
+    border-color: var(--semantic-color-action-primary-bg);
+  }
+
+  .switch[data-selected] .thumb {
+    background: var(--semantic-color-action-primary-text);
+    transform: translateX(100%);
+  }
+
+  .label {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .switch[data-focus-visible] .track {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .switch[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+}

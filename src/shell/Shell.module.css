@@ -1,0 +1,188 @@
+/* The shell: the header and the workspace in all the remaining height. The canvas goes edge to edge. Colours are tokens. */
+@layer components {
+  .shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    block-size: 100vh;
+    overflow: hidden;
+    background: var(--semantic-color-canvas);
+    color: var(--semantic-color-text-primary);
+  }
+
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    padding-block-start: var(--component-shell-breadcrumb-tabs-gap);
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-75);
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-semibold);
+    white-space: nowrap;
+  }
+
+  .crumbSep {
+    color: var(--semantic-color-text-muted);
+  }
+
+  .picker {
+    inline-size: 16rem;
+  }
+
+  /* The project list popover: a check box, the folder name and, if there is a board, its number of cards. */
+  .projectList {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    inline-size: 18rem;
+  }
+
+  .projectRows {
+    display: flex;
+    flex-direction: column;
+    max-block-size: 22rem;
+    overflow-y: auto;
+  }
+
+  .projectRow {
+    flex: none;
+    padding-block: var(--space-50);
+  }
+
+  .projectRow > :last-child {
+    flex: 1 1 auto;
+    justify-content: space-between;
+    gap: var(--space-100);
+    min-inline-size: 0;
+  }
+
+  .projectName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .projectMeta {
+    flex: none;
+    padding-inline-end: var(--space-100);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .projectError {
+    overflow-wrap: anywhere;
+    color: var(--semantic-color-status-critical-fg);
+  }
+
+  .windows {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .windows > * {
+    pointer-events: auto;
+  }
+
+  .shelfButtons {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-25);
+  }
+
+  .center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    padding: var(--space-500);
+  }
+
+  .center > * {
+    max-inline-size: 34rem;
+  }
+
+  /* The session is over: the cover hides the page, and the search of the browser must not find it either. */
+  .shell[data-locked] {
+    visibility: hidden;
+  }
+
+  .signInPage {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    inline-size: 26rem;
+    padding: var(--space-300);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-md);
+    background: var(--semantic-color-surface);
+  }
+  .signInPage h1 {
+    margin: 0;
+    font-size: var(--font-size-400);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .signIn {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+  }
+  .signInSteps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+    margin: 0;
+    padding-inline-start: var(--space-200);
+    list-style: decimal;
+  }
+  .signInWays {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-200);
+  }
+  .signInWay {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-75);
+  }
+  .signInWay + .signInWay {
+    padding-block-start: var(--space-200);
+    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+  }
+  .signInWay h3 {
+    margin: 0;
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-semibold);
+  }
+  .signInWay form {
+    align-self: stretch;
+  }
+  .signInRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-100);
+  }
+  .signInNote {
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+  }
+  .signInDone {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-75);
+    margin: 0;
+    color: var(--semantic-color-status-success-fg);
+  }
+  .signInError {
+    margin: 0;
+    color: var(--semantic-color-status-critical-fg);
+  }
+}

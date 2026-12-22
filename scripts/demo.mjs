@@ -1,0 +1,141 @@
+// A demo board with made-up data: `npm run demo`. It creates .cache/demo/{shop,billing} and starts the board on it, so you
+// can look around without pointing the board at your own projects. Delete .cache/demo to start over.
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { runnerImport } from 'vite';
+
+const { localIso } = (await runnerImport(resolve('src/domain/board.ts'))).module;
+const { appendActivity } = (await runnerImport(resolve('server/activity.ts'))).module;
+
+const root = resolve('.cache/demo');
+/** The demo is always about the last days: `days` ago at `time`. */
+const ago = (days, time = '10:00') => {
+  const d = new Date(Date.now() - days * 86_400_000);
+  const [h, m] = time.split(':').map(Number);
+  d.setHours(h, m, 0, 0);
+  return localIso(d);
+};
+const at = ago(9);
+const text = (title) => `# ${title}\n\n${'Example text so that the gate sees a finished document. '.repeat(6)}\n`;
+
+const card = (n, section, title, stage, extra = {}) => ({
+  id: `K-${String(n).padStart(3, '0')}`,
+  title,
+  track: 'small',
+  data_class: 'internal',
+  criteria: [{ text: 'Works on a phone', done: stage === 'release' }],
+  docs: `docs/pdlc/K-${String(n).padStart(3, '0')}/`,
+  ok_owner: 'Anna',
+  date: at.slice(0, 10),
+  stage,
+  state: '',
+  next: '',
+  section,
+  record: '',
+  source: null,
+  created_at: at,
+  updated_at: at,
+  history: [],
+  ...extra,
+});
+
+const boards = {
+  shop: [
+    card(1, 'Checkout', 'Gift cards', 'inbox', { criteria: [], state: 'An idea from support' }),
+    card(2, 'Catalog', 'Search by photo', 'discovery', { track: 'full' }),
+    card(3, 'Account', 'Order history export', 'plan', { track: 'full', data_class: 'personal', next: 'Write the threat model' }),
+    card(4, 'Catalog', 'Faster product page', 'build', { state: 'Images are lazy, fonts are next' }),
+    card(5, 'Checkout', 'Checkout without an account', 'verify', {
+      track: 'full',
+      criteria: [
+        { text: 'An order goes through without an account', done: true },
+        { text: 'The email is not stored after delivery', done: false },
+      ],
+      next: 'Check the second criterion',
+      record: '**What it is.** A guest can buy without signing up.\n\n**How to check** · http://127.0.0.1:3000/checkout\n1. Put an item in the cart and check out\n   → the order page opens without a sign-in\n\n```commit\nfeat(checkout): K-005 guest checkout\n```',
+    }),
+    card(6, 'Storefront', 'New footer', 'release', { track: 'trivial', criteria: [{ text: 'Links open', done: true }] }),
+    card(7, 'Delivery', 'Pick-up points on the map', 'inbox'),
+    card(8, 'Catalog', 'Compare two products', 'inbox'),
+    card(9, 'Storefront', 'Dark theme', 'design', { track: 'full' }),
+    card(10, 'Delivery', 'Delivery date before payment', 'verify', { next: 'Your check' }),
+    card(11, 'Account', 'Sign in with a passkey', 'release', { track: 'full' }),
+    card(12, 'Checkout', 'Promo code field', 'release'),
+    card(13, 'Catalog', 'Filter by size', 'release'),
+  ],
+  billing: [card(1, 'Documents', 'Invoices in PDF', 'design'), card(2, 'Payments', 'Refund by one button', 'inbox')],
+};
+
+// What the agents spent: [card, model, millions of tokens]. The numbers are made up, like everything here.
+const spent = [
+  ['K-011', 'claude-opus-5-6', 42],
+  ['K-005', 'claude-opus-5-6', 35],
+  ['K-012', 'claude-sonnet-5-6', 11],
+  ['K-013', 'claude-opus-5-6', 9],
+  ['K-010', 'claude-sonnet-5-6', 8],
+  ['K-004', 'claude-sonnet-5-6', 5],
+  ['K-006', 'claude-haiku-5-5', 2],
+  [null, 'claude-opus-5-6', 6],
+];
+const session = ([id, model, millions], i) => {
+  const all = millions * 1_000_000;
+  const tokens = { input: all * 0.01, cache_write_5m: all * 0.04, cache_write_1h: 0, cache_read: all * 0.94, output: all * 0.01 };
+  const day = 1 + (i % 7);
+  return {
+    key: `claude-code:demo-${i}`, harness: 'claude-code', session: `demo-${i}`, folder: 'shop', started_at: ago(day, '11:00'), ended_at: ago(day, '12:30'), billing_hint: null,
+    parts: [{ card: id, model, messages: 40, tokens, cost_usd: null }],
+  };
+};
+
+const claude = { name: 'Claude Code', model: 'claude-opus-5-6', session: 'demo' };
+const codex = { name: 'Codex', model: 'gpt-6-astra', session: 'demo' };
+// Who did what, from the oldest to the newest: [days ago, time, agent (null is a human), action, card, more].
+const done = [
+  [2, '10:05', null, 'move', 'K-005', { from: 'plan', to: 'build' }],
+  [1, '11:10', claude, 'take', 'K-005'],
+  [1, '11:40', claude, 'update', 'K-005', { fields: ['state', 'record'] }],
+  [1, '12:20', claude, 'move', 'K-005', { from: 'build', to: 'release', refused: 'human_only' }],
+  [1, '12:21', claude, 'move', 'K-005', { from: 'build', to: 'verify' }],
+  [1, '12:22', claude, 'leave', 'K-005'],
+  [1, '12:40', codex, 'take', 'K-004'],
+  [1, '12:41', codex, 'move', 'K-004', { from: 'plan', to: 'build' }],
+  [1, '15:30', claude, 'take', 'K-004', { refused: 'card_taken' }],
+  [1, '16:00', null, 'move', 'K-012', { from: 'verify', to: 'release' }],
+  [1, '17:15', claude, 'move', 'K-010', { from: 'build', to: 'verify' }],
+];
+
+for (const [name, cards] of Object.entries(boards)) {
+  const file = join(root, name, 'board', 'tasks.json');
+  mkdirSync(join(root, name, 'board'), { recursive: true });
+  const board = { schema: 2, version: 1, next_number: cards.length + 1, next_journal: 1, wip: { plan: 3, build: 3 }, cards, archive: [], trash: [], journal: [] };
+  try {
+    writeFileSync(file, `${JSON.stringify(board, null, 2)}\n`, { flag: 'wx' });
+  } catch (e) {
+    // Left from the last demo, with whatever was tried on it.
+    if (e.code !== 'EEXIST') throw e;
+    continue;
+  }
+  if (name !== 'shop') continue;
+  writeFileSync(join(root, name, 'board', 'usage.json'), `${JSON.stringify({ schema: 1, updated_at: ago(1, '18:00'), sessions: spent.map(session) }, null, 2)}\n`);
+  for (const [days, time, agent, action, id, more] of done) {
+    appendActivity(join(root, name), { at: ago(days, time), actor: agent ? 'agent' : 'human', agent, action, card: id, from: null, to: null, fields: [], refused: null, board_version: 1, ...more });
+  }
+}
+const docs = join(root, 'shop', 'docs', 'pdlc', 'K-005');
+mkdirSync(docs, { recursive: true });
+for (const [name, title] of [['design.md', 'K-005: design'], ['threat-model.md', 'K-005: threat model'], ['verification.md', 'K-005: verification']]) {
+  try {
+    writeFileSync(join(docs, name), text(title), { flag: 'wx' });
+  } catch (e) {
+    // Left from the last demo.
+    if (e.code !== 'EEXIST') throw e;
+  }
+}
+
+const vite = resolve('node_modules/vite/bin/vite.js');
+const child = spawn(process.execPath, [vite, ...process.argv.slice(2)], {
+  stdio: 'inherit',
+  env: { ...process.env, KANBAN_PROJECTS_ROOT: root, KANBAN_PROJECT_LIST: join(root, 'projects.json'), KANBAN_SIGN_IN: join(root, 'sign-in.json'), KANBAN_ECONOMICS: resolve('config/economics.example.json') },
+});
+child.on('exit', (code) => (process.exitCode = code ?? 0));

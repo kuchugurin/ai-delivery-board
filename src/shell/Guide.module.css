@@ -1,0 +1,81 @@
+@layer components {
+  /* The tabs differ in length; the window keeps its size, so that the tab under the mouse does not move away. */
+  .tabs {
+    min-block-size: 36rem;
+  }
+
+  .tabs [role='tabpanel'] {
+    padding: 0;
+  }
+
+  .table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-300);
+    line-height: var(--font-line-height-snug);
+  }
+
+  .table th,
+  .table td {
+    padding: var(--space-100) var(--space-150);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-regular);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .table thead th {
+    background: var(--semantic-color-surface-secondary);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .table tbody th {
+    inline-size: 22%;
+    background: var(--semantic-color-surface-secondary);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .table[data-columns='2'] tbody th {
+    inline-size: 34%;
+  }
+
+  /* Who acts: a word in a narrow column. The human's own steps stand out by weight. */
+  .table[data-columns='4'] tbody th {
+    inline-size: 15%;
+  }
+
+  .table[data-columns='4'] td:nth-child(2) {
+    inline-size: 8%;
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .table[data-columns='4'] td:nth-child(2) strong {
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .table[data-columns='4'] td:nth-child(4) {
+    inline-size: 27%;
+  }
+
+  .withIcon {
+    display: flex;
+    gap: var(--space-100);
+  }
+
+  .icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    block-size: calc(1em * var(--font-line-height-snug));
+    inline-size: 1rem;
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .more {
+    flex: 1;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+}

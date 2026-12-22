@@ -1,0 +1,93 @@
+@layer components {
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--component-button-gap);
+    height: var(--component-button-height);
+    padding: 0 var(--component-button-padding-x);
+    border: var(--border-width-hair) solid transparent;
+    border-radius: var(--component-button-radius);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-button-font-size);
+    font-weight: var(--component-button-font-weight);
+    line-height: var(--font-line-height-tight);
+    cursor: pointer;
+    transition: background var(--motion-duration-fast) var(--motion-easing-standard),
+      border-color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .button[data-size='sm'] {
+    height: var(--size-control-sm);
+    padding: 0 var(--space-100);
+    font-size: var(--font-size-200);
+  }
+
+  .label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--component-button-gap);
+  }
+
+  /* primary — dark neutral, restrained */
+  .button[data-variant='primary'] {
+    background: var(--semantic-color-action-primary-bg);
+    color: var(--semantic-color-action-primary-text);
+  }
+  .button[data-variant='primary'][data-hovered] {
+    background: var(--semantic-color-action-primary-bg-hover);
+  }
+
+  /* secondary — bordered neutral */
+  .button[data-variant='secondary'] {
+    background: var(--semantic-color-action-neutral-bg);
+    border-color: var(--semantic-color-action-neutral-border);
+    color: var(--semantic-color-action-neutral-text);
+  }
+  .button[data-variant='secondary'][data-hovered] {
+    background: var(--semantic-color-action-neutral-bg-hover);
+    border-color: var(--semantic-color-border-strong);
+  }
+
+  /* quiet — text only */
+  .button[data-variant='quiet'] {
+    background: transparent;
+    color: var(--semantic-color-text-primary);
+  }
+  .button[data-variant='quiet'][data-hovered] {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  /* destructive — reserved for explicit destructive confirmation */
+  .button[data-variant='destructive'] {
+    background: var(--semantic-color-destructive-bg);
+    color: var(--semantic-color-destructive-text);
+  }
+  .button[data-variant='destructive'][data-hovered] {
+    background: var(--semantic-color-destructive-bg-hover);
+  }
+
+  .button[data-pressed] {
+    transform: translateY(0.5px);
+  }
+
+  .button[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .button[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+  }
+
+  .spinner {
+    animation: ctb-button-spin var(--motion-duration-base) linear infinite;
+  }
+
+  @keyframes ctb-button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

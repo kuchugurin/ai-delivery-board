@@ -1,0 +1,377 @@
+// The card window: on the right, over a board that keeps working; it can be moved and resized. It opens at the right edge every
+// time, whatever has happened to the size of the browser meanwhile, and keeps the width the person gave it. Its header has the number and
+// the icons, its body is tables: the facts, the acceptance criteria, the artifacts, the costs, the commit of an accepted
+// card, and the task record.
+
+import { useEffect, useState } from 'react';
+import { CtbButton, CtbCheckbox, CtbIconButton, CtbSelect, CtbServicePanel, CtbTextField } from '../design-system';
+import type { CtbWindowGeometry } from '../design-system';
+import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, hasCriteria, moveRefusal } from '../domain/board';
+import type { Board, Card, StageId } from '../domain/board';
+import type { BoardMeta, GitView } from '../api/client';
+import { ago, holderName, pullTrouble, pullWords } from './pulls';
+import { t, word } from '../i18n';
+import { ArtifactsBlock } from './ArtifactsBlock';
+import { CardForm } from './CardForm';
+import { CommitBlock } from './CommitBlock';
+import { EconomicsBlock } from './EconomicsBlock';
+import { PANEL_MAX, PANEL_MIN, PANEL_WIDTH, docked, inside, widthOf } from './geometry';
+import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
+import { useKanban } from './KanbanProvider';
+import { Inline, RecordView } from './RecordView';
+import styles from './Kanban.module.css';
+
+const WIDTH_KEY = 'kanban-card-width';
+
+function storedWidth(): number {
+  try {
+    return widthOf(localStorage.getItem(WIDTH_KEY));
+  } catch {
+    return PANEL_WIDTH;
+  }
+}
+const areaNow = () => ({ width: window.innerWidth, height: window.innerHeight });
+
+/** Place and size of the window. `placed` lasts until the window is closed: the next one opens at the right again. */
+function useGeometry(isOpen: boolean) {
+  const [area, setArea] = useState(areaNow);
+  const [width, setWidth] = useState(storedWidth);
+  const [placed, setPlaced] = useState<CtbWindowGeometry | null>(null);
+  if (!isOpen && placed !== null) setPlaced(null);
+  // Resizing the browser, its zoom and full screen all end up here.
+  useEffect(() => {
+    const onResize = () => setArea(areaNow());
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const geometry = placed === null ? docked(area, width) : inside(area, placed);
+  const place = (next: CtbWindowGeometry) => {
+    setPlaced(next);
+    if (next.width === geometry.width) return;
+    setWidth(next.width);
+    try {
+      localStorage.setItem(WIDTH_KEY, String(Math.round(next.width)));
+    } catch {
+      /* a convenience, not data */
+    }
+  };
+  return { geometry, place };
+}
+
+export function CardPanel() {
+  const { dialog, openDialog, board, meta, git, shelveCard, saving } = useKanban();
+  const { geometry, place } = useGeometry(dialog !== null);
+  const [editing, setEditing] = useState<string | null>(null);
+  // Trash and archive are icons in the header; the reason form and a refusal show in the body of their own card.
+  const [trashing, setTrashing] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ id: string; message: string } | null>(null);
+  // The menu of a card asks for the form or for the reason; the window itself was opened by the same request.
+  const [asked, setAsked] = useState(dialog);
+  /** A title typed on the board begins the form anew; the provider has made sure that nothing unsaved is in it. */
+  const [draft, setDraft] = useState(0);
+  if (asked !== dialog) {
+    setAsked(dialog);
+    if (dialog?.kind === 'create' && dialog.fields !== undefined) setDraft((n) => n + 1);
+    if (dialog?.kind === 'edit' && dialog.start === 'form') setEditing(dialog.id);
+    if (dialog?.kind === 'edit' && dialog.start === 'trash') {
+      setEditing(null);
+      setTrashing(dialog.id);
+    }
+  }
+  if (dialog === null || board === null) return null;
+  const card = dialog.kind === 'edit' ? (board.cards.find((c) => c.id === dialog.id) ?? null) : null;
+  const close = () => {
+    if (openDialog(null)) setEditing(null);
+  };
+  const isEditing = card !== null && editing === card.id;
+  const title = dialog.kind === 'create' ? t('New card', 'Новая карточка') : `${t('Card', 'Карточка')} · ${card?.id ?? dialog.id}`;
+
+  let body;
+  if (dialog.kind === 'create') {
+    body = <CardForm key={`new:${draft}`} card={null} fields={dialog.fields} board={board} onDone={close} onCancel={close} />;
+  } else if (card === null) {
+    body = <p className={styles.panelNote}>{t(`Card ${dialog.id} is not on the board: it was archived, trashed, deleted or changed in the file.`, `Карточки ${dialog.id} на доске нет: её убрали в архив или корзину, удалили или переписали в файле.`)}</p>;
+  } else if (isEditing) {
+    body = <CardForm key={card.id} card={card} board={board} onDone={() => setEditing(null)} onCancel={() => setEditing(null)} />;
+  } else {
+    body = (
+      <CardView
+        key={card.id}
+        card={card}
+        board={board}
+        meta={meta}
+        git={git}
+        trashing={trashing === card.id}
+        onTrashClose={() => setTrashing(null)}
+        refused={refused?.id === card.id ? refused.message : null}
+      />
+    );
+  }
+
+  return (
+    <CtbServicePanel
+      title={title}
+      ariaLabel={t('Card window', 'Окно карточки')}
+      geometry={geometry}
+      minWidth={PANEL_MIN}
+      maxWidth={PANEL_MAX}
+      onGeometryChange={place}
+      onClose={close}
+      closeLabel={t('Close the card', 'Закрыть карточку')}
+      headActions={
+        card !== null && !isEditing ? (
+          <>
+            {ACCEPTED_STAGES.includes(card.stage) ? (
+              <CtbIconButton
+                icon="archive"
+                label={t('To the archive', 'В архив')}
+                isDisabled={saving}
+                onPress={() => void shelveCard(card.id, 'archive', null).then((r) => setRefused(r.ok ? null : { id: card.id, message: r.message ?? t('Not archived.', 'Не убрано в архив.') }))}
+              />
+            ) : null}
+            <CtbIconButton icon="delete" label={t('To the trash', 'В корзину')} isDisabled={saving} onPress={() => setTrashing((t) => (t === card.id ? null : card.id))} />
+            <CtbIconButton icon="edit" label={t('Edit the card', 'Править карточку')} onPress={() => setEditing(card.id)} />
+          </>
+        ) : null
+      }
+    >
+      {body}
+    </CtbServicePanel>
+  );
+}
+
+interface CardViewProps {
+  readonly card: Card;
+  readonly board: Board;
+  readonly meta: BoardMeta | null;
+  readonly git: GitView | null;
+  /** The "why not" form is open; the trash icon in the header opens it. */
+  readonly trashing: boolean;
+  readonly onTrashClose: () => void;
+  /** A refused action from the header (to the archive). */
+  readonly refused: string | null;
+}
+
+const DAY = 86_400_000;
+
+/** How long the card has been in its stage: since the last move into it, or since it was created. */
+function inStage(card: Card): string {
+  const since = [...card.history].reverse().find((h) => h.to === card.stage)?.at ?? card.created_at;
+  const n = Math.max(0, Math.floor((Date.now() - Date.parse(since)) / DAY));
+  return n === 0 ? t('less than a day', 'меньше дня') : `${n} ${word(n, ['day', 'days'], ['день', 'дня', 'дней'])}`;
+}
+
+function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: CardViewProps) {
+  const { moveCard, updateCard, shelveCard, freeCard, claims, pulls, saving, economics, economicsError, gateOf } = useKanban();
+  const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const accepted = ACCEPTED_STAGES.includes(card.stage);
+  // An agent can only claim that these words were said: whoever said them sees the claim here.
+  const said = accepted ? acceptedOnWord(card) : null;
+  const docsExist = meta?.pdlc_dirs.includes(card.id) ?? false;
+  const report = (r: { ok: boolean; message: string | null }) => setError(r.ok ? null : r.message);
+
+  const stageItems = STAGES.map((s) => {
+    const refusal = s.id === card.stage ? null : moveRefusal(board, card, s.id, gateOf(card.id));
+    return { id: s.id, label: refusal ? `${s.title} — ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal?.message ?? s.hint };
+  });
+  const done = card.criteria.filter((c) => c.done).length;
+  const held = claims[card.id];
+  const requests = pulls?.cards[card.id] ?? [];
+
+  return (
+    <div className={styles.panel} data-kanban-panel={card.id}>
+      <header className={styles.viewHead}>
+        <h2 className={styles.viewTitle}>{card.title}</h2>
+
+        {/* The facts: label on the left, value on the right. Prose comes last. */}
+        <table className={`${styles.grid} ${styles.sheet}`} aria-label={t('Card', 'Карточка')}>
+          <tbody>
+            <tr>
+              <th scope="row">{t('Stage', 'Стадия')}</th>
+              <td>
+                <span className={styles.stageCell}>
+                  <span className={styles.stagePick}>
+                  <CtbSelect
+                    label={t('Stage', 'Стадия')}
+                    labelHidden
+                    variant="toolbar"
+                    items={stageItems}
+                    selectedKey={card.stage}
+                    isDisabled={saving}
+                    onSelectionChange={(key) => {
+                      if (key !== card.stage) void moveCard(card.id, key as StageId, null).then(report);
+                    }}
+                  />
+                  </span>
+                  <span className={styles.factNote}>{t(`in stage for ${inStage(card)}`, `в стадии ${inStage(card)}`)}</span>
+                </span>
+              </td>
+            </tr>
+            {held ? (
+              <tr data-kanban-held="">
+                <th scope="row">{t('At work', 'В работе у')}</th>
+                <td>
+                  <span className={styles.stageCell}>
+                    <span>{holderName(held)}</span>
+                    <span className={styles.factNote}>{t(`last write ${ago(held.last_write)}`, `последняя запись ${ago(held.last_write)}`)}</span>
+                    <CtbButton variant="quiet" size="sm" isDisabled={saving} onPress={() => void freeCard(card.id).then(report)}>
+                      {t('Free the card', 'Освободить')}
+                    </CtbButton>
+                  </span>
+                </td>
+              </tr>
+            ) : null}
+            {requests.length > 0 || (pulls?.problem && card.stage === 'verify') ? (
+              <tr data-kanban-pulls="">
+                <th scope="row">Pull request</th>
+                <td>
+                  <ul className={styles.pullList}>
+                    {requests.map((p) => (
+                      <li key={p.number}>
+                        <a href={p.url} target="_blank" rel="noopener noreferrer" title={p.title ?? undefined}>
+                          #{p.number}
+                        </a>{' '}
+                        <span className={pullTrouble(p) ? undefined : styles.factNote} data-trouble={pullTrouble(p) ? '' : undefined}>
+                          {pullWords(p)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {pulls?.problem ? <span className={styles.factNote} data-kanban-pulls-problem="">{pulls.problem}</span> : null}
+                </td>
+              </tr>
+            ) : null}
+            <tr>
+              <th scope="row">{t('Task size', 'Размер задачи')}</th>
+              <td>{trackTitle(card.track)}</td>
+            </tr>
+            <tr>
+              <th scope="row">{t('Data class', 'Класс данных')}</th>
+              <td data-tone={SENSITIVE_DATA_CLASSES.includes(card.data_class) ? 'warning' : undefined}>{dataClassTitle(card.data_class)}</td>
+            </tr>
+            <tr>
+              <th scope="row">{t('Section', 'Раздел')}</th>
+              <td>{card.section || <span className={styles.factNote}>—</span>}</td>
+            </tr>
+            <tr>
+              <th scope="row">{t('Who says OK', 'Владелец «ок»')}</th>
+              <td>{card.ok_owner || <span className={styles.factNote}>—</span>}</td>
+            </tr>
+            {said === null ? null : (
+              <tr data-prose="" data-kanban-accepted-word="">
+                <th scope="row">{t('Accepted by an agent, quoting', 'Принял агент, со слов')}</th>
+                <td>{said}</td>
+              </tr>
+            )}
+            <tr>
+              <th scope="row">{t('Date', 'Дата')}</th>
+              <td>{formatDate(card.date)}</td>
+            </tr>
+            <tr>
+              <th scope="row">{t('Documents', 'Документы')}</th>
+              <td>
+                {card.docs}
+                {docsExist ? null : <span className={styles.factNote}> · {t('no folder yet', 'папки нет')}</span>}
+              </td>
+            </tr>
+            {card.source ? (
+              <tr>
+                <th scope="row">{t('Imported from', 'Перенесена из')}</th>
+                <td>
+                  {card.source.system}: {card.source.ref}
+                </td>
+              </tr>
+            ) : null}
+            {card.state ? (
+              <tr data-prose="">
+                <th scope="row">{t('State', 'Состояние')}</th>
+                <td>
+                  <Inline text={card.state} />
+                </td>
+              </tr>
+            ) : null}
+            {card.next ? (
+              <tr data-prose="">
+                <th scope="row">{t('Next', 'Что дальше')}</th>
+                <td>
+                  <Inline text={card.next} />
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+
+        {trashing ? (
+          <form
+            className={styles.trashForm}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void shelveCard(card.id, 'trash', reason).then(report);
+            }}
+          >
+            <CtbTextField label={t('Why it is not being done', 'Почему не делаем')} description={t('One line. It stays with the card in the trash.', 'Одна строка — она останется рядом с карточкой в корзине.')} value={reason} onChange={setReason} />
+            <div className={styles.shelfActions}>
+              <CtbButton variant="destructive" size="sm" type="submit" isDisabled={reason.trim() === '' || saving}>
+                {t('Move to the trash', 'Убрать в корзину')}
+              </CtbButton>
+              <CtbButton variant="quiet" size="sm" onPress={onTrashClose}>
+                {t('Cancel', 'Отмена')}
+              </CtbButton>
+            </div>
+          </form>
+        ) : null}
+        {error ?? refused ? (
+          <p className={styles.dialogError} role="alert">
+            {error ?? refused}
+          </p>
+        ) : null}
+      </header>
+
+      {/* Acceptance criteria stand out: the card moves on and is accepted by them. */}
+      <section className={styles.criteriaBlock} aria-label={t('Acceptance criteria', 'Критерии приёмки')} data-complete={hasCriteria(card) && done === card.criteria.length ? '' : undefined}>
+        <h3 className={styles.criteriaHead}>
+          <span className={styles.recordHeadMain}>{t('Acceptance criteria', 'Критерии приёмки')}</span>
+          {hasCriteria(card) ? (
+            <span className={styles.criteriaCount}>
+              {t(`${done} of ${card.criteria.length}`, `${done} из ${card.criteria.length}`)}
+            </span>
+          ) : null}
+        </h3>
+        {hasCriteria(card) ? (
+          <div className={styles.criteriaList}>
+            {card.criteria.map((c, i) => (
+              <CtbCheckbox
+                key={i}
+                isSelected={c.done}
+                isDisabled={saving}
+                onChange={(next) => void updateCard(card.id, { criteria: card.criteria.map((x, j) => (j === i ? { ...x, done: next } : x)) }).then(report)}
+              >
+                {c.text}
+              </CtbCheckbox>
+            ))}
+          </div>
+        ) : (
+          <p className={styles.gateNote}>{t('No criteria, so the card will not leave Inbox. Add them with the pencil above.', 'Критериев нет — карточка не уйдёт дальше Inbox. Добавить — карандашом вверху окна.')}</p>
+        )}
+      </section>
+
+      {meta?.artifacts[card.id] ? <ArtifactsBlock key={`artifacts-${card.id}`} id={card.id} artifacts={meta.artifacts[card.id]} /> : null}
+
+      <EconomicsBlock data={economics?.cards.find((c) => c.id === card.id) ?? null} config={economics?.config ?? null} error={economicsError} />
+
+      {accepted && git ? <CommitBlock key={card.id} id={card.id} commit={git.cards[card.id] ?? { kind: 'none', reason: t('git was not read.', 'git не прочитан.') }} /> : null}
+
+      {/* The task record in sections; an empty one is not shown. */}
+      {card.record ? (
+        <section className={styles.viewSection} aria-label={t('Description', 'Описание')}>
+          <h3 className={styles.recordHead}>
+            <span className={styles.recordHeadMain}>{t('Description', 'Описание')}</span>
+          </h3>
+          <RecordView text={card.record} />
+        </section>
+      ) : null}
+    </div>
+  );
+}

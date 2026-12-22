@@ -1,0 +1,186 @@
+/* Artifacts of a card and the activity log. */
+@layer components {
+  .artifacts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--font-size-200);
+  }
+
+  .artifact {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-100);
+  }
+
+  .state {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .state[data-state='ok'] {
+    color: var(--semantic-color-status-success-fg);
+  }
+
+  .state[data-state='draft'] {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .activity {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    flex: 1 1 auto;
+    min-block-size: 0;
+    padding: var(--space-150) var(--space-300) var(--space-200);
+    background: var(--semantic-color-surface);
+  }
+
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-100) var(--space-300);
+  }
+
+  .news {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-50);
+    margin: 0;
+    font-size: var(--font-size-400);
+  }
+
+  .views {
+    flex: none;
+  }
+
+  .feed {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-300);
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
+  .day {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+    max-inline-size: 72rem;
+  }
+
+  .dayHead {
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .stories {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .story {
+    display: flex;
+    gap: var(--space-150);
+    padding: var(--space-100) var(--space-150);
+    border-block-end: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+    border-inline-start: 3px solid transparent;
+  }
+
+  /* New since the last visit. */
+  .story[data-fresh] {
+    border-inline-start-color: var(--semantic-color-mark-1);
+    background: var(--semantic-color-surface-secondary);
+  }
+
+  .time {
+    flex: none;
+    color: var(--semantic-color-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .storyBody {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-25);
+    min-inline-size: 0;
+  }
+
+  .storyTitle {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--semantic-color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-medium);
+    text-align: start;
+  }
+
+  button.storyTitle {
+    cursor: pointer;
+  }
+
+  button.storyTitle:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  button.storyTitle:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .steps {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .refused {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-50);
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .refusedCell {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .broken,
+  .intact {
+    display: flex;
+    align-items: center;
+    gap: var(--space-50);
+    margin: 0;
+    font-size: var(--font-size-200);
+  }
+
+  .broken {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .intact {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .log {
+    flex: 1 1 auto;
+    min-block-size: 0;
+  }
+
+  .muted {
+    color: var(--semantic-color-text-secondary);
+  }
+}

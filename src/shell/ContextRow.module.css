@@ -1,0 +1,40 @@
+@layer components {
+  /* Top-anchored control lanes: the breadcrumbs (left) and the shell controls
+     (right) each occupy their own canonical control lane. The row is flex-start so a
+     narrow workspace that wraps the breadcrumbs grows the LEFT lane only — the right
+     controls (opener / fullscreen) stay pinned to the lane centreline and never drift
+     from the rail and panel toggles. No vertical padding: the lanes provide the
+     height, and the bottom hairline sits outside the lane content box. */
+  .row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-200);
+    flex: none;
+    padding-block: 0;
+    padding-inline: var(--component-shell-workspace-inset-x);
+    border-block-end: var(--border-width-hair) solid var(--component-shell-context-row-border);
+  }
+
+  /* Left lane: the name of the app, then the project. */
+  .left {
+    min-block-size: var(--component-shell-control-lane-height);
+    display: flex;
+    align-items: center;
+    gap: var(--space-150);
+    min-inline-size: 0;
+    overflow: hidden;
+  }
+
+  .right {
+    min-block-size: var(--component-shell-control-lane-height);
+    display: flex;
+    align-items: center;
+    gap: var(--space-50);
+    flex: none;
+  }
+
+  .right [data-ctb='icon-button']:not([data-hovered], [data-pressed]) {
+    background: transparent;
+  }
+}

@@ -1,0 +1,1464 @@
+/* The SDLC board: geometry of the board, the card, the panel and the register. No colours here, only tokens. */
+
+@layer components {
+  /* --- workspace: tabs above a full-height body --------------------------------------------------------- */
+
+  .tabs {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-block-size: 0;
+  }
+
+  .tabs > [data-ctb-tabs-head] {
+    padding-inline: var(--component-shell-workspace-inset-x);
+  }
+
+  .tabs > [role='tabpanel'] {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    padding: 0;
+  }
+
+  .center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    padding: var(--space-500);
+  }
+
+  .center > * {
+    max-inline-size: 34rem;
+  }
+
+  /* --- board on the canvas ------------------------------------------------------------------------------ */
+
+  /* The headings of a grouped board stick to the top of this box. */
+  .viewport {
+    position: absolute;
+    inset: var(--space-150) 0 0;
+    overflow: auto;
+  }
+
+  .viewport[data-dragging] {
+    cursor: grabbing;
+    user-select: none;
+  }
+
+  /* Columns stay in one row: their order is the process, and wrapping would break the flow. */
+  .board {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    padding: 0 var(--space-300) var(--space-300);
+    block-size: 100%;
+  }
+
+  /* A column is a translucent full-height box: the dot grid shows through, so it reads as a place on the canvas and not
+     as a plate glued on top. Only the list of cards scrolls. */
+  .column {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 248px;
+    max-inline-size: 340px;
+    min-inline-size: 0;
+    min-block-size: 0;
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--semantic-color-text-primary) 4%, transparent);
+  }
+
+  .column[data-drop] {
+    background: color-mix(in srgb, var(--semantic-color-text-primary) 9%, transparent);
+  }
+
+  /* Not allowed here: the column answers with a warning tone and words under its header before the card is dropped. */
+  .column[data-refused] {
+    background: color-mix(in srgb, var(--semantic-color-status-warning-fg) 8%, transparent);
+  }
+
+  /* --- grouped board: a row per section, track, data class or person ------------------------------------- */
+
+  .lanes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    padding: 0 var(--space-300) var(--space-300);
+    inline-size: max-content;
+  }
+
+  .laneHeads,
+  .laneRow {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .laneHeads {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: var(--component-canvas-bg);
+  }
+
+  .laneStage,
+  .laneCell {
+    flex: 1 0 248px;
+    inline-size: 248px;
+    max-inline-size: 340px;
+    min-inline-size: 0;
+  }
+
+  .laneStage {
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--semantic-color-text-primary) 4%, transparent);
+  }
+
+  .lane {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+  }
+
+  .laneTitle {
+    position: sticky;
+    inset-inline-start: var(--space-300);
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: var(--space-75);
+    max-inline-size: 40rem;
+    padding: var(--space-50) var(--space-75);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--semantic-color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+  }
+
+  .laneTitle:hover {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .laneName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A long cell scrolls inside itself: a hundred cards in Inbox would push the next rows a screen away. */
+  .laneCell {
+    display: flex;
+    flex-direction: column;
+    max-block-size: 28rem;
+    padding-block-start: var(--space-100);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--semantic-color-text-primary) 4%, transparent);
+  }
+
+  .laneCell[data-drop] {
+    background: color-mix(in srgb, var(--semantic-color-text-primary) 9%, transparent);
+  }
+
+  .laneCell[data-refused] {
+    background: color-mix(in srgb, var(--semantic-color-status-warning-fg) 8%, transparent);
+  }
+
+  .laneTitle:focus-visible,
+  .legendItem:focus-visible,
+  .cardMenu:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: 0;
+  }
+
+  .columnHead {
+    display: flex;
+    align-items: center;
+    gap: var(--space-50);
+    min-block-size: 40px;
+    padding: var(--space-75) var(--space-100) var(--space-75) var(--space-150);
+  }
+
+  .columnTitle {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .columnCount {
+    flex: 0 0 auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .columnCount[data-full] {
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .columnHead[data-over-limit] .columnCount {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .columnActions {
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: auto;
+  }
+
+  /* The explanation and the setting of a stage come with the pointer or the keyboard: at rest a heading is a name and a number. */
+  @media (hover: hover) {
+    .columnHead > :not(.columnTitle, .columnCount) {
+      opacity: 0;
+    }
+
+    .column:hover > .columnHead > *,
+    .laneStage:hover > .columnHead > *,
+    .columnHead:focus-within > *,
+    .columnHead:has([aria-expanded='true']) > * {
+      opacity: 1;
+    }
+  }
+
+  /* A header icon has no background at rest: on the translucent header a white one would read as a square. */
+  .headIcon:not([data-hovered]):not([data-pressed]) {
+    background: transparent;
+  }
+
+  .dropNote {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-50);
+    margin: 0;
+    padding: 0 var(--space-150) var(--space-100);
+    color: var(--semantic-color-status-warning-fg);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-snug);
+  }
+
+  .dropNote svg {
+    margin-block-start: 1px;
+  }
+
+  .columnCards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    padding: 0 var(--space-100) var(--space-100);
+    overflow-y: auto;
+    min-block-size: 0;
+    flex: 1 1 auto;
+  }
+
+  .columnEmpty {
+    margin: 0;
+    padding: var(--space-50) var(--space-50) var(--space-100);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .columnFoot {
+    padding: 0 var(--space-100) var(--space-100);
+  }
+
+  .addCard {
+    inline-size: 100%;
+    justify-content: flex-start;
+    gap: var(--space-50);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  /* A new card in place. */
+  .quickAdd {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-25);
+  }
+
+  .quickAdd > :first-child {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .cardSlot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+  }
+
+  /* The drop slot is an empty space of the card's size: neighbours move apart, and the card is seen as already placed. */
+  .dropSlot {
+    display: block;
+    flex: none;
+    border-radius: var(--radius-md);
+    border: var(--border-width-hair) dashed var(--semantic-color-border-default);
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .dragLayer {
+    position: fixed;
+    transform-origin: 0 0;
+    z-index: var(--z-overlay);
+    pointer-events: none;
+  }
+
+  /* In the corner opposite to the card window, over whichever tab is open. */
+  .notice {
+    position: fixed;
+    inset-inline-start: var(--space-300);
+    inset-block-end: var(--space-300);
+    z-index: var(--z-window);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-100);
+    max-inline-size: 40rem;
+    padding: var(--space-50) var(--space-50) var(--space-50) var(--space-150);
+    border: var(--border-width-hair) solid var(--semantic-color-status-warning-border);
+    border-radius: var(--radius-lg);
+    background: var(--semantic-color-status-warning-bg);
+    color: var(--semantic-color-status-warning-fg);
+    box-shadow: var(--shadow-md);
+    font-size: var(--font-size-200);
+  }
+
+  .notice > [data-ctb='icon-button'] {
+    background: transparent;
+    color: inherit;
+  }
+
+  /* --- card --------------------------------------------------------------------------------------------- */
+
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+    padding: var(--space-100) var(--space-150);
+    border: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--semantic-color-surface);
+    box-shadow: var(--shadow-sm);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .card:hover {
+    border-color: var(--semantic-color-border-default);
+  }
+
+  /* The colour of the section, the size or the data class: a stripe and nothing more. The name of it is in the tooltip. */
+  .card[data-mark] {
+    border-inline-start: 4px solid var(--mark);
+    padding-inline-start: calc(var(--space-150) - 3px);
+  }
+
+  .cardMark {
+    padding-inline-end: var(--space-300);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+    line-height: var(--font-line-height-snug);
+  }
+
+  /* Actions with the card. At rest the button is not there for the eye, but the keyboard finds it. */
+  .cardMenu {
+    position: absolute;
+    inset-block-start: var(--space-50);
+    inset-inline-end: var(--space-50);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 24px;
+    block-size: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--semantic-color-surface);
+    color: var(--semantic-color-text-secondary);
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .card:hover > .cardMenu,
+  .cardMenu:focus-visible {
+    opacity: 1;
+  }
+
+  .cardMenu:hover {
+    background: var(--semantic-color-surface-pressed);
+    color: var(--semantic-color-text-primary);
+  }
+
+  /* No pointer to hover with: the button is always there. */
+  @media (hover: none) {
+    .cardMenu {
+      opacity: 1;
+    }
+  }
+
+  .cardGhost {
+    box-shadow: var(--shadow-lg);
+    transform: rotate(1.5deg);
+    cursor: grabbing;
+  }
+
+  /* The title is cut at three lines; the whole of it is in the tooltip. */
+  .cardTitle {
+    color: var(--semantic-color-text-primary);
+    line-height: var(--font-line-height-snug);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .cardFoot {
+    display: flex;
+    align-items: center;
+    gap: var(--space-100);
+    min-inline-size: 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  /* The permanent id names the card and is not data about the work: quieter than the rest, and monospaced. */
+  .cardNumber {
+    flex: 0 0 auto;
+    color: var(--semantic-color-text-muted);
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-100);
+    white-space: nowrap;
+  }
+
+  .cardTrack {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .cardClass {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-25);
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* Confidential and personal data are handled differently, and that is visible from a distance. */
+  .cardClass[data-sensitive] {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .cardWarn,
+  .cardChecklist,
+  .cardOwner {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-25);
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cardWarn {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .cardOwner {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+  }
+
+  .cardOwnerName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cardEnd {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-100);
+    margin-inline-start: auto;
+    flex: 0 0 auto;
+  }
+
+  .cardDocs {
+    display: inline-flex;
+    color: var(--semantic-color-text-muted);
+  }
+
+  .cardPull {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-25);
+    color: var(--semantic-color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cardPull[data-trouble] {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  /* Who is working on the card now: a line of its own, because it is there only while the work goes on. */
+  .cardHeld {
+    display: flex;
+    align-items: center;
+    gap: var(--space-50);
+    min-inline-size: 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+  }
+
+  .cardHolder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pullList {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pullList [data-trouble] {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .cardDate {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cardCheck {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-25);
+    margin: -3px;
+    padding: 3px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--semantic-color-text-secondary);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .cardCheck:hover {
+    color: var(--semantic-color-text-primary);
+  }
+
+  .cardCheck:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: 0;
+  }
+
+  /* --- tools in the tab row: filter, colours, view, search ------------------------------------------------ */
+
+  .viewBar {
+    flex: 0 1 auto;
+    gap: var(--space-50);
+    min-inline-size: 0;
+  }
+
+  /* Icons on the grey line of the tabs have no plate of their own. */
+  .viewBar [data-ctb='icon-button']:not([data-hovered], [data-pressed]) {
+    background: transparent;
+  }
+
+  .viewSearch {
+    flex: 0 1 auto;
+    inline-size: 16rem;
+    min-inline-size: 7rem;
+    margin-inline-start: var(--space-50);
+  }
+
+  .viewShown {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-50);
+    padding-inline-start: var(--space-50);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .viewPopover {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: start;
+    gap: var(--space-300);
+  }
+
+  .viewZoom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    grid-column: 1 / -1;
+    padding-block-start: var(--space-150);
+    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+  }
+
+  .viewZoom > .filterLegend {
+    margin: 0;
+  }
+
+  .colours {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    min-inline-size: 19rem;
+    max-inline-size: 26rem;
+  }
+
+  .legend {
+    display: flex;
+    flex-direction: column;
+    margin-inline: calc(-1 * var(--space-75));
+  }
+
+  .legendItem {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-100);
+    padding: var(--space-50) var(--space-75);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--semantic-color-text-secondary);
+    font: inherit;
+    font-size: var(--font-size-200);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .legendItem:hover {
+    background: var(--semantic-color-surface-hover);
+    color: var(--semantic-color-text-primary);
+  }
+
+  .legendItem[aria-pressed='true'] {
+    background: var(--semantic-color-surface-selected);
+    color: var(--semantic-color-text-primary);
+  }
+
+  .legendDot {
+    flex: none;
+    inline-size: 10px;
+    block-size: 10px;
+    border-radius: 3px;
+    background: var(--mark);
+  }
+
+  .legendName {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .legendCount {
+    flex: none;
+    color: var(--semantic-color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .filterPair {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: var(--space-150);
+  }
+
+  /* --- filter and limit --------------------------------------------------------------------------------- */
+
+  /* The filter is on: a dot on the icon is a reminder that the board does not show everything. */
+  .filterActive {
+    position: relative;
+    color: var(--semantic-color-text-primary);
+  }
+
+  .filterActive::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--semantic-color-status-warning-fg);
+  }
+
+  .filterPopover {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    inline-size: 20rem;
+  }
+
+  .filterGroup {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .filterLegend {
+    margin-block-end: var(--space-50);
+    padding: 0;
+    font-size: var(--component-field-font-size);
+    font-weight: var(--component-field-label-weight);
+  }
+
+  .filterFoot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-100);
+  }
+
+  .filterCount {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .wipForm {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-100);
+    inline-size: 16rem;
+  }
+
+  .acceptForm {
+    inline-size: 20rem;
+    max-inline-size: 100%;
+  }
+
+  /* --- card panel --------------------------------------------------------------------------------------- */
+
+  .card[data-selected='true'] {
+    border-color: var(--semantic-color-accent-strong);
+  }
+
+  .cardHash {
+    color: var(--semantic-color-text-muted);
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-100);
+  }
+
+  /* The card panel is a summary and, under a line, sections of one kind: an 11px uppercase heading with 12px text under it.
+     One step between sections, a smaller one inside a section; all lists of the panel share one label column. */
+  .panel {
+    /* Line measure: in a stretched panel the text does not run into lines of 150 characters. */
+    max-inline-size: 46rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-300);
+  }
+
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-200);
+  }
+
+  .viewHead {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+  }
+
+  /* The panel tables (card fields and economics) share one grid: a hairline around every cell, the header and the row
+     labels in muted text on a quiet background, values in the main text at the panel size (12px). */
+  .grid {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-snug);
+  }
+
+  .grid caption {
+    padding-block-end: var(--space-75);
+    color: var(--semantic-color-text-secondary);
+    text-align: start;
+  }
+
+  .grid th,
+  .grid td {
+    padding: var(--space-75);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-regular);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .grid thead th {
+    background: var(--semantic-color-surface-secondary);
+    color: var(--semantic-color-text-secondary);
+    vertical-align: bottom;
+  }
+
+  /* A merged cell above a group of columns ("Actual", "Forecast") is centred over its group. */
+  .grid thead .gridGroup {
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-medium);
+    text-align: center;
+  }
+
+  .grid tfoot th,
+  .grid tfoot td {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .grid .gridNum {
+    inline-size: 1%;
+    text-align: end;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .grid .gridKeep {
+    white-space: nowrap;
+  }
+
+  /* One number for several rows sits in the middle of its cell. */
+  .grid td[data-merged] {
+    vertical-align: middle;
+  }
+
+  /* Narrow panel: the table scrolls sideways inside itself instead of widening the panel. */
+  .gridScroll {
+    overflow-x: auto;
+  }
+
+  .gridScroll + .gridScroll {
+    margin-block-start: var(--space-150);
+  }
+
+  /* Card fields: the label column has a background, the prose ("State", "Next") has the line height of a paragraph. */
+  .sheet th {
+    inline-size: 8rem;
+    background: var(--semantic-color-surface-secondary);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .sheet td {
+    overflow-wrap: anywhere;
+  }
+
+  .sheet tr[data-prose] td {
+    line-height: var(--font-line-height-normal);
+  }
+
+  .sheet td[data-tone='warning'] {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .stageCell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-50) var(--space-100);
+  }
+
+  /* The stage among the card fields is a select without a field border; its text lines up with the values of the rows
+     around it, so the button's inner padding is pulled out to the left and its extra height up and down. */
+  .stagePick {
+    display: inline-flex;
+    margin-inline-start: calc(-1 * var(--space-75));
+    margin-block: calc(-1 * var(--space-75));
+  }
+
+  .viewSection {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+  }
+
+  .viewSection > .recordHead {
+    margin-block-start: 0;
+  }
+
+  /* Acceptance criteria are a highlighted block: they decide whether the card moves on and is accepted. A background and
+     a border, with an accent bar on the left that turns green when all are checked. */
+  .criteriaBlock {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    padding: var(--space-150) var(--space-200);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-inline-start: var(--border-width-thick) solid var(--semantic-color-accent);
+    border-radius: var(--radius-md);
+    background: var(--semantic-color-surface-secondary);
+  }
+
+  .criteriaBlock[data-complete] {
+    border-inline-start-color: var(--semantic-color-status-success-border);
+  }
+
+  .criteriaHead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-100);
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .criteriaCount {
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-200);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .criteriaBlock[data-complete] .criteriaCount {
+    color: var(--semantic-color-status-success-fg);
+  }
+
+  /* Criteria use the text size of the panel: a checkbox takes its size from the field token, set here to match the text. */
+  .criteriaList {
+    --component-field-font-size: var(--font-size-200);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+  }
+
+  /* Card panel: the full title is here, because the panel header holds only the id. */
+  .viewTitle {
+    margin: 0;
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-400);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--font-line-height-snug);
+    overflow-wrap: anywhere;
+  }
+
+  .factNote {
+    color: var(--semantic-color-text-muted);
+  }
+
+  /* The action bar is at the top and sticks to the edge of the panel, not one body padding below it: otherwise scrolled
+     text would show through above it. */
+  .panelActions {
+    position: sticky;
+    inset-block-start: calc(-1 * var(--component-shell-panel-inset));
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-100);
+    padding-block: var(--space-75);
+    background: var(--semantic-color-surface);
+    border-block-end: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+  }
+
+  .panelButtons {
+    display: flex;
+    align-items: center;
+    gap: var(--space-75);
+  }
+
+  .panelState {
+    color: var(--semantic-color-text-muted);
+    font-size: var(--font-size-200);
+  }
+
+  .panelActions[data-dirty] .panelState {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .panelNote {
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .gateNote {
+    margin: 0;
+    color: var(--semantic-color-status-warning-fg);
+    font-size: var(--font-size-200);
+  }
+
+  .commit {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+  }
+
+  .commitFiles {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-25);
+  }
+
+  .commitActions,
+  .shelfActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-100);
+  }
+
+  .trashForm {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-100);
+  }
+
+  .trashForm > :first-child {
+    align-self: stretch;
+  }
+
+  .formRow {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: var(--space-200);
+    align-items: start;
+  }
+
+  .criteria {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .criteriaLegend {
+    padding: 0;
+    font-size: var(--component-field-font-size);
+    font-weight: var(--component-field-label-weight);
+  }
+
+  .criteriaNote {
+    margin: 0 0 var(--space-25);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+  }
+
+  .criterionRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-100);
+  }
+
+  .addCriterion {
+    align-self: flex-start;
+    gap: var(--space-50);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .recordInput textarea {
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-100);
+  }
+
+  .history {
+    font-size: var(--font-size-200);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .history summary {
+    cursor: pointer;
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .history ol {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-25);
+    margin-block-start: var(--space-75);
+  }
+
+  .history li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-200);
+  }
+
+  .historyAt {
+    font-variant-numeric: tabular-nums;
+    color: var(--semantic-color-text-muted);
+  }
+
+  .dialogError {
+    margin: 0;
+    color: var(--semantic-color-status-critical-fg);
+    font-size: var(--font-size-200);
+  }
+
+  /* --- task record in sections -------------------------------------------------------------------------- */
+
+  .record {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    overflow-wrap: anywhere;
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .recordHead {
+    margin: var(--space-100) 0 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .commit .recordHead {
+    margin-block-start: 0;
+  }
+
+  .recordHeadMain {
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .recordWhere {
+    font-weight: var(--font-weight-regular);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .recordHead .recordWhere {
+    font-size: inherit;
+  }
+
+  .recordPara {
+    margin: 0;
+  }
+
+  .recordSteps,
+  .recordChecks {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    margin: 0;
+    padding-inline-start: 0;
+    list-style: none;
+  }
+
+  .recordList {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+    margin: 0;
+    padding-inline-start: var(--space-300);
+    list-style: disc;
+  }
+
+  .recordStep,
+  .recordChecks li {
+    display: flex;
+    gap: var(--space-100);
+  }
+
+  .recordNum {
+    flex: 0 0 1.5em;
+    color: var(--semantic-color-text-secondary);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-semibold);
+    text-align: end;
+  }
+
+  .recordStepBody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-25);
+    min-inline-size: 0;
+  }
+
+  .recordSee {
+    display: flex;
+    gap: var(--space-50);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .recordArrow,
+  .recordMark {
+    flex: 0 0 auto;
+    color: var(--semantic-color-text-muted);
+  }
+
+  .recordMark {
+    flex-basis: 1em;
+  }
+
+  .recordCode {
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-100);
+  }
+
+  /* An address in the record is a link: underlined, no colour at rest, the main colour on hover. */
+  .recordLink {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: var(--border-width-hair);
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+  }
+
+  .recordLink:hover {
+    color: var(--semantic-color-text-primary);
+  }
+
+  .recordLink:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: 0;
+    border-radius: var(--radius-sm);
+  }
+
+  .recordPre {
+    margin: 0;
+    padding: var(--space-100) var(--space-150);
+    border-radius: var(--radius-sm);
+    background: var(--semantic-color-surface-secondary);
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-100);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .srOnly {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* --- archive, trash, push ----------------------------------------------------------------------------- */
+
+  /* The list and the chosen card side by side, each with its own scroll. */
+  .shelf {
+    display: grid;
+    grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr);
+    gap: var(--space-300);
+    block-size: min(46rem, calc(100vh - 13rem));
+  }
+
+  .shelfSide {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    min-block-size: 0;
+  }
+
+  .shelfList {
+    flex: 1 1 auto;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .shelfCard {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    overflow-y: auto;
+    padding-inline-end: var(--space-100);
+  }
+
+  /* Narrow window: the card goes under the list, and the list keeps to a part of the height. */
+  @media (max-width: 720px) {
+    .shelf {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(8rem, 2fr) 3fr;
+    }
+  }
+
+  .shelfRow {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-25);
+    inline-size: 100%;
+    padding: var(--space-100);
+    border: 0;
+    border-block-end: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+    background: transparent;
+    color: var(--semantic-color-text-primary);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .shelfRow:hover {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .shelfRow[aria-current] {
+    background: var(--semantic-color-surface-secondary);
+    box-shadow: inset var(--border-width-thick) 0 0 var(--semantic-color-accent);
+  }
+
+  .shelfRow:focus-visible,
+  .shelfNamed:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .pushList {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pushRow {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-25);
+    padding-block: var(--space-100);
+    border-block-end: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+  }
+
+  .shelfTitle {
+    overflow-wrap: anywhere;
+  }
+
+  .shelfMeta,
+  .shelfReason {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .shelfReason {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .shelfButtons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-75);
+  }
+
+  .shelfStep {
+    white-space: nowrap;
+  }
+
+  .shelfNamed {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  /* --- register ----------------------------------------------------------------------------------------- */
+
+  .register {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    flex: 1 1 auto;
+    min-block-size: 0;
+    padding: var(--space-150) var(--space-300) var(--space-300);
+    background: var(--semantic-color-surface);
+  }
+
+  .registerTable {
+    flex: 1 1 auto;
+    min-block-size: 0;
+  }
+
+  .rowTitle {
+    color: var(--semantic-color-text-primary);
+  }
+
+  .rowNumber {
+    color: var(--semantic-color-text-muted);
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-100);
+  }
+
+  .rowGate {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-25);
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .rowMuted {
+    color: var(--semantic-color-text-muted);
+  }
+
+  .rowMuted {
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-100);
+  }
+
+  .rowDot {
+    display: inline-block;
+    margin-inline-end: var(--space-75);
+    vertical-align: -1px;
+  }
+
+  .rowMenu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 24px;
+    block-size: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--semantic-color-text-muted);
+    cursor: pointer;
+  }
+
+  .rowMenu:hover {
+    background: var(--semantic-color-surface-pressed);
+    color: var(--semantic-color-text-primary);
+  }
+
+  .rowMenu:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: 0;
+  }
+}

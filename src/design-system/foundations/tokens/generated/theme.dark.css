@@ -1,0 +1,61 @@
+/* GENERATED FILE — DO NOT EDIT BY HAND.
+   Regenerate with: npm run tokens
+   Source: src/design-system/foundations/tokens/source
+   Pipeline: Style Dictionary (deterministic, no timestamps). */
+@layer tokens {
+  [data-theme="dark"] {
+    --semantic-color-canvas: var(--color-neutral-950);
+    --semantic-color-workspace: var(--color-neutral-900);
+    --semantic-color-surface: var(--color-neutral-800);
+    --semantic-color-surface-secondary: var(--color-neutral-900);
+    --semantic-color-surface-elevated: var(--color-neutral-700);
+    --semantic-color-surface-hover: var(--color-neutral-700);
+    --semantic-color-surface-pressed: var(--color-neutral-600);
+    --semantic-color-surface-selected: var(--color-neutral-800);
+    --semantic-color-surface-disabled: var(--color-neutral-800);
+    --semantic-color-overlay-backdrop: rgba(0, 0, 0, 0.6);
+    --semantic-color-text-primary: var(--color-neutral-50);
+    --semantic-color-text-secondary: var(--color-neutral-400);
+    --semantic-color-text-muted: var(--color-neutral-500);
+    --semantic-color-text-disabled: var(--color-neutral-600);
+    --semantic-color-text-inverse: var(--color-neutral-900);
+    --semantic-color-link: var(--color-blue-300);
+    --semantic-color-canvas-grid: var(--color-neutral-800);
+    --semantic-color-border-subtle: var(--color-neutral-800);
+    --semantic-color-border-default: var(--color-neutral-700);
+    --semantic-color-border-strong: var(--color-neutral-600);
+    --semantic-color-focus-ring: var(--color-neutral-100);
+    --semantic-color-selection: var(--color-neutral-700);
+    --semantic-color-action-primary-bg: var(--color-neutral-100);
+    --semantic-color-action-primary-bg-hover: var(--color-neutral-0);
+    --semantic-color-action-primary-text: var(--color-neutral-900);
+    --semantic-color-action-neutral-bg: var(--color-neutral-800);
+    --semantic-color-action-neutral-bg-hover: var(--color-neutral-700);
+    --semantic-color-action-neutral-border: var(--color-neutral-600);
+    --semantic-color-action-neutral-text: var(--color-neutral-50);
+    --semantic-color-accent: var(--color-neutral-200);
+    --semantic-color-accent-strong: var(--color-neutral-100);
+    --semantic-color-status-success-fg: var(--color-green-400);
+    --semantic-color-status-success-bg: var(--color-green-900);
+    --semantic-color-status-success-border: var(--color-green-700);
+    --semantic-color-status-warning-fg: var(--color-amber-300);
+    --semantic-color-status-warning-bg: var(--color-amber-900);
+    --semantic-color-status-warning-border: var(--color-amber-700);
+    --semantic-color-status-critical-fg: var(--color-red-300);
+    --semantic-color-status-critical-bg: var(--color-red-900);
+    --semantic-color-status-critical-border: var(--color-red-700);
+    --semantic-color-status-info-fg: var(--color-blue-300);
+    --semantic-color-status-info-bg: var(--color-blue-900);
+    --semantic-color-status-info-border: var(--color-blue-700);
+    --semantic-color-destructive-bg: var(--color-red-600);
+    --semantic-color-destructive-bg-hover: var(--color-red-500);
+    --semantic-color-destructive-text: var(--color-neutral-0);
+    --semantic-color-mark-1: #338ced;
+    --semantic-color-mark-2: #e76624;
+    --semantic-color-mark-3: #00a888;
+    --semantic-color-mark-4: #d28e05;
+    --semantic-color-mark-5: #e24d8b;
+    --semantic-color-mark-6: #0aac23;
+    --semantic-color-mark-7: #9887ef;
+  }
+}

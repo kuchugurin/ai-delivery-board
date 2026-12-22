@@ -1,0 +1,45 @@
+@layer components {
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+  }
+
+  .label {
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-300);
+    font-weight: var(--component-field-label-weight);
+    line-height: var(--font-line-height-snug);
+    color: var(--semantic-color-text-primary);
+    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field — see
+       `CtbFieldInfo/withFieldInfo.module.css` for the reason. `max-content` is required: a block label spanning the
+       whole field has its right edge AT the field edge, so anchoring to it would bring back the detached icon. */
+    inline-size: max-content;
+    max-inline-size: 100%;
+    anchor-name: --ctb-field-label;
+  }
+
+  .required {
+    margin-left: var(--space-25);
+    color: var(--semantic-color-status-critical-fg);
+  }
+
+  .description {
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .control {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .error {
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+    color: var(--semantic-color-status-critical-fg);
+  }
+}

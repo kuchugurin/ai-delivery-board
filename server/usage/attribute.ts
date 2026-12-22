@@ -1,0 +1,116 @@
+// Splitting the spend of a session between cards. A pure function: it takes the session events in order (a model answer
+// with its tokens; a board API call about a card) and returns the parts of the usage ledger by project.
+//
+// THE RULE. By the board protocol an agent takes a card into work (Build) and hands it over (Verify) through the API, and
+// edits its state in between. So the tokens of an answer go to the NEXT card the agent touches: work before "taken" is
+// preparation for it, work before "handed over" is the work itself. The tail of the session after the last touch goes to
+// the last card touched. A session that touched no card is "outside cards" of the project its folder belongs to.
+//
+// A touch is a write to a card through the connector (`mcp__kanban__move_card` with `card: K-NNN`) or the address
+// `/api/tenants/<project>/cards/K-NNN` in a tool call (curl, Invoke-RestMethod, fetch, whatever made it). A project that is
+// not a known tenant (`$t` in a script, a connector named just `kanban`) counts as the project of the folder.
+
+import { addTokens, zeroTokens } from '../../src/domain/economics.ts';
+import type { Billing, HarnessId, Tokens, UsagePart } from '../../src/domain/economics.ts';
+
+export type TraceEvent =
+  | { readonly at: string; readonly kind: 'usage'; readonly model: string; readonly tokens: Tokens; readonly cost_usd: number | null }
+  | { readonly at: string; readonly kind: 'touch'; readonly tenant: string; readonly card: string };
+
+/** An agent session as the collector read it from the log. */
+export interface SessionTrace {
+  readonly harness: HarnessId;
+  readonly session: string;
+  /** The agent's working folder, a full path. */
+  readonly cwd: string;
+  readonly started_at: string;
+  readonly ended_at: string;
+  readonly billing_hint: Billing | null;
+  /** In time order. */
+  readonly events: TraceEvent[];
+}
+
+const TOUCH_RE = /\/api\/tenants\/([^/\s"'`?#\\]+)\/cards\/(K-\d{3,})/g;
+
+/** Card touches in the text of a tool call. The project is as in the address, decoded. */
+export function touchesIn(text: string): Array<{ tenant: string; card: string }> {
+  const out: Array<{ tenant: string; card: string }> = [];
+  for (const m of text.matchAll(TOUCH_RE)) {
+    let tenant = m[1];
+    try {
+      tenant = decodeURIComponent(tenant);
+    } catch {
+      /* as is */
+    }
+    out.push({ tenant, card: m[2] });
+  }
+  return out;
+}
+
+/**
+ * How agents name a connector tool in their logs: `mcp__kanban__move_card` (Claude Code, Codex), `kanban_move_card`
+ * (opencode). A second connector is named after its project: `kanban-shop`. Reading a card is not work on it.
+ */
+const TOOL_RE = /(?:^|__)kanban(?:-(.+?))?_{1,2}(?:update_card|move_card|trash_card|prepare_artifacts)$/;
+
+export function touchOfTool(name: string, input: unknown): { tenant: string; card: string } | null {
+  const m = TOOL_RE.exec(name);
+  let args = input;
+  if (m && typeof args === 'string') {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      return null;
+    }
+  }
+  const card = m && typeof args === 'object' && args !== null ? (args as { card?: unknown }).card : null;
+  return m && typeof card === 'string' && /^K-\d{3,}$/.test(card) ? { tenant: m[1] ?? '', card } : null;
+}
+
+export interface AttributedPart extends UsagePart {
+  readonly tenant: string;
+}
+
+/**
+ * Split the session tokens between cards. `folderTenant` is the project of the session folder (`null` when the folder is
+ * not a project with a board); `known` are the existing projects: a touch of any other name counts as the folder's project.
+ */
+export function attribute(trace: SessionTrace, folderTenant: string | null, known: ReadonlySet<string>): AttributedPart[] {
+  type Target = { tenant: string; card: string | null };
+  const events = trace.events;
+  const touchAt: Array<Target | null> = events.map((e) => {
+    if (e.kind !== 'touch') return null;
+    const tenant = known.has(e.tenant) ? e.tenant : folderTenant;
+    return tenant === null ? null : { tenant, card: e.card };
+  });
+  // The next touch for every place; after the last one, the last.
+  const next: Array<Target | null> = new Array(events.length).fill(null);
+  let upcoming: Target | null = null;
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (touchAt[i]) upcoming = touchAt[i];
+    next[i] = upcoming;
+  }
+  let last: Target | null = null;
+  const parts = new Map<string, { tenant: string; card: string | null; model: string; messages: number; tokens: Tokens; cost: number; costKnown: boolean }>();
+  events.forEach((e, i) => {
+    if (touchAt[i]) last = touchAt[i];
+    if (e.kind !== 'usage') return;
+    const target: Target | null = next[i] ?? last ?? (folderTenant === null ? null : { tenant: folderTenant, card: null });
+    if (target === null) return;
+    const key = `${target.tenant}\u0000${target.card ?? ''}\u0000${e.model}`;
+    const part = parts.get(key) ?? { tenant: target.tenant, card: target.card, model: e.model, messages: 0, tokens: zeroTokens(), cost: 0, costKnown: true };
+    parts.set(key, part);
+    part.messages += 1;
+    addTokens(part.tokens, e.tokens);
+    if (e.cost_usd === null) part.costKnown = false;
+    else part.cost += e.cost_usd;
+  });
+  return [...parts.values()].map((p) => ({
+    tenant: p.tenant,
+    card: p.card,
+    model: p.model,
+    messages: p.messages,
+    tokens: p.tokens,
+    cost_usd: p.costKnown ? Math.round(p.cost * 1e6) / 1e6 : null,
+  }));
+}

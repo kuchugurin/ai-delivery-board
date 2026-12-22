@@ -1,0 +1,16 @@
+/* FloatingToolbar — compact floating icon-action cluster for canvas overlay actions. Tokens only. The cluster uses the
+   canonical container radius (`--radius-lg`), NOT a pill: a small icon cluster that harmonises with its `--radius-md`
+   CtbIconButton children, never a semicircle "pill island". */
+
+.toolbar {
+  display: inline-flex; align-items: center; gap: var(--space-25); min-inline-size: 0;
+  padding: var(--space-25); border-radius: var(--radius-lg);
+  border: var(--border-width-hair) solid var(--semantic-color-border-default);
+  background: var(--semantic-color-surface);
+}
+.toolbar[data-orientation='vertical'] { flex-direction: column; }
+/* THE QUIET CLUSTER IS THE CANVAS DEFAULT. No border, radius, fill, shadow or padding: the icons lie DIRECTLY on the
+   surface and read as one optical line with the neighbouring group, not as two white islands in the corners. Only bars
+   attached TO AN OBJECT (actions of the selected card) keep a frame: they float above the content and must be
+   separated from it. */
+.toolbar[data-quiet] { background: none; border: none; border-radius: 0; box-shadow: none; padding: 0; }

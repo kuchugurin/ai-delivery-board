@@ -1,0 +1,270 @@
+/* Board economics: the Costs tab. The section in the card panel uses the panel's grid (Kanban.module.css, .grid).
+   No colours here, only tokens. */
+
+@layer components {
+  /* One screen: the page itself does not scroll in a window of an ordinary size, only the two lists of cards do. */
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: auto;
+    padding: var(--space-150) var(--space-300) var(--space-200);
+    background: var(--semantic-color-surface);
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-150);
+  }
+
+  .barNote {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .barEnd {
+    margin-inline-start: auto;
+  }
+
+  .halves {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    flex: 1 1 auto;
+    min-block-size: 32rem;
+  }
+
+  .half {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    min-block-size: 0;
+    min-inline-size: 0;
+  }
+
+  .half:first-child {
+    padding-inline-end: var(--space-300);
+    border-inline-end: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+  }
+
+  .half:last-child {
+    padding-inline-start: var(--space-300);
+  }
+
+  /* A narrow window: one half under the other, and then the page does scroll. */
+  @media (max-width: 1100px) {
+    .halves {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-300);
+    }
+    .half:first-child,
+    .half:last-child {
+      padding-inline: 0;
+      border-inline-end: 0;
+    }
+    .half {
+      block-size: 36rem;
+    }
+  }
+
+  .answer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+  }
+
+  .head {
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .sum {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-150);
+    margin: 0;
+  }
+
+  .sumValue {
+    color: var(--semantic-color-text-primary);
+    font-size: 36px;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .sumNote {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-100) var(--space-400);
+    margin: 0;
+  }
+
+  .facts > div {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+
+  .facts dd {
+    margin: 0;
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-500);
+    font-weight: var(--font-weight-semibold);
+    white-space: nowrap;
+  }
+
+  .facts dt {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  /* By agent: the name, the tokens, a length, the sum. The same columns in both halves, so the eye goes straight across. */
+  .agents {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    max-block-size: 13rem;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .agent {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 5.5rem minmax(4rem, 30%) 5.5rem;
+    align-items: center;
+    gap: var(--space-150);
+    inline-size: 100%;
+    min-block-size: 28px;
+    padding: 0 var(--space-150);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--semantic-color-text-primary);
+    font: inherit;
+    font-size: var(--font-size-300);
+    text-align: start;
+  }
+
+  button.agent {
+    cursor: pointer;
+  }
+
+  button.agent:hover {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  button.agent[aria-pressed='true'] {
+    background: var(--semantic-color-surface-selected);
+    box-shadow: inset 3px 0 0 var(--semantic-color-accent-strong);
+    font-weight: var(--font-weight-medium);
+  }
+
+  button.agent:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .agentName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .agentTokens,
+  .agentUsd {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .agentTokens {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-regular);
+  }
+
+  /* A length: square at its start, rounded at its end; something small is still a mark and not nothing. */
+  .track {
+    display: block;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .length {
+    display: block;
+    block-size: 8px;
+    border-radius: 0 4px 4px 0;
+    background: var(--semantic-color-mark-1);
+  }
+
+  .length[data-some] {
+    min-inline-size: 2px;
+  }
+
+  /* The list takes the rest of the height and scrolls inside itself. */
+  .lines {
+    flex: 1 1 0;
+    min-block-size: 0;
+    overflow-x: hidden;
+  }
+
+  .measure {
+    display: flex;
+    align-items: center;
+    gap: var(--space-100);
+  }
+
+  .measureValue {
+    flex: none;
+    min-inline-size: 4rem;
+  }
+
+  .measure,
+  .num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .prices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+  }
+
+  .error {
+    margin: 0;
+    color: var(--semantic-color-status-critical-fg);
+    font-size: var(--font-size-200);
+  }
+
+  .muted {
+    color: var(--semantic-color-text-muted);
+  }
+
+  .mono {
+    color: var(--semantic-color-text-muted);
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-100);
+  }
+
+  .rules {
+    margin: 0;
+    padding-inline-start: var(--space-200);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+}

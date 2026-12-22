@@ -1,0 +1,26 @@
+@layer components {
+  /* Compact two-part content INSIDE the shared field-help popover shell (CtbFieldHelp owns the surface,
+     border, radius, shadow, padding and the muted trigger). Same typography and text colours as that shell:
+     a semibold heading (the field name) over the explanation, dark text on the light elevated popover —
+     never a dark tooltip. */
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+  }
+  .heading {
+    margin: 0;
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--font-line-height-snug);
+  }
+  .meaning {
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+  }
+  .value {
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+  }
+}

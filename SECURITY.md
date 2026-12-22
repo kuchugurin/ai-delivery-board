@@ -1,0 +1,63 @@
+# Security
+
+## Reporting a vulnerability
+
+Use **Report a vulnerability** on the Security tab of this repository. Please do not open a public issue. Fixes go into
+the latest version on `main`; there are no older supported versions.
+
+## What the board assumes
+
+It is a tool for **one person on their own computer**. The server listens on `127.0.0.1` only. Do not put it behind a proxy,
+a tunnel or `--host`: it is a development server with one user and no access control between people.
+
+## What the gates protect from
+
+| Risk | Answer |
+|---|---|
+| Somebody at your computer opens the address of the board | A browser gets nothing before the human has signed in: no cards, no project names, no files. When the session ends, the page is covered |
+| An agent accepts its own work, deletes or archives cards | These need a human session, unless you let agents accept on your word (see below). The code is one-time and printed to the terminal; five wrong tries change it and lock it for a minute. After that the human may switch on the device (a PIN, a finger or a face each time) or a password |
+| An agent weakens a card to pass a gate | It cannot lower the data class, make the task size smaller, change who says OK, or rewrite criteria once the card has been in Build |
+| Another site writes to the board through your browser | `Host` and `Origin` are checked, the session is a header and not a cookie, bodies must be JSON. The connector refuses every request that has an `Origin` |
+| An agent reaches a project it does not work on | The connector's address opens one project |
+| Card text carries orders for an agent (prompt injection) | The contract calls card text data; the fields are listed in `untrusted_text`; the gates do not depend on what an agent believes |
+| A stranger's pull request passes for the work on a card | One from a fork is not matched by its title or branch, only by a number written on the card. Agents get no text from it |
+| Card text runs as code in the page | It is rendered as text; only `http` and `https` become links; project files open sandboxed |
+| Secrets leak through the file viewer | Env files, keys, credential files, hidden folders and anything outside the project are refused. The server gives out only the page itself, not the folder it runs from |
+| Sensitive cards or agent logs reach a public repository | The board checks what a commit or push carries and refuses if the repository is public or unknown |
+| History is quietly rewritten | The activity log is a hash chain and the What's new tab shows where it breaks |
+| A dependency or an action is hijacked | Exact versions from the lock file, audit in CI, actions pinned by commit, no secrets in CI |
+
+## What they do not protect from
+
+**An agent that runs under your account can do what you can.** It can edit `board/tasks.json` directly, rebuild the
+activity log, run `git push` itself, or read the sign-in code if it started the server or can read your terminal. The board
+makes the right way easy and the wrong way visible; it is not a sandbox. If you need a hard border:
+
+- run agents under another OS account, in a container or in a VM;
+- protect `main` on the git host: pull requests only, required checks, no force push;
+- give agents tokens that cannot push to `main`.
+
+**A password is the weaker way to sign in.** An agent that finds it in a file, a chat or a browser profile signs in as you. The
+device does not have this weakness. Neither helps against a program that replaces `config/sign-in.json` and makes the
+board restart; the board says every change of these settings in the terminal.
+
+**Acceptance on your word is a trade.** It is off until you switch it on for a project. When it is on, an agent can claim
+words you did not say. The claim stays on the card and in the log, but nothing stops it in advance.
+
+The board has no key for agents: any program under your account can call the API or the connector and gets an agent's rights,
+reading included. The sign-in closes the page, not the files: `board/tasks.json` lies in the project folder.
+Holding a card keeps honest agents apart; it does not stop one that wants to take the card over.
+The board also does not check that an artifact is good, only that it is written, and it does not verify the name an agent
+gives itself.
+
+## Data
+
+- Cards, documents and logs stay in your project folders.
+- The board calls out in three cases: `git push`, when you press Push; `gh repo view`, to learn whether a repository is
+  public before something sensitive is committed or pushed; and `gh api graphql`, to read the state of pull requests while the
+  board is open or an agent asks. The last one can be switched off: `git config kanban.pulls off` in the project.
+- `board/activity.jsonl` and `board/usage.json` hold session ids and spend. `npm run connect` adds them to
+  `.gitignore` if the project is in a git repository, and says so if it is not.
+- `config/sign-in.json` holds a salted scrypt hash of the password and the public keys of your devices. Git ignores it.
+- `npm run connect -- <project> --remove` leaves a copy of the project's cards and logs in `archive/` of this folder. Git ignores
+  it. Delete it yourself if the data must not stay on this computer.

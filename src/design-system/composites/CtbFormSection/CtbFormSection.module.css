@@ -1,0 +1,42 @@
+@layer components {
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+  }
+
+  .header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-25);
+  }
+
+  .title {
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-400);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--font-line-height-snug);
+    color: var(--semantic-color-text-primary);
+  }
+
+  .description {
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .body {
+    display: grid;
+    gap: var(--space-200);
+    grid-template-columns: 1fr;
+  }
+
+  /* Two columns when the container is wide enough, collapsing to one column on a narrow
+     surface (e.g. a docked right inspector at its minimum width). `auto-fit` + a min track
+     keeps related fields side by side without stretching a single select edge-to-edge, and
+     reflows to one column when two `--ctb-form-col-min` tracks no longer fit. */
+  .section[data-columns='2'] .body {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ctb-form-col-min, 11rem)), 1fr));
+  }
+}

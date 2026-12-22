@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.cache/
+# Copies of disconnected projects: their cards and logs.
+/archive/
+# Local only: your project list, prices and anything personal. Examples live next to them as *.example.json.
+.private/
+config/projects.json
+config/economics.json
+config/sign-in.json
+config/.*.tmp
+# Agent spend and activity of this repository's own board: session ids and costs.
+board/usage.json
+board/activity.jsonl
+.env
+.env.*

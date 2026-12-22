@@ -1,0 +1,55 @@
+@layer components {
+  /* The field fills the cell; the (i) is absolutely placed at the field's top-right (the label's line), so it never
+     widens the field and opening it never shifts the form. */
+  .hasInfo {
+    position: relative;
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+  .slot {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    display: inline-flex;
+  }
+
+  /* NO LABEL PAINTED — there is no label line to sit on, so "top-right of the field" is "on top of the control".
+     The (i) then landed exactly on a select's chevron. It moves onto the control's own line, at its inline end,
+     and the control widens its end padding by `--ctb-field-info-reserve` so the order reads: value · chevron · (i).
+     The variable is the contract: every control that accepts `labelHidden` reserves by it (CtbSelect,
+     CtbTextField, CtbDatePicker, CtbObjectPicker), and controls that do not simply never see it set. */
+  .hasInfo[data-label-hidden] {
+    --ctb-field-info-reserve: var(--size-control-sm);
+  }
+  .hasInfo[data-label-hidden] .slot {
+    inset-block-start: 50%;
+    inset-inline-end: var(--space-25);
+    transform: translateY(-50%);
+  }
+
+  /* "(I)" STAYS WITH THE LABEL, NOT WITH THE EDGE OF THE FIELD. On a wide field the label is on the left while the
+     top-right corner is hundreds of pixels away; a gap that wide breaks the link, and the icon reads as belonging to
+     the field in general.
+     The icon is anchored to the END OF THE LABEL and still STAYS OUTSIDE THE CONTROL'S MARKUP, which is the purpose of
+     the slot: a click on it opens the explanation, not the listbox or the calendar.
+     `@supports` is required: without anchor positioning an `anchor()` declaration is invalid and the slot falls back
+     to its STATIC position (the left edge of the field) instead of staying in the right corner. Such a browser must
+     get the whole previous layout, so the anchor rules live ONLY inside the support block.
+     A hidden label (`data-label-hidden`) is excluded on purpose: there is no label to anchor to, and the icon has its
+     own place after the chevron, vertically centred. */
+  @supports (anchor-name: --ctb-field-label) {
+    .hasInfo:not([data-label-hidden]) .slot {
+      position-anchor: --ctb-field-label;
+      inset-inline-end: auto;
+      /* LIMITED BY THE EDGE OF THE FIELD. A label that does not fit a narrow field WRAPS, and its box takes the whole
+         width: the end of the box is the edge of the field, and the icon would land BEYOND it, in the neighbouring
+         field. `min()` keeps it inside; the room for it is the same value a field with a hidden label reserves. */
+      inset-inline-start: min(
+        calc(anchor(end) + var(--space-50)),
+        calc(100% - var(--size-control-sm))
+      );
+      inset-block-start: anchor(start);
+    }
+  }
+}

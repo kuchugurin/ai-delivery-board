@@ -1,0 +1,27 @@
+@layer components {
+  .loading {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-50);
+    color: var(--component-loading-state-fg);
+  }
+
+  .spinner {
+    color: var(--component-loading-state-fg);
+    animation: spin var(--motion-duration-base) linear infinite;
+  }
+
+  .label {
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-300);
+    line-height: var(--font-line-height-snug);
+    color: var(--component-loading-state-fg);
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

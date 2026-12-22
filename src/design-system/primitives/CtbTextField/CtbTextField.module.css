@@ -1,0 +1,100 @@
+@layer components {
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+    font-family: var(--font-family-sans);
+  }
+
+  .label {
+    color: var(--semantic-color-text-primary);
+    font-size: var(--component-field-font-size);
+    font-weight: var(--component-field-label-weight);
+    line-height: var(--font-line-height-snug);
+    /* ANCHOR FOR "(i)": the icon sits right after the END of the label, not at the right edge of the field — see
+       `CtbFieldInfo/withFieldInfo.module.css` for the reason. `max-content` is required: a block label spanning the
+       whole field has its right edge AT the field edge, so anchoring to it would bring back the detached icon. */
+    inline-size: max-content;
+    max-inline-size: 100%;
+    anchor-name: --ctb-field-label;
+  }
+
+  /* `labelHidden`: the label stays in the DOM and the accessibility tree (so the field keeps its accessible
+     name) but paints nothing. For a control edited INSIDE a table cell, the column header is the visible label
+     and repeating it above the input is noise that also triples the row height. The clip technique is the one
+     already accepted for `CtbTableColumn.labelHidden` — `display: none` / `visibility: hidden` would strip the
+     name from assistive technology. Placeholders are NOT a substitute for a label and none is introduced. */
+  .srOnlyLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+
+  .input {
+    height: var(--component-field-height);
+    padding: 0 var(--component-field-padding-x);
+    /* Room at the inline end for the `(i)` when the label is not painted — see
+       `withFieldInfo.module.css`. Unset elsewhere, so this is the plain field padding. */
+    padding-inline-end: calc(var(--component-field-padding-x) + var(--ctb-field-info-reserve, 0px));
+    border: var(--border-width-hair) solid var(--component-field-border);
+    border-radius: var(--component-field-radius);
+    background: var(--component-field-bg);
+    color: var(--component-field-text);
+    font-family: var(--font-family-sans);
+    font-size: var(--component-field-font-size);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--font-line-height-tight);
+    width: 100%;
+    transition: border-color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  .input::placeholder {
+    color: var(--component-field-placeholder);
+  }
+
+  .numeric {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .input[data-hovered] {
+    border-color: var(--semantic-color-border-strong);
+  }
+
+  .input[data-focus-visible] {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .input[data-invalid] {
+    border-color: var(--component-field-border-invalid);
+  }
+
+  .input[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: not-allowed;
+    background: var(--semantic-color-surface-disabled);
+  }
+
+  .input[data-readonly] {
+    background: var(--semantic-color-surface-disabled);
+  }
+
+  .description {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+    line-height: var(--font-line-height-snug);
+  }
+
+  .error {
+    color: var(--semantic-color-status-critical-fg);
+    font-size: var(--font-size-100);
+    line-height: var(--font-line-height-snug);
+  }
+}

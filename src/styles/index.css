@@ -1,0 +1,16 @@
+/* Global style entry. Imports ONLY the design system's styling: no route
+   styling, page shells or utility classes. Font packages are npm dependencies. */
+
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-sans/700.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
+/* Canonical cascade-layer order MUST be imported before layered content. */
+@import '../design-system/foundations/styles/layers.css';
+
+/* Generated token CSS (contributes to the `tokens` layer). */
+@import '../design-system/foundations/tokens/generated/theme.css';
+@import '../design-system/foundations/tokens/generated/theme.dark.css';
