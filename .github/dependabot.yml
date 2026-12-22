@@ -7,6 +7,14 @@ updates:
     cooldown: { default-days: 7 }
     groups:
       dev: { dependency-type: development }
+    # A new major version of these is a piece of work, not an update: React moves as a whole, and the types of Node follow
+    # the oldest Node the board supports. Security updates are not held back by this.
+    ignore:
+      - { dependency-name: react, update-types: ['version-update:semver-major'] }
+      - { dependency-name: react-dom, update-types: ['version-update:semver-major'] }
+      - { dependency-name: '@types/react', update-types: ['version-update:semver-major'] }
+      - { dependency-name: '@types/react-dom', update-types: ['version-update:semver-major'] }
+      - { dependency-name: '@types/node', update-types: ['version-update:semver-major'] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
