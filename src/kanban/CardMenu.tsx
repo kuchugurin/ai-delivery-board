@@ -5,7 +5,7 @@
 import { forwardRef, useCallback, useImperativeHandle, useMemo, useState } from 'react';
 import { CtbMenu } from '../design-system';
 import type { CtbMenuItem } from '../design-system';
-import { ACCEPTED_STAGES, STAGES, moveRefusal } from '../domain/board';
+import { HUMAN_GATE, ACCEPTED_STAGES, STAGES, moveRefusal } from '../domain/board';
 import type { Card, StageId } from '../domain/board';
 import { checkAddressesOf } from '../domain/record';
 import { t } from '../i18n';
@@ -39,7 +39,7 @@ function keepFocus(id: string, frames = 30): void {
 
 /** `placeOf`: only the board has an order to change. */
 export const CardMenu = forwardRef<CardMenuHandle, { readonly placeOf?: (card: Card) => Place }>(function CardMenu({ placeOf }, ref) {
-  const { board, openDialog, moveCard, shelveCard, showNotice, gateOf } = useKanban();
+  const { board, openDialog, moveCard, shelveCard, showNotice } = useKanban();
   const [asked, setAsked] = useState<{ id: string; anchor: Element; links: boolean } | null>(null);
   useImperativeHandle(ref, () => ({ open: (c, anchor) => setAsked({ id: c.id, anchor, links: false }), links: (c, anchor) => setAsked({ id: c.id, anchor, links: true }) }), []);
   const close = useCallback(() => setAsked(null), []);
@@ -52,7 +52,7 @@ export const CardMenu = forwardRef<CardMenuHandle, { readonly placeOf?: (card: C
     if (board === null || card === undefined) return [];
     if (links) return checkAddressesOf(card).map((url) => ({ id: LINK + url, label: url, icon: 'external-link', href: url }));
     const stages = STAGES.filter((s) => s.id !== card.stage).map((s) => {
-      const refusal = moveRefusal(board, card, s.id, gateOf(card.id));
+      const refusal = moveRefusal(board, card, s.id, HUMAN_GATE);
       return { id: `${MOVE}${s.id}`, label: s.title, isDisabled: refusal !== null, hint: refusal?.message };
     });
     return [
@@ -64,7 +64,7 @@ export const CardMenu = forwardRef<CardMenuHandle, { readonly placeOf?: (card: C
       ...(ACCEPTED_STAGES.includes(card.stage) ? [{ id: 'archive', label: t('To the archive', 'В архив'), icon: 'archive', separated: true } as const] : []),
       { id: 'trash', label: t('To the trash…', 'В корзину…'), icon: 'delete', separated: !ACCEPTED_STAGES.includes(card.stage) },
     ];
-  }, [board, card, gateOf, links, place?.up, place?.down]);
+  }, [board, card, links, place?.up, place?.down]);
 
   const act = (id: string) => {
     // A link opens by itself.

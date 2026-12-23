@@ -130,7 +130,7 @@ describe('the activity log', () => {
   it('records everyone, with refusals, without card texts', async () => {
     const me = { 'X-Agent-Name': 'claude-code', 'X-Agent-Model': 'claude-opus-5-5', 'X-Agent-Session': 'abc\t<b>' };
     await agent('POST', `${S}/cards`, { card: { title: 'Top secret', criteria: ['ok'] } }, me);
-    await agent('PATCH', `${S}/cards/K-001`, { patch: { state: 'hidden words', stage: 'verify' } }, me);
+    await agent('PATCH', `${S}/cards/K-001`, { patch: { state: 'hidden words', stage: 'verify' }, own_decisions: ['a hidden choice'] }, me);
     await agent('POST', `${S}/cards/K-001/move`, { stage: 'release' }, me);
     await human('PATCH', `${S}/cards/K-001`, { patch: { criteria: [{ text: 'ok', done: true }] } });
     await human('POST', `${S}/cards/K-001/move`, { stage: 'release' });
@@ -148,7 +148,7 @@ describe('the activity log', () => {
     expect(entries[0].agent).toEqual({ name: 'claude-code', model: 'claude-opus-5-5', session: 'abcb' });
     expect(entries[3].agent).toBeNull();
     const raw = readFileSync(join(root, 'shop', 'board', 'activity.jsonl'), 'utf8');
-    expect(raw).not.toMatch(/Top secret|hidden words/);
+    expect(raw).not.toMatch(/Top secret|hidden words|hidden choice/);
   });
 
   it('shows where a line was edited, removed or torn, and goes on writing', async () => {
@@ -185,25 +185,8 @@ describe('the activity log', () => {
   });
 });
 
-describe('artifacts on disk', () => {
-  const file = (name: string) => join(root, 'shop', 'docs', 'pdlc', 'K-001', name);
-
-  it('templates are drafts; a written file opens the gate; an existing file is not overwritten', async () => {
-    await agent('POST', `${S}/cards`, { card: { title: 'x', track: 'full', criteria: ['ok'] } });
-    const build = () => agent('POST', `${S}/cards/K-001/move`, { stage: 'build' });
-    expect((await build()).data.error.code).toBe('artifacts_required');
-    const made = await agent('POST', `${S}/cards/K-001/artifacts`, {});
-    expect(made.data.created).toEqual(['design.md', 'threat-model.md', 'verification.md', 'review.md']);
-    expect(made.data.meta.artifacts['K-001'].map((a: { state: string }) => a.state)).toEqual(['draft', 'draft', 'draft', 'draft']);
-    expect(readFileSync(file('design.md'), 'utf8')).toContain('# K-001: design');
-    expect((await build()).status).toBe(422);
-    for (const f of ['design.md', 'threat-model.md']) writeFileSync(file(f), 'A real decision with its reasons. '.repeat(12));
-    expect((await agent('POST', `${S}/cards/K-001/artifacts`, {})).data.created).toEqual([]);
-    expect(readFileSync(file('design.md'), 'utf8')).toContain('A real decision');
-    expect((await build()).status).toBe(200);
-  });
-
-  it('messages and templates follow the language of the request', async () => {
+describe('the language', () => {
+  it('messages follow the language of the request', async () => {
     await agent('POST', `${S}/cards`, { card: { title: 'x', track: 'full' } });
     const say = async (l: string) => (await agent('POST', `${S}/cards/K-001/move`, { stage: 'build' }, { 'Accept-Language': l })).data.error.message;
     expect(await Promise.all([say('ru-RU,ru;q=0.9'), say('en'), say('de')])).toEqual([
@@ -211,7 +194,5 @@ describe('artifacts on disk', () => {
       expect.stringContaining('without acceptance criteria'),
       expect.stringContaining('without acceptance criteria'),
     ]);
-    await agent('POST', `${S}/cards/K-001/artifacts`, {}, { 'Accept-Language': 'ru' });
-    expect(readFileSync(file('threat-model.md'), 'utf8')).toContain('модель угроз');
   });
 });

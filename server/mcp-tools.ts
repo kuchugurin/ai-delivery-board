@@ -26,6 +26,7 @@ import {
   moveCard,
   moveRefusal,
   openQuestions,
+  reportAsked,
   sectionsOf,
   shelveCard,
   stageCards,
@@ -35,11 +36,10 @@ import {
 import { forecastPhrase } from '../src/domain/economics.ts';
 import type { AcceptMode, Board, Card, CheckerId, Criterion, Question, ShelvedCard, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
-import { artifactsOf, finishedArtifacts } from './artifacts.ts';
 import type { Json } from './http.ts';
 import type { Held } from './claims.ts';
 import type { PullRef, Pulls } from './pulls.ts';
-import { claimant, leaveCard, now, prepareArtifacts, takeCard, write } from './write.ts';
+import { claimant, leaveCard, now, takeCard, write } from './write.ts';
 import type { Writer } from './write.ts';
 
 type Prop =
@@ -135,10 +135,10 @@ const HOW = [
   'Other agents may work in the same folder. Stage only your own files, by name; do not use `git add -A`, stash, reset or switch the branch under them. If start shows cards taken by others, work in a git worktree of your own: this board is reached by its address from any folder.',
   `Keep \`state\` (what is true now) and \`next\` (whose move it is and what to do) current with update_card. The human reads them at a glance: one short sentence each, up to ${SHORT_LINE} characters. Do not collect facts there: what a check showed stands at its criterion; commits, commands, addresses, decisions and quotes go into the record.`,
   'A choice that is the human\'s to make (scope, behaviour, wording, money): do not guess and do not hide it in `next`. Ask with ask_human: one decision, 2 to 4 options, and which one you would take. Do not ask what you can find out yourself. Do what does not depend on the answer, then stop and tell the human that a question waits on the card. If they answer in the chat, close it with close_question and their words.',
-  'If get_card lists documents, call prepare_artifacts and fill the files in before build or release. Write what is true, no filler; ask what you do not know.',
   'Check a criterion only after you verified it, and say in `results` what you got: "287 of 287", not "done". If it does not hold, mark it with `fail`. If you could not check it, leave it open and say why in `results`: "not checked" is an honest answer.',
   'If your own check is not enough for a criterion, mark it with needs_other_agent (tests, code) or needs_human (looks, meaning). Whoever did the work does not check it then. If the human asks you to check the work of another agent, do it while the card stands in verify and do not take the card: check or fail its criteria, and send it back with a reason if something has to be redone.',
-  'When finished, put "How to check" and a ```commit block with the commit message into the record, move the card to verify, and stop.',
+  'When finished, put "How to check" and a ```commit block with the commit message into the record, move the card to verify with own_decisions, and stop. A large or sensitive card also takes a short report there: get_card names its parts in hand_over_with. Two or three sentences each, only what is true. Do not write files about the work: no design.md, no reports in docs/.',
+  'own_decisions is what you decided without the human while you worked: something left out or added, a behaviour, a default, a limit, a library. Go back through the work for it. One line each: what you chose, and instead of what. The human reads it before accepting, so do not soften it, and do not pad it with what nobody would ask about. After a return, name what you decided since. If there was nothing, pass an empty list: the card then shows that you say so.',
   'A card in work may have come back from verify: the reason stands at that move in its history. Deal with it first.',
   'If the work goes through a pull request, put the card id into its title. If you cannot, pass its number to update_card in pull_requests. Failed checks are yours to fix: do not hand the card over with them.',
   'A refusal is an answer: tell the human the reason. Do not edit board/tasks.json and do not look for a way around.',
@@ -213,9 +213,9 @@ async function get(who: Writer, a: Args, pulls: Pulls): Promise<Json> {
   const held = heldNow(who).held?.[id];
   const board = who.store.read(who.tenant);
   const { card, place } = anywhere(board, id);
-  const dir = who.store.projectDir(who.tenant);
+  const last = who.store.handOvers.of(who.tenant, card)[0];
   const next = place === 'board' ? STAGES[stageAt(card) + 1]?.id : undefined;
-  const refusal = next ? moveRefusal(board, card, next, { ...AGENT_GATE, artifacts: finishedArtifacts(dir, card.id) }) : null;
+  const refusal = next ? moveRefusal(board, card, next, AGENT_GATE) : null;
   return compact({
     id: card.id,
     place: place === 'board' ? null : place,
@@ -234,7 +234,9 @@ async function get(who: Writer, a: Args, pulls: Pulls): Promise<Json> {
     questions: (card.questions ?? []).filter((q) => q.withdrawn === undefined).map(questionLine),
     fixes: card.fixes,
     fixed_by: [...board.cards, ...board.archive].filter((c) => c.fixes === card.id).map((c) => c.id),
-    documents: artifactsOf(dir, card).map((x) => ({ file: `${card.docs}${x.file}`, state: x.state })),
+    // Asked for once, at the move to verify.
+    hand_over_with: place === 'board' && stageAt(card) < STAGES.findIndex((s) => s.id === 'verify') ? [...reportAsked(card), 'own_decisions'] : null,
+    hand_over: last ? compact({ at: last.at, by: last.agent, solution: last.solution, review: last.review, risks: last.risks }) : null,
     next_stage: next ? compact({ stage: next, refused: refusal ? `${refusal.code}: ${refusal.message}` : null }) : null,
     taken: held?.yours ? { by: 'you' } : held ? compact({ by: held.by ?? 'an unnamed agent', since: held.since, last_write_min_ago: minutes(held.last_write), taken_over_because: held.reason }) : null,
     // Numbers alone when GitHub is not known: the title is left out, it is written outside.
@@ -258,7 +260,7 @@ const picked = (a: Args): Json => Object.fromEntries(FIELDS.filter((k) => a[k] !
 const create: Run = (who, a) => {
   const card = { ...picked(a), criteria: a.criteria ?? [], ...(a.record === undefined ? {} : { record: a.record }) };
   const { result } = write(who, { action: 'create', base: undefined }, (board, gate) => createCard(board, card, now(), gate));
-  return { created: row(result), rev: revOf(result), ...advise([...tooMany(result), ...tooLong(a)]), documents: artifactsOf(who.store.projectDir(who.tenant), result).map((x) => `${result.docs}${x.file}`) };
+  return { created: row(result), rev: revOf(result), ...advise([...tooMany(result), ...tooLong(a)]) };
 };
 
 /**
@@ -344,7 +346,7 @@ const move: Run = (who, a) => {
     const { card, claim } = takeCard(who, id, undefined);
     return { already_there: row(card), claim };
   }
-  const { board, result, claim } = write(who, { action: 'move', card: id, base: undefined }, (b, gate) => moveCard(b, id, a.stage, null, now(), { ...gate, word: a.word, reason: a.reason }));
+  const { board, result, claim } = write(who, { action: 'move', card: id, base: undefined }, (b, gate) => moveCard(b, id, a.stage, null, now(), { ...gate, word: a.word, reason: a.reason, own_decisions: a.own_decisions, report: { solution: a.solution, review: a.review, risks: a.risks } }));
   return { moved: row(result), ...claimed(claim), ...(isWipStage(result.stage) ? { wip: `${stageCards(board, result.stage).length} of ${board.wip[result.stage]}` } : {}) };
 };
 
@@ -379,11 +381,6 @@ const trash: Run = (who, a) => {
   const id = String(a.card);
   const { result } = write(who, { action: 'shelve', card: id, base: undefined }, (board, gate) => shelveCard(board, id, 'trash', a.reason, now(), gate));
   return { trashed: result.id, reason: result.shelf.reason };
-};
-
-const prepare: Run = (who, a) => {
-  const { card, created, claim } = prepareArtifacts(who, String(a.card));
-  return { created, ...claimed(claim), documents: artifactsOf(who.store.projectDir(who.tenant), card).map((x) => ({ file: `${card.docs}${x.file}`, state: x.state })) };
 };
 
 const ack: Run = (who, a) => {
@@ -481,7 +478,7 @@ const TOOLS: ReadonlyArray<{ readonly tool: Tool; readonly run: Run }> = [
     'move_card',
     'Move a card',
     'Move a card to another stage. build means you are working on it, verify means it is ready for a human to check. The answer to a refused move says what is missing.',
-    { ...CARD, stage: str('Where to', stages), word: str('Only for release, and only if start says that this project accepts work on the word of a human: what they said about this card, quoted exactly'), reason: str('Only to send a card back from verify: what has to be redone, in one line'), ...CLAIM, ...MODEL },
+    { ...CARD, stage: str('Where to', stages), word: str('Only for release, and only if start says that this project accepts work on the word of a human: what they said about this card, quoted exactly'), reason: str('Only to send a card back from verify: what has to be redone, in one line'), own_decisions: strings(`Only for verify, and required there: what you decided without the human, up to ${LIMITS.ownDecisions} lines of up to ${LIMITS.ownDecision} characters. What you chose, and instead of what. An empty list says there was nothing`), solution: str(`Only for verify, and required there for a large card: what you did and why this way, up to ${LIMITS.report} characters`), review: str(`Only for verify, and required there for a large card: who read the code and what they found; if nobody did, say so. Up to ${LIMITS.report} characters`), risks: str(`Only for verify, and required there for confidential and personal data: what can go wrong and what stops it, up to ${LIMITS.report} characters`), ...CLAIM, ...MODEL },
     ['card', 'stage'],
     move,
   ),
@@ -530,7 +527,6 @@ const TOOLS: ReadonlyArray<{ readonly tool: Tool; readonly run: Run }> = [
     closeQuestion,
   ),
   tool('trash_card', 'Move to the trash', 'Take a card that will not be done off the board. It can be returned.', { ...CARD, reason: str('Why it is not being done, one line'), ...CLAIM, ...MODEL }, ['card', 'reason'], trash),
-  tool('prepare_artifacts', 'Prepare documents', 'Create templates of the documents this card needs in docs/pdlc/<card>/ and list their state. Existing files are not touched. ok: finished; draft: too short or a TODO is left.', { ...CARD, ...CLAIM, ...MODEL }, ['card'], prepare),
   tool('ack_journal', 'Acknowledge the journal', 'Remove journal lines you have taken into account.', { ids: strings('Line ids, such as J-7'), ...MODEL }, ['ids'], ack),
 ];
 

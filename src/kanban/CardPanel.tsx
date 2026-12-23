@@ -1,28 +1,28 @@
 // The card window: in the middle, over a board that keeps working; it can be moved and resized. It opens in the middle every
 // time, whatever has happened to the size of the browser meanwhile, and keeps the width the person gave it. Its header has the number and
-// the icons, its body is tables: the facts, the acceptance criteria, the artifacts, the costs, the commit of an accepted
+// the icons, its body is tables: the facts, the acceptance criteria, the report of the hand-over, the costs, the commit of an accepted
 // card, and the task record.
 
 import { useEffect, useRef, useState } from 'react';
 import { CtbButton, CtbCheckbox, CtbIconButton, CtbSelect, CtbServicePanel, CtbTextField } from '../design-system';
 import type { CtbWindowGeometry } from '../design-system';
-import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, checkerTitle, decisionsOf, hasCriteria, moveRefusal } from '../domain/board';
+import { HUMAN_GATE, ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, checkerTitle, decisionsOf, hasCriteria, moveRefusal, ownDecisionsOf } from '../domain/board';
 import type { Board, Card, Criterion, StageId } from '../domain/board';
 import { returnsOf } from '../domain/insights';
 import type { BoardMeta, GitView } from '../api/client';
 import { ago, holderName, pullTrouble, pullWords } from './pulls';
 import { t } from '../i18n';
 import { inStage } from './age';
-import { ArtifactsBlock } from './ArtifactsBlock';
 import { CheckerRow } from './CheckerRow';
 import { CardForm } from './CardForm';
 import { CommitBlock } from './CommitBlock';
 import { EconomicsBlock } from './EconomicsBlock';
+import { HandOverBlock } from './HandOverBlock';
 import { PANEL_MAX, PANEL_MIN, PANEL_WIDTH, centred, inside, widthOf } from './geometry';
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import type { KanbanDialog } from './KanbanProvider';
-import { Decisions, QuestionBlock } from './QuestionBlock';
+import { Decisions, OwnDecisions, QuestionBlock } from './QuestionBlock';
 import { Inline, Points, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
@@ -213,7 +213,7 @@ interface CardViewProps {
 }
 
 function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: CardViewProps) {
-  const { moveCard, updateCard, shelveCard, freeCard, claims, pulls, saving, economics, economicsError, gateOf } = useKanban();
+  const { moveCard, updateCard, shelveCard, freeCard, claims, pulls, saving, economics, economicsError } = useKanban();
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const accepted = ACCEPTED_STAGES.includes(card.stage);
@@ -225,7 +225,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
   const report = (r: { ok: boolean; message: string | null }) => setError(r.ok ? null : r.message);
 
   const stageItems = STAGES.map((s) => {
-    const refusal = s.id === card.stage ? null : moveRefusal(board, card, s.id, gateOf(card.id));
+    const refusal = s.id === card.stage ? null : moveRefusal(board, card, s.id, HUMAN_GATE);
     return { id: s.id, label: refusal ? `${s.title} - ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal?.message ?? s.hint };
   });
   const done = card.criteria.filter((c) => c.done).length;
@@ -327,6 +327,14 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
                 </td>
               </tr>
             )}
+            {ownDecisionsOf(card).length === 0 ? null : (
+              <tr data-prose="">
+                <th scope="row">{t('Agent decided', 'Агент решил')}</th>
+                <td colSpan={3}>
+                  <OwnDecisions card={card} />
+                </td>
+              </tr>
+            )}
             {returns.length === 0 ? null : (
               <tr data-prose="" data-kanban-returns="">
                 <th scope="row">{t('Sent back', 'Возвращали')}</th>
@@ -360,12 +368,13 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
             </tr>
             <tr data-pair="">
               <th scope="row">{t('Who says OK', 'Владелец "ок"')}</th>
-              <td>{card.ok_owner || <span className={styles.factNote}>-</span>}</td>
-              <th scope="row">{t('Documents', 'Документы')}</th>
-              <td>
-                {card.docs}
-                {docsExist ? null : <span className={styles.factNote}> · {t('no folder yet', 'папки нет')}</span>}
-              </td>
+              <td colSpan={docsExist ? undefined : 3}>{card.ok_owner || <span className={styles.factNote}>-</span>}</td>
+              {docsExist ? (
+                <>
+                  <th scope="row">{t('Documents', 'Документы')}</th>
+                  <td>{card.docs}</td>
+                </>
+              ) : null}
             </tr>
             {card.fixes ? (
               <tr data-kanban-fixes="">
@@ -458,7 +467,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
         )}
       </section>
 
-      {meta?.artifacts[card.id] ? <ArtifactsBlock key={`artifacts-${card.id}`} card={card} artifacts={meta.artifacts[card.id]} /> : null}
+      <HandOverBlock key={`hand-over-${card.id}`} card={card} />
 
       <EconomicsBlock data={economics?.cards.find((c) => c.id === card.id) ?? null} config={economics?.config ?? null} error={economicsError} />
 

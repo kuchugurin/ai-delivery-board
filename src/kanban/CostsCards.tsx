@@ -35,7 +35,7 @@ const columns = (sections: boolean): CtbTableColumn[] => [
 ];
 
 export function CostsCards({ report, agent }: { readonly report: EconomicsReport; readonly agent: AgentProfile | undefined }) {
-  const { openDialog, board, filter } = useKanban();
+  const { openDialog, board, filter, saidIn } = useKanban();
   const [sort, setSort] = useState<CtbTableSort>({ column: 'spent', direction: 'descending' });
   const lines = useMemo((): Line[] => {
     const ahead = aheadOf(report, agent?.id ?? '');
@@ -47,7 +47,7 @@ export function CostsCards({ report, agent }: { readonly report: EconomicsReport
         return { card, spent: card.actual.api_usd, times: u && card.actual.api_usd > 0 ? card.actual.api_usd / u : null, ahead: ahead.get(card.id)?.api_usd ?? null };
       });
   }, [report, agent]);
-  const found = board === null ? () => true : finds(board, filter.query);
+  const found = board === null ? () => true : finds(board, filter.query, saidIn);
   const value = (l: Line) => (sort.column === 'times' ? l.times : sort.column === 'ahead' ? l.ahead : l.spent) ?? -1;
   const way = sort.direction === 'ascending' ? 1 : -1;
   const shown = lines.filter((l) => found(l.card.id)).sort((a, b) => (value(a) - value(b)) * way || (b.ahead ?? 0) - (a.ahead ?? 0));

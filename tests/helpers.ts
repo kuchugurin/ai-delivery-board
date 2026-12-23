@@ -1,12 +1,12 @@
 // Shared by the tests: who is asking, and a board page with a signed-in human.
 import { request } from 'node:http';
 import type { IncomingHttpHeaders } from 'node:http';
-import { ARTIFACTS } from '../src/domain/board';
-import type { Gate } from '../src/domain/board';
+import { AGENT_GATE, HUMAN_GATE } from '../src/domain/board';
 import { Sessions } from '../server/session';
 
-export const HUMAN: Gate = { actor: 'human', artifacts: ARTIFACTS.map((a) => a.file) };
-export const AGENT: Gate = { actor: 'agent', artifacts: ARTIFACTS.map((a) => a.file) };
+export { AGENT_GATE as AGENT, HUMAN_GATE as HUMAN };
+/** What an agent says when it hands over a large card with sensitive data. */
+export const REPORT = { solution: 'One nightly job, since the queue is not needed', review: 'Read by another session: 2 findings, both fixed', risks: 'The email could stay: the job deletes it' };
 
 /** Sessions with one human already signed in. `codes` collects what the terminal would show. */
 export function signedIn(now?: () => number) {
@@ -31,6 +31,9 @@ export function http(port: number, method: string, path: string, body?: unknown,
       {
         host: '127.0.0.1',
         port,
+        // Git in a test blocks this process for seconds. Meanwhile the server closes a connection it had kept open, and the next
+        // request on it is lost: ECONNRESET.
+        agent: false,
         method,
         path,
         headers: {

@@ -1,8 +1,8 @@
-// Questions an agent has asked about the card, and what was decided. An open one stands at the top of the card window: work waits for
+// Questions an agent has asked about the card, what was decided, and what the agent decided without asking. An open one stands at the top of the card window: work waits for
 // it. Nothing is chosen in advance, also not what the agent advises: the choice is the human's, not a press on "yes".
 import { useState } from 'react';
 import { CtbButton, CtbRadioGroup, CtbTextField } from '../design-system';
-import { decisionsOf, openQuestions } from '../domain/board';
+import { decisionsOf, openQuestions, ownDecisionsOf } from '../domain/board';
 import type { Card, Question } from '../domain/board';
 import { t } from '../i18n';
 import { formatDate } from './KanbanCard';
@@ -100,6 +100,31 @@ export function Decisions({ card }: { readonly card: Card }) {
         <li>
           <CtbButton variant="quiet" size="sm" onPress={() => setAll(true)}>
             {t(`${decided.length - shown.length} more`, `Ещё ${decided.length - shown.length}`)}
+          </CtbButton>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+/** The body of the row "Agent decided": all of the last hand-over, since it is read before accepting; the ones before it on demand. */
+export function OwnDecisions({ card }: { readonly card: Card }) {
+  const [all, setAll] = useState(false);
+  const [last, ...before] = ownDecisionsOf(card);
+  const older = before.flatMap(({ at, list }) => list.map((text) => ({ at, text })));
+  return (
+    <ul className={styles.pullList} data-kanban-own-decisions="">
+      {last?.list.map((text, i) => <li key={i}>{text}</li>)}
+      {last?.list.length === 0 ? <li className={styles.factNote}>{t('The agent says: nothing', 'Агент говорит: ничего')}</li> : null}
+      {all ? older.map(({ at, text }, i) => (
+        <li key={`before-${i}`}>
+          {text} <span className={styles.factNote}>{formatDate(at.slice(0, 10))}</span>
+        </li>
+      )) : null}
+      {!all && older.length > 0 ? (
+        <li>
+          <CtbButton variant="quiet" size="sm" onPress={() => setAll(true)}>
+            {t(`${older.length} from earlier`, `Ещё ${older.length}, раньше`)}
           </CtbButton>
         </li>
       ) : null}

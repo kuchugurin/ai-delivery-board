@@ -1,6 +1,7 @@
 // The board rules without network or disk.
 import { describe, expect, it } from 'vitest';
 import {
+  AGENT_GATE,
   Refusal,
   WIP_STAGES,
   createCard,
@@ -134,7 +135,7 @@ describe('the WIP limit of Plan and Build', () => {
   it('the other stages have no limit', () => {
     const b = newBoard({ plan: 1, build: 1 });
     for (let i = 0; i < 5; i++) add(b);
-    for (const c of [...b.cards]) moveCard(b, c.id, 'verify', null, NOW);
+    for (const c of [...b.cards]) moveCard(b, c.id, 'verify', null, NOW, { ...AGENT_GATE, own_decisions: [] });
     expect(ids(b, 'verify')).toHaveLength(5);
   });
 

@@ -17,10 +17,10 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
 | How many cards at once in Plan and Build | the pencil in the header of the column, for each project |
 | Who accepts work | the pencil in the header of Release, for each project |
 | Who checks a criterion | **Who checks** under the criteria in the card window |
-| Which documents are needed | they depend on the task size and the data class: the pencil in the card window |
+| What the report of a hand-over has to say | it depends on the task size and the data class: the pencil in the card window |
 
 The rest is always on, for you too: a card without a criterion stays in Inbox, Release is entered only from Verify, with every
-criterion checked and the documents finished, and a return has a reason. These rules are written in `src/domain/board.ts`.
+criterion checked, and a return has a reason. These rules are written in `src/domain/board.ts`.
 
 There are no roles: whoever has signed in on the page is the human.
 
@@ -32,8 +32,10 @@ There are no roles: whoever has signed in on the page is the human.
 2. **Verify column.** Open a card. "How to check" in its description says where to look and what you should see. Do it
    yourself; do not accept from the description. A number with a warning sign means that its pull request has failed checks or
    that reviewers asked for changes.
-3. **Artifacts.** Read `verification.md`: is every criterion there with a result? Read `review.md`: are the findings closed?
-4. **Accept.** Under each criterion stands what the check showed and who made it; red means it does not hold. Check the criteria and drag the card to Release. If agents accept on your word here, open the released cards and
+3. **The report**, on a big or sensitive card: what was done and why, what the review found, what can go wrong with the data. Are the findings
+   closed? If nobody has read the code, ask another agent to.
+4. **Accept.** Under each criterion stands what the check showed and who made it; red means it does not hold. Read the row **Agent decided**:
+   would you have chosen the same? Check the criteria and drag the card to Release. If agents accept on your word here, open the released cards and
    look at the quotes: did you say that, and about this card?
 5. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
@@ -47,7 +49,7 @@ There are no roles: whoever has signed in on the page is the human.
 ## Find your way on a large board
 
 - **The search** in the right corner is one for all the tabs: the board and the list keep the cards it finds, Costs and What's
-  new keep the lines about them.
+  new keep the lines about them. It also looks through the reports of the hand-overs.
 - **Filter** (the funnel): task size, data class, section, who says OK, cards that wait for your answer, cards an agent is at work on,
   cards without criteria.
 - **Colours** (the palette): the switch, what a colour stands for (section, size or data class) and the list of the values. A

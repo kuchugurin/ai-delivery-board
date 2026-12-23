@@ -5,7 +5,7 @@ English · [Русский](docs/ru/README.md)
 **Agents do the work. You stay accountable.**
 
 A local SDLC board for one person: it holds coding agents to your delivery rules and shows what accepted work costs. Agents take
-cards, move them and write artifacts through a connector; a human accepts the work. The board runs on your machine and keeps each
+cards, move them and hand the work over through a connector; a human accepts the work. The board runs on your machine and keeps each
 project's cards in that project's repository.
 
 Author of the approach and the board - https://kuchugurin.com
@@ -29,7 +29,7 @@ code you can open.
 
 | | How the board answers | Where to look |
 |---|---|---|
-| **Who does what, and is it done?** | A card goes through eight stages, with a limit on work in progress. One agent holds a card, hands it over with the documents its size requires, and a human accepts it | [The rules](src/domain/board.ts), [one card, one agent](server/claims.ts), [the agents' tools](server/mcp-tools.ts) |
+| **Who does what, and is it done?** | A card goes through eight stages, with a limit on work in progress. One agent holds a card, hands it over with the report its size requires, and a human accepts it | [The rules](src/domain/board.ts), [one card, one agent](server/claims.ts), [the agents' tools](server/mcp-tools.ts) |
 | **What can go wrong?** | Through the board agents cannot delete, commit or push; accepting stays with the human. Confidential work does not reach a public repository. Every change and every refusal is in a log that shows where it was tampered with | [Risks and limits](SECURITY.md), [the publication gate](server/exposure.ts), [the log](server/activity.ts) |
 | **What does it cost?** | Tokens and dollars per card, by agent and model, from the agents' own logs. Open cards get a forecast from the cards already accepted | [Costs and forecast](src/domain/economics.ts), [reading the logs](server/usage) |
 
@@ -60,7 +60,7 @@ replace the person who says OK. It may add criteria and check them; the rest is 
 
 > Once Build has started, an agent can add and check criteria but not rewrite or remove them.
 
-![A card with its acceptance criteria and documents](docs/img/board.png)
+![A card with its acceptance criteria and the report of the hand-over](docs/img/board.png)
 
 [The rule](src/domain/board.ts) is `agentEditRefusal`, and [a test](tests/gates.test.ts) tries the way through Plan. It holds for
 everything that goes through the board; an agent that edits the file itself goes past it, see [Risks and limits](SECURITY.md).
@@ -109,8 +109,8 @@ Something went wrong? See [If something is wrong](docs/wiki/en/first-steps.md#if
 - **One card, one agent.** Two agents do not take the same card: the second one is refused and told who is at work.
 - **Human gates.** Archive, delete, commit and push need a signed-in human: PIN, finger or face, or a password. So does Release,
   unless you let agents accept on your word; then they must quote it.
-- **Artifacts before stages.** A card of size Large does not enter Build without a design and a threat model, or Release
-  without verification results and a review.
+- **A report with every big task.** A card of size Large does not reach you until the agent has said what was done and why, and what the
+  review found; with sensitive data, also the risks. Two or three sentences each, kept in a database and found by any word. No files.
 - **What's new.** What the agents did while you were away, card by card, and where a rule stopped them. Under it is a log of every
   change and every refusal: who, which model, what changed.
 - **Your way of looking.** Quiet cards that say only what you ask for, one search for every tab, filters, rows by section, task size or person, colours you can switch off, a list with columns you can size.
@@ -156,14 +156,14 @@ board is for.
 
 ## How it is built
 
-React, TypeScript and Vite. The API runs inside the Vite server on `127.0.0.1`; there is no database.
+React, TypeScript and Vite. The API runs inside the Vite server on `127.0.0.1`. Cards are a JSON file in each
+project; the reports of the hand-overs are in one SQLite file of the board. There is no database server to install.
 
 ```
 src/domain/          the rules, shared by the server and the page
-server/              files, API, connector (MCP), sign-in, activity log, artifacts, git, publication gate, agent usage logs
+server/              files, API, connector (MCP), sign-in, activity log, hand-overs, git, publication gate, agent usage logs
 src/kanban/          the board, the card, the list, costs, what's new
 src/design-system/   the design system: tokens and Ctb* components
-templates/pdlc/      artifact templates
 ```
 
 ## License

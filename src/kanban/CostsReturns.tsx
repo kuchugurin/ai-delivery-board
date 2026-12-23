@@ -24,11 +24,11 @@ const columns = (): CtbTableColumn[] => [
 ];
 
 export function CostsReturns({ report }: { readonly report: EconomicsReport }) {
-  const { board, filter, openCardRef } = useKanban();
+  const { board, filter, openCardRef, saidIn } = useKanban();
   const picture = useMemo(() => (board === null ? null : returnsPicture(board)), [board]);
   const spent = useMemo(() => new Map(report.cards.map((c) => [c.id, c.actual.api_usd] as const)), [report]);
   if (board === null || picture === null) return null;
-  const found = finds(board, filter.query);
+  const found = finds(board, filter.query, saidIn);
   const rows: CtbTableRowData[] = picture.list
     .filter((x) => found(x.card.id))
     .map(({ card, move, nth }) => ({

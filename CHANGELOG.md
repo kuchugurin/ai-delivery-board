@@ -10,8 +10,23 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
 
 ## Unreleased
 
+**What you need to do**
+
+- **Start a new talk with your agents after the update.** An agent that hands a card over in Verify now has to say what it decided without
+  you; one that does not know this gets a refusal that tells it what to do. Your own scripts pass `own_decisions` with the move, an empty list if
+  there was nothing; for a Large card also `solution` and `review`, and for confidential and personal data `risks`.
+- **The tool `prepare_artifacts` and the address `POST …/cards/<id>/artifacts` are gone**, and so is the refusal `artifacts_required`.
+
 **What is new**
 
+- **No more files about the work.** A Large card used to need four of them, `design.md`, `threat-model.md`, `verification.md` and `review.md`. Now
+  the agent says the same in two or three sentences when it hands the card over: what was done and why, what the review found, and with
+  sensitive data the risks. You read it in the card, and the search finds it by any word. Nothing stops you at the acceptance: cards that
+  already wait in Verify can be accepted as they are. Files you already have stay where they are.
+- **The board keeps every hand-over** in its own database, `data/board.db`: the report, how each criterion stood, whether the card was accepted or
+  sent back. One file for all projects, nothing to install, a copy once a day.
+- **What the agent decided by itself** stands in the card before you accept it: what was left out, a limit, a behaviour, a library. The
+  agent may say that there was nothing, and the card shows that too.
 - **An agent asks you on the card**: when a choice is yours to make, it puts a question there with 2 to 4 options and says which one it
   advises. A question mark on the card and a filter show what waits for you. You choose or write your own answer; it stays on the card
   under **Decided**, and agents find it in the journal. Start a new talk with your agent so that it learns about it.

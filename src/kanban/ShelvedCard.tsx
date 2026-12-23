@@ -1,15 +1,16 @@
 // A card in the archive or the trash, as it is read: how it got there (why, who and when, by which stages) and what is in it.
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
-import { decisionsOf, hasCriteria, stageTitle } from '../domain/board';
+import { decisionsOf, hasCriteria, ownDecisionsOf, stageTitle } from '../domain/board';
 import type { Board, ShelfId, ShelvedCard as Shelved } from '../domain/board';
 import { formatTokens, totalTokens } from '../domain/economics';
 import { cardsNamedIn } from '../domain/mentions';
 import { locale, t } from '../i18n';
 import { moneyPhrase } from './EconomicsBlock';
+import { HandOverBlock } from './HandOverBlock';
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
-import { Decisions } from './QuestionBlock';
+import { Decisions, OwnDecisions } from './QuestionBlock';
 import { Inline, Points, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
@@ -115,6 +116,8 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
         </section>
       ) : null}
 
+      <HandOverBlock key={`hand-over-${card.id}`} card={card} />
+
       <table className={`${styles.grid} ${styles.sheet}`} aria-label={t('Card', 'Карточка')}>
         <tbody>
           {card.state ? (
@@ -130,6 +133,11 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
           {decisionsOf(card).length > 0 ? (
             <Row name={t('Decided', 'Решили')} prose>
               <Decisions card={card} />
+            </Row>
+          ) : null}
+          {ownDecisionsOf(card).length > 0 ? (
+            <Row name={t('Agent decided', 'Агент решил')} prose>
+              <OwnDecisions card={card} />
             </Row>
           ) : null}
           {card.section ? <Row name={t('Section', 'Раздел')}>{card.section}</Row> : null}

@@ -115,7 +115,10 @@ export function refusalWords(code: string): string {
     stale_card: t('the card had been changed meanwhile', 'карточку тем временем изменили'),
     criteria_required: t('no acceptance criteria', 'нет критериев приёмки'),
     criteria_open: t('not every criterion is checked', 'отмечены не все критерии'),
-    artifacts_required: t('the documents of the stage are not finished', 'документы для стадии не готовы'),
+    // Only in lines of an older log: the board asks for no documents any more.
+    artifacts_required: t('the documents of the stage were not finished', 'не были готовы документы для стадии'),
+    report_required: t('it was not said what was done and what the review found', 'не сказано, что сделано и что нашло ревью'),
+    report_too_long: t('the report was too long', 'запись о сдаче слишком длинная'),
     wip_limit: t('the stage is full', 'стадия заполнена'),
     release_from_verify: t('Release is entered only from Verify', 'в Release входят только из Verify'),
     retro_from_release: t('Retro is entered only from Release', 'в Retro входят только из Release'),
@@ -124,6 +127,7 @@ export function refusalWords(code: string): string {
     git_changed: t('the files had been changed meanwhile', 'файлы тем временем изменили'),
     other_agent_required: t('another agent has to check this criterion', 'этот критерий проверяет другой агент'),
     result_required: t('it was not said what the check gave', 'не сказано, что дала проверка'),
+    own_decisions_required: t('it was not said what the agent decided by itself', 'не сказано, что агент решил сам'),
     reason_required: t('no reason was given', 'не названа причина'),
     answer_required: t('there was no answer in it', 'в ответе ничего не было'),
     return_reason_required: t('it was not said what has to be redone', 'не сказано, что переделать'),
@@ -187,11 +191,11 @@ export function ruleHints(code: string, actions: readonly string[]): RuleHint[] 
     },
     wip_limit: { term: t('Limit of the column', 'Лимит колонки'), text: t('You can change it: the pencil in the header of Plan or Build.', 'Меняется: карандаш в шапке Plan или Build.') },
     other_agent_required: { term: t('Who checks', 'Кто проверяет'), text: t('You can change it in the card: "Who checks" under the criteria.', 'Меняется в карточке: "Кто проверяет" под критериями.') },
-    artifacts_required: {
-      term: t('Documents', 'Документы'),
+    report_required: {
+      term: t('Report of the hand-over', 'Запись о сдаче'),
       text: t(
-        'They depend on the task size and the data class. You can change both: the pencil in the card window.',
-        'Зависят от размера задачи и класса данных. То и другое меняется: карандаш в окне карточки.',
+        'What it has to say depends on the task size and the data class. You can change both: the pencil in the card window.',
+        'Что в ней нужно, зависит от размера задачи и класса данных. То и другое меняется: карандаш в окне карточки.',
       ),
     },
     card_taken: {
@@ -215,6 +219,10 @@ export function ruleHints(code: string, actions: readonly string[]): RuleHint[] 
     result_required: {
       term: t('Result of a check', 'Результат проверки'),
       text: t('Always on: an agent that checks a criterion says what it got.', 'Не отключается: агент, который отмечает критерий, пишет, что получил.'),
+    },
+    own_decisions_required: {
+      term: t('What the agent decided', 'Что агент решил сам'),
+      text: t('Always on: the agent says it when it hands the card over, and you read it in the card window.', 'Не отключается: агент говорит это, когда сдаёт карточку, а вы читаете в её окне.'),
     },
     return_reason_required: {
       term: t('Reason of a return', 'Причина возврата'),

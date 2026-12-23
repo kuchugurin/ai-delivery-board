@@ -5,7 +5,8 @@
 //   - a card without acceptance criteria does not leave Inbox;
 //   - Plan and Build hold no more cards than their WIP limit;
 //   - Release is entered only from Verify, with every criterion checked, and Retro only from Release;
-//   - a card of size Large (`full`), or one with sensitive data, needs its artifacts (docs/pdlc/<id>/) before Build and Release;
+//   - an agent hands a card over with what it decided by itself; a card of size Large (`full`) also with a short report, and one
+//     with sensitive data with its risks. A human is never held up by a report an agent owes;
 //   - ACCEPTANCE IS A HUMAN ACT: Release, Retro, the archive, deletion and WIP limits are closed to agents, and so is
 //     loosening a card (a lower data class or track, rewritten criteria once the work has started);
 //   - a human may let agents carry their word (`accept_by: 'word'`): then an agent moves Verify → Release by quoting what
@@ -76,7 +77,7 @@ export const DATA_CLASSES = [
   { id: 'personal', get title() { return t('Personal data', 'Персональные данные'); } },
 ] as const;
 export type DataClassId = (typeof DATA_CLASSES)[number]['id'];
-/** Classes that must not reach a public repository and need a threat model on any track. */
+/** Classes that must not reach a public repository and are handed over with their risks, whatever the size. */
 export const SENSITIVE_DATA_CLASSES: readonly DataClassId[] = ['confidential', 'personal'];
 
 /** Places off the board. `word` is for the journal and the dialog. */
@@ -86,20 +87,6 @@ export const SHELVES = [
 ] as const;
 export type ShelfId = (typeof SHELVES)[number]['id'];
 export const shelfWord = (id: ShelfId): string => SHELVES.find((s) => s.id === id)?.word ?? id;
-
-/**
- * Artifacts: files in docs/pdlc/<id>/ that prove a step was done. `before` is the stage they open. All four are asked of
- * the full track; a card with sensitive data needs a threat model on any track.
- */
-export const ARTIFACTS = [
-  { file: 'design.md', before: 'build', sensitive: false, get title() { return t('Design', 'Решение'); } },
-  { file: 'threat-model.md', before: 'build', sensitive: true, get title() { return t('Threat model', 'Модель угроз'); } },
-  { file: 'verification.md', before: 'release', sensitive: false, get title() { return t('Verification results', 'Результаты проверки'); } },
-  { file: 'review.md', before: 'release', sensitive: false, get title() { return t('Code and security review', 'Ревью кода и безопасности'); } },
-] as const;
-export type ArtifactFile = (typeof ARTIFACTS)[number]['file'];
-/** `draft` - the file is there but still a template: too short or with a TODO left in it. */
-export type ArtifactState = 'ok' | 'draft' | 'missing';
 
 export const LIMITS = {
   title: 200,
@@ -116,6 +103,8 @@ export const LIMITS = {
   reason: 200,
   /** What the human said when they accepted the work, quoted by an agent. */
   word: 500,
+  /** Each part of the report of a hand-over. Short on purpose: it is read before accepting, and every word costs tokens. */
+  report: 600,
   /** A question of an agent to the human, and one way to answer it. */
   question: 300,
   option: 150,
@@ -123,6 +112,9 @@ export const LIMITS = {
   /** Waiting at once on one card: more of them is a card nobody has thought through. */
   openQuestions: 3,
   questions: 50,
+  /** What an agent decided without the human, one line each, said when it hands the card over. */
+  ownDecision: 200,
+  ownDecisions: 10,
   sourceField: 60,
   wipMin: 1,
   wipMax: 99,
@@ -164,6 +156,11 @@ export interface StageMove {
   word?: string;
   /** Why the card was sent back (see isReturn). Absent on other moves and on returns made before the board asked. */
   reason?: string;
+  /**
+   * What the agent decided without the human, said when it handed the card over (see isHandOver). An empty list is its word that there
+   * was nothing. Absent on other moves, on moves by a human and on those made before the board asked.
+   */
+  own_decisions?: string[];
 }
 
 /**
@@ -335,14 +332,33 @@ export type CardInput = Partial<CardFields> & { stage?: StageId; source?: CardSo
 /** Who writes: a human signed in on the board page, or an agent (any script) through the API. */
 export type Actor = 'human' | 'agent';
 
-/** What the rules need to know besides the board: who is asking and which artifacts of the card are finished. */
+/**
+ * The report of a hand-over: what a human needs to accept a big piece of work without reading the code, and to find out later why it
+ * is the way it is. It is kept in the database of the board, not on the card and not in files (see server/hand-overs.ts).
+ */
+export interface Report {
+  /** What was done and why this way. */
+  readonly solution: string | null;
+  /** Who read the code and what they found. */
+  readonly review: string | null;
+  /** What can go wrong with the data and what stops it. */
+  readonly risks: string | null;
+}
+export const REPORT_PARTS = ['solution', 'review', 'risks'] as const;
+
+/** What the rules need to know besides the board: who is asking and what they say along with it. */
 export interface Gate {
   readonly actor: Actor;
-  readonly artifacts: readonly string[];
   /** The human's words an agent quotes to accept the work. Counts only on a board with `accept_by: 'word'`. */
   readonly word?: unknown;
   /** Why the card goes back, one line. Asked for by a return and by nothing else. */
   readonly reason?: unknown;
+  /** What the agent decided without the human. Asked for by a hand-over and by nothing else. */
+  readonly own_decisions?: unknown;
+  /** The report of a hand-over, by its parts. */
+  readonly report?: { readonly [part in keyof Report]?: unknown };
+  /** Gets the report of a hand-over that the rules let through. */
+  readonly onHandOver?: (report: Report) => void;
   /** What the agent calls itself. */
   readonly name?: string | null;
   /** Whether the agent is another one than those who did the work on this card. Asked only when a criterion wants to know. */
@@ -351,7 +367,8 @@ export interface Gate {
   readonly forecast?: (board: Board, card: Card) => SavedForecast | null;
 }
 /** The default of every command. It is the strictest one, so a forgotten argument closes a gate rather than opens it. */
-export const AGENT_GATE: Gate = { actor: 'agent', artifacts: [] };
+export const AGENT_GATE: Gate = { actor: 'agent' };
+export const HUMAN_GATE: Gate = { actor: 'human' };
 
 /** A refusal a person sees: a code for the machine, a sentence for the screen, an HTTP status for the API. */
 export class Refusal extends Error {
@@ -469,6 +486,14 @@ const isQuestion = (x: unknown): boolean => {
   return typeof x.closed_at === 'string' && (answered || (typeof x.withdrawn === 'string' && x.answer === undefined && x.answered_by === undefined));
 };
 
+const isMove = (x: unknown): boolean =>
+  isObj(x) &&
+  typeof x.at === 'string' &&
+  isPlace(x.from) &&
+  isPlace(x.to) &&
+  [x.word, x.reason].every((v) => v === undefined || typeof v === 'string') &&
+  (x.own_decisions === undefined || (Array.isArray(x.own_decisions) && x.own_decisions.every((d) => typeof d === 'string')));
+
 function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (!isObj(c)) {
     p.push(`${at} is not an object`);
@@ -505,8 +530,8 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (c.source !== null && !(isObj(c.source) && typeof c.source.system === 'string' && typeof c.source.ref === 'string')) {
     p.push(`${at}.source must be null or {system, ref}`);
   }
-  if (!Array.isArray(c.history) || c.history.some((h) => !isObj(h) || typeof h.at !== 'string' || !isPlace(h.from) || !isPlace(h.to) || [h.word, h.reason].some((x) => x !== undefined && typeof x !== 'string'))) {
-    p.push(`${at}.history must be a list of {at, from, to} with an optional string word and reason`);
+  if (!Array.isArray(c.history) || !c.history.every(isMove)) {
+    p.push(`${at}.history must be a list of {at, from, to} with an optional string word and reason and an optional list of strings own_decisions`);
   }
   return id;
 }
@@ -813,23 +838,81 @@ export const isReturn = (from: Place, to: Place): boolean =>
 /** The reason of a return; empty for any other move. */
 const returnReason = (from: StageId, to: StageId, gate: Gate): string => (isReturn(from, to) ? cleanReason(gate.reason, returnNeedsReason) : '');
 
+/** Handed over for a check: into Verify from a stage before it. */
+export const isHandOver = (from: Place, to: Place): boolean => to === 'verify' && STAGE_IDS.includes(from as StageId) && stageIndex(from as StageId) < stageIndex('verify');
+
+/**
+ * An agent hands work over together with what it decided by itself: otherwise the human learns of it later or never. The board cannot
+ * know what was left out of the list, but an empty one has to be said.
+ */
+function ownDecisions(gate: Gate): string[] {
+  const said = gate.own_decisions;
+  if (said === undefined || said === null) {
+    throw new Refusal(
+      'own_decisions_required',
+      t(
+        'Say in own_decisions what you decided without the human: what was left out or added, a behaviour, a limit, a library. One line each. If there was nothing, pass an empty list: the card will show that you say so.',
+        'Скажите в own_decisions, что вы решили без человека: что не вошло или добавлено, поведение, ограничение, библиотека. По строке на каждое. Если ничего - передайте пустой список: карточка покажет, что так сказали вы.',
+      ),
+    );
+  }
+  const texts = Array.isArray(said) ? said.map((x) => (typeof x === 'string' ? squash(x).replace(/[\u00ab\u00bb\u201c-\u201e]/g, '"') : '')) : [''];
+  if (!texts.every((x) => /[\p{L}\p{N}]/u.test(x))) {
+    throw new Refusal('invalid_own_decisions', t('own_decisions is a list of lines: what you chose, and instead of what.', 'own_decisions - список строк: что вы выбрали и вместо чего.'));
+  }
+  if (texts.length > LIMITS.ownDecisions) {
+    throw new Refusal('too_many_own_decisions', t(`Name up to ${LIMITS.ownDecisions} decisions, those the human would ask about.`, `Назовите до ${LIMITS.ownDecisions} решений: те, о которых человек спросил бы.`));
+  }
+  if (texts.some((x) => x.length > LIMITS.ownDecision)) {
+    throw new Refusal('own_decision_too_long', t(`A decision: up to ${LIMITS.ownDecision} characters. The details go into the record.`, `Решение - до ${LIMITS.ownDecision} знаков. Подробности - в запись.`));
+  }
+  return texts;
+}
+
+/** The parts of the report this card is handed over with. */
+export const reportAsked = (card: Pick<Card, 'track' | 'data_class'>): (keyof Report)[] => [
+  ...(card.track === 'full' ? (['solution', 'review'] as const) : []),
+  ...(isSensitive(card) ? (['risks'] as const) : []),
+];
+
+/** What is asked of an agent, and only at a hand-over: the report, then what it decided by itself. */
+function handOver(card: Pick<Card, 'track' | 'data_class'>, from: StageId, to: StageId, gate: Gate): string[] | null {
+  if (gate.actor === 'human' || !isHandOver(from, to)) return null;
+  const said = Object.fromEntries(
+    REPORT_PARTS.map((part) => {
+      const text = gate.report?.[part];
+      return [part, typeof text === 'string' && /[\p{L}\p{N}]/u.test(text) ? text.trim().replace(/[\u00ab\u00bb\u201c-\u201e]/g, '"') : null];
+    }),
+  ) as unknown as Report;
+  const missing = reportAsked(card).filter((part) => said[part] === null);
+  if (missing.length > 0) {
+    // Everything that is missing at once: every refusal costs the agent another turn.
+    const names = [...missing, ...(gate.own_decisions === undefined || gate.own_decisions === null ? ['own_decisions'] : [])].join(', ');
+    throw new Refusal(
+      'report_required',
+      t(
+        `Hand this card over with ${names}, up to ${LIMITS.report} characters each. solution: what you did and why this way. review: who read the code and what they found; say so if nobody did. risks: what can go wrong with the data and what stops it. Two or three sentences, no files.`,
+        `Сдайте эту карточку вместе с ${names}, каждое - до ${LIMITS.report} знаков. solution: что сделали и почему так. review: кто читал код и что нашёл; если никто - так и скажите. risks: что может пойти не так с данными и что этому мешает. Две-три фразы, без файлов.`,
+      ),
+    );
+  }
+  const long = REPORT_PARTS.find((part) => (said[part]?.length ?? 0) > LIMITS.report);
+  if (long) {
+    throw new Refusal('report_too_long', t(`${long} has ${said[long]?.length} characters of ${LIMITS.report}. Leave what the human needs in order to accept.`, `В ${long} ${said[long]?.length} знаков из ${LIMITS.report}. Оставьте то, что нужно человеку для приёмки.`));
+  }
+  const own = ownDecisions(gate);
+  gate.onHandOver?.(said);
+  return own;
+}
+
+/** What agents decided without the human, by hand-over, the newest first. */
+export const ownDecisionsOf = (card: Pick<Card, 'history'>): { readonly at: string; readonly list: readonly string[] }[] =>
+  card.history.flatMap((h) => (h.own_decisions === undefined ? [] : [{ at: h.at, list: h.own_decisions }])).reverse();
+
 const humanOnly = (en: string, ru: string) => new Refusal('human_only', t(en, ru), 403);
 /** Commands that belong to a human alone. */
 function requireHuman(gate: Gate, en: string, ru: string): void {
   if (gate.actor !== 'human') throw humanOnly(en, ru);
-}
-
-/** Every artifact this card will need on its way to Release. */
-export const artifactsFor = (card: Pick<Card, 'track' | 'data_class'>) =>
-  ARTIFACTS.filter((a) => card.track === 'full' || (a.sensitive && isSensitive(card)));
-
-/** Artifacts the move must have: those whose stage it crosses; into Release, all of them, whatever path led there. */
-function artifactsToEnter(card: MovingCard, stage: StageId) {
-  return artifactsFor(card).filter((a) => {
-    if (stage === 'release') return true;
-    const opens = stageIndex(a.before);
-    return stageIndex(card.stage) < opens && opens <= stageIndex(stage);
-  });
 }
 
 export const acceptMode = (board: Pick<Board, 'accept_by'>): AcceptMode => board.accept_by ?? 'page';
@@ -894,14 +977,6 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
     return new Refusal(
       'criteria_open',
       t(`Not every acceptance criterion is checked: ${open} left.`, `Отмечены не все критерии приёмки: осталось ${open}.`),
-    );
-  }
-  const missing = artifactsToEnter(card, stage).filter((a) => !gate.artifacts.includes(a.file));
-  if (missing.length) {
-    const files = missing.map((a) => a.file).join(', ');
-    return new Refusal(
-      'artifacts_required',
-      t(`${stageTitle(stage)} needs finished files in ${docsLink(card.id)}: ${files}.`, `Для ${stageTitle(stage)} нужны готовые файлы в ${docsLink(card.id)}: ${files}.`),
     );
   }
   return wipRefusal(board, stage);
@@ -1091,11 +1166,12 @@ export function updateCard(board: Board, id: string, patch: unknown, now: string
   }
   const from = card.stage;
   const why = returnReason(from, stage, gate);
+  const own = handOver(candidate, from, stage, gate);
   Object.assign(card, fields, { updated_at: now });
   if (stage !== from) {
     firstForecast(board, card, stage, gate);
     place(board, card, stage, null);
-    card.history.push({ at: now, from, to: stage, ...(why ? { reason: why } : {}) });
+    card.history.push({ at: now, from, to: stage, ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}) });
     journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to: stage, before: null, reason: why || null }, card);
   }
   return card;
@@ -1116,13 +1192,14 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
   if (refusal) throw refusal;
   const from = card.stage;
   const why = returnReason(from, to, gate);
+  const own = handOver(card, from, to, gate);
   const was = orderKey(board);
   firstForecast(board, card, to, gate);
   place(board, card, to, before as string | null);
   if (orderKey(board) === was) return card; // an empty move leaves neither history nor a journal line
   // The quote is kept only where it opened the gate: an agent took the card into Release.
   const word = to === 'release' && gate.actor !== 'human' ? cleanWord(gate.word) : '';
-  if (from !== to) card.history.push({ at: now, from, to, ...(word ? { word } : {}), ...(why ? { reason: why } : {}) });
+  if (from !== to) card.history.push({ at: now, from, to, ...(word ? { word } : {}), ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}) });
   card.updated_at = now;
   journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to, before: before as string | null, reason: why || null }, card);
   return card;

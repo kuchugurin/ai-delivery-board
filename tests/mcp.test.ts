@@ -1,13 +1,13 @@
 // The connector for agents: both generations of the protocol, the doors that must stay shut, and the tools.
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiHandler } from '../server/api';
 import { Store } from '../server/store';
-import { asHuman, http, signedIn } from './helpers';
+import { REPORT, asHuman, http, signedIn } from './helpers';
 
 let root: string;
 let server: Server;
@@ -149,7 +149,7 @@ describe('the doors that stay shut', () => {
 
   it('a stolen session does not make an agent a human', async () => {
     await tool('create_card', { title: 'x', criteria: ['a'] });
-    await tool('move_card', { card: 'K-001', stage: 'verify' });
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] });
     const { data } = await modern('tools/call', { name: 'move_card', arguments: { card: 'K-001', stage: 'release' } }, { 'X-Kanban-Session': token });
     expect(data.result.content[0].text).toMatch(/^human_only/);
   });
@@ -176,24 +176,28 @@ describe('the tools', () => {
     const card = await tool('get_card', { card: 'K-001' });
     expect(card.criteria).toEqual([{ n: 1, text: 'An order goes through', done: true, result: 'Order 1001 went through', checked_by: expect.any(String) }, { n: 2, text: 'The email is not stored', done: false }]);
     expect(card.next_stage).toEqual({ stage: 'verify' });
-    await tool('move_card', { card: 'K-001', stage: 'verify', claim });
+    const silent = await tool('move_card', { card: 'K-001', stage: 'verify', claim });
+    expect(silent.refused).toMatch(/^own_decisions_required/);
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: ['The email is deleted at night, not at once'], claim });
+    expect((await tool('get_card', { card: 'K-001' })).history.at(-1)).toMatchObject({ to: 'verify', own_decisions: ['The email is deleted at night, not at once'] });
     expect((await tool('get_card', { card: 'K-001' })).next_stage.refused).toMatch(/^human_only/);
     expect(log().map((e) => [e.action, e.actor, e.agent.name, e.agent.model])).toEqual([
       ['create', 'agent', 'test-agent 1.0', null],
       ['move', 'agent', 'test-agent 1.0', null],
       ['update', 'agent', 'test-agent 1.0', 'claude-opus-5-6'],
       ['move', 'agent', 'test-agent 1.0', null],
+      ['move', 'agent', 'test-agent 1.0', null],
     ]);
   });
 
   it('a card that came back tells the next agent why, and an agent that sends one back says why too', async () => {
     await tool('create_card', { title: 'x', criteria: ['a'] });
-    await tool('move_card', { card: 'K-001', stage: 'verify' });
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] });
     expect((await human('POST', '/cards/K-001/move', { stage: 'build', before_id: null })).data.error.code).toBe('return_reason_required');
     expect((await human('POST', '/cards/K-001/move', { stage: 'build', before_id: null, reason: 'No test' })).status).toBe(200);
     expect((await tool('get_card', { card: 'K-001' })).history.at(-1)).toMatchObject({ from: 'verify', to: 'build', reason: 'No test' });
     expect((await tool('start')).journal[0].text).toContain('"No test"');
-    await tool('move_card', { card: 'K-001', stage: 'verify' });
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] });
     expect((await tool('move_card', { card: 'K-001', stage: 'build' })).refused).toMatch(/^return_reason_required/);
     expect((await tool('move_card', { card: 'K-001', stage: 'build', reason: 'The test is flaky' })).moved.stage).toBe('build');
     await human('PATCH', '/cards/K-001', { patch: { stage: 'verify' } });
@@ -290,27 +294,20 @@ describe('the tools', () => {
     expect([activity.entries[0].card, activity.total, activity.broken_at]).toEqual(['K-002', 3, 2]);
   });
 
-  it('documents that lead out of the project are refused, and the refusal is in the log', async (test) => {
-    await tool('create_card', { title: 'x', track: 'full', criteria: ['a'] });
-    mkdirSync(join(root, 'elsewhere'));
-    try {
-      symlinkSync(join(root, 'elsewhere'), join(root, 'shop', 'docs'), 'junction');
-    } catch {
-      return test.skip();
-    }
-    expect((await tool('prepare_artifacts', { card: 'K-001' })).refused).toMatch(/^file_outside/);
-    expect(log().at(-1)).toMatchObject({ action: 'artifacts', card: 'K-001', refused: 'file_outside' });
-    expect(readdirSync(join(root, 'elsewhere'))).toEqual([]);
-  });
-
-  it('documents: templates are made, and an unfinished one is called a draft', async () => {
-    await tool('create_card', { title: 'x', track: 'full', criteria: ['a'] });
-    const made = await tool('prepare_artifacts', { card: 'K-001' });
-    expect(made.created).toContain('design.md');
-    expect(made.documents[0]).toEqual({ file: 'docs/pdlc/K-001/design.md', state: 'draft' });
-    expect((await tool('move_card', { card: 'K-001', stage: 'build' })).refused).toMatch(/^artifacts_required/);
-    writeFileSync(join(root, 'shop', 'docs', 'pdlc', 'K-001', 'design.md'), 'A real design. '.repeat(30));
-    expect((await tool('get_card', { card: 'K-001' })).documents[0].state).toBe('ok');
+  it('a large card: get_card says what it is handed over with, and the next agent reads what was said', async () => {
+    await tool('create_card', { title: 'x', track: 'full', data_class: 'personal', criteria: ['a'] });
+    const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
+    expect((await tool('get_card', { card: 'K-001' })).hand_over_with).toEqual(['solution', 'review', 'risks', 'own_decisions']);
+    const hand = (more: object) => tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim, ...more });
+    expect((await hand({ solution: 'A nightly job' })).refused).toMatch(/^report_required: .* with review, risks,/);
+    expect(log().at(-1)).toMatchObject({ card: 'K-001', refused: 'report_required' });
+    expect((await hand(REPORT)).moved.stage).toBe('verify');
+    const card = await tool('get_card', { card: 'K-001' });
+    expect(card.hand_over).toEqual({ at: expect.any(String), by: 'test-agent 1.0', ...REPORT });
+    expect(card.hand_over_with).toBeUndefined();
+    // Not in the project: neither in the board file nor in any other.
+    expect(readFileSync(join(root, 'shop', 'board', 'tasks.json'), 'utf8')).not.toContain(REPORT.solution);
+    expect(readdirSync(join(root, 'shop'))).toEqual(['board']);
   });
 
   it('many criteria on one card: nothing is refused, the agent is told to propose a split', async () => {
@@ -397,7 +394,7 @@ describe('acceptance on the word of a human', () => {
   beforeEach(async () => {
     const { rev } = await tool('create_card', { title: 'x', criteria: ['a'] });
     await tool('update_card', { card: 'K-001', check: [1], results: [{ n: 1, got: 'It works' }], rev });
-    await tool('move_card', { card: 'K-001', stage: 'verify' });
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] });
   });
 
   it('is off until a human turns it on, and an agent cannot', async () => {

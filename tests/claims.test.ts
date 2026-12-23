@@ -57,7 +57,6 @@ describe('an agent takes a card', () => {
       ['update_card', { state: 'mine' }],
       ['move_card', { stage: 'verify' }],
       ['trash_card', { reason: 'no' }],
-      ['prepare_artifacts', {}],
       ['take_card', {}],
       ['leave_card', {}],
     ] as const) {
@@ -104,14 +103,6 @@ describe('an agent takes a card', () => {
     expect((await tool('update_card', { card: 'K-002', state: 'c' }, 'codex', turn)).updated.state).toBe('c');
   });
 
-  it('writing the documents keeps the hold alive', async () => {
-    const { claim } = await tool('take_card', { card: 'K-001' });
-    minutes(LEASE_MS / 60_000 - 1);
-    expect((await tool('prepare_artifacts', { card: 'K-001', claim })).claim).toBe(claim);
-    minutes(2);
-    expect((await tool('take_card', { card: 'K-001' })).refused).toMatch(/^card_taken/);
-  });
-
   it('lists and get_card say who holds it and never show the key', async () => {
     const { claim } = await tool('take_card', { card: 'K-001' });
     minutes(5);
@@ -133,7 +124,7 @@ describe('an agent takes a card', () => {
 describe('the hold ends', () => {
   it('when the card is handed over, returned to the inbox or thrown away, whoever does it', async () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
-    await tool('move_card', { card: 'K-001', stage: 'verify', claim });
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim });
     expect(await held()).toEqual([]);
     // A reviewer may hold it in verify.
     const review = await tool('take_card', { card: 'K-001' }, 'reviewer');
@@ -184,7 +175,7 @@ describe('the hold ends', () => {
   });
 
   it('when a human sends the card back from its reviewer, the author can go on', async () => {
-    await tool('move_card', { card: 'K-001', stage: 'verify' });
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] });
     await tool('take_card', { card: 'K-001' }, 'reviewer');
     await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'A test is missing' });
     expect((await tool('update_card', { card: 'K-001', state: 'fixing' })).claim).toBeTruthy();
@@ -265,7 +256,7 @@ describe('a criterion for another agent', () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' }, 'claude-code 2.1');
     const { rev } = await tool('get_card', { card: 'K-001' });
     await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev, claim }, 'claude-code 2.1');
-    await tool('move_card', { card: 'K-001', stage: 'verify', claim }, 'claude-code 2.1');
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim }, 'claude-code 2.1');
     for (const who of ['claude-code 2.1', 'claude-code 2.2', 'Claude Code']) expect((await check(who)).refused).toMatch(/^other_agent_required/);
     expect((await check('codex-mcp-client 0.9')).updated.id).toBe('K-001');
     expect((await tool('get_card', { card: 'K-001' })).criteria).toEqual([{ n: 1, text: 'a', done: true, result: '287 of 287', check_by: 'other_agent', checked_by: 'codex-mcp-client 0.9' }]);
@@ -275,7 +266,7 @@ describe('a criterion for another agent', () => {
   it('Hermes is one agent, by the name of its program and by the name from its settings', async () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' }, 'hermes-agent 0.23.0');
     await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev: (await tool('get_card', { card: 'K-001' })).rev, claim }, 'hermes-agent 0.23.0');
-    await tool('move_card', { card: 'K-001', stage: 'verify', claim }, 'hermes-agent 0.23.0');
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim }, 'hermes-agent 0.23.0');
     expect((await check('Hermes')).refused).toMatch(/^other_agent_required/);
     expect((await check('Claude Code')).updated.id).toBe('K-001');
   });
@@ -283,13 +274,13 @@ describe('a criterion for another agent', () => {
   it('a check that fails sends the card back, and that does not make the checker an author', async () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
     await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });
-    await tool('move_card', { card: 'K-001', stage: 'verify', claim });
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim });
     const { rev } = await tool('get_card', { card: 'K-001' });
     await tool('update_card', { card: 'K-001', fail: [1], results: [{ n: 1, got: '7 of 287' }], rev }, 'codex');
     expect((await tool('list_cards', { query: 'one' })).cards[0].criteria).toBe('0/1 done, 1 failed');
     await human('POST', '/cards/K-001/move', { stage: 'build', before_id: null, reason: 'Search works in 7 places of 287' });
     const again = await tool('take_card', { card: 'K-001' });
-    await tool('move_card', { card: 'K-001', stage: 'verify', claim: again.claim });
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim: again.claim });
     expect((await check('claude-code')).refused).toMatch(/^other_agent_required/);
     expect((await check('codex')).updated.id).toBe('K-001');
   });

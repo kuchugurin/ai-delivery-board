@@ -8,9 +8,9 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 |---|---|---|---|
 | Inbox | **You** | Write the idea and the acceptance criteria: what must be true for you to say OK | At least one criterion |
 | Discovery, Design | Agent | Finds out what is needed and chooses a solution. A simple task does without it | |
-| Plan | Agent | Takes the card and splits the work into steps | Room in Build. For Large, a design and a threat model |
-| Build | Agent | Does the work. A second agent cannot take this card | |
-| Verify | **You** | Check it and move it to Release. Not right? Back to Build: the board asks what has to be redone | All criteria ticked. For Large, verification results and a review |
+| Plan | Agent | Takes the card and splits the work into steps | Room in Build |
+| Build | Agent | Does the work. A second agent cannot take this card | What it decided by itself. For Large, a short report |
+| Verify | **You** | Check it and move it to Release. Not right? Back to Build: the board asks what has to be redone | All criteria ticked |
 | Release | **You** | The work is accepted. Press Commit in the card window, then the cloud at the top | |
 | Retro | **You** | Write down what you learned. You may skip it and put the card in the archive at once | |
 
@@ -53,9 +53,9 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | <!--circle-dot--> Circle with a name | Who is at work on the card now |
 | 1/2 | One criterion of two is ticked |
 | #12 | A pull request on GitHub. A triangle next to it: something is wrong there |
-| Trivial, Small, Large | Task size: a typo, an ordinary change, anything risky. Large needs documents |
-| Documents | Design, threat model, verification results, review. Your agent writes them: the request to copy is in the card window |
-| Data class | Confidential and personal data does not go to a public repository, and needs a threat model before Build |
+| Trivial, Small, Large | Task size: a typo, an ordinary change, anything risky. Large is handed over with a report |
+| Report of the hand-over | What was done and why, what the review found, risks for the data. The agent gives it, you read it in the card window |
+| Data class | Confidential and personal data does not go to a public repository, and the agent names its risks |
 | WIP limit | How many cards may be in Plan, and how many in Build, at once |
 
 ## If the board says no
@@ -63,7 +63,7 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | You see | Why | What to do |
 |---|---|---|
 | Only the sign-in, no cards | The board was restarted, or a week has passed | Sign in: PIN, finger, face or password |
-| A card does not enter a stage | A criterion, a document or room is missing | Open the menu of the card: it says which |
+| A card does not enter a stage | A criterion or room is missing | Open the menu of the card: it says which |
 | Another agent is at work | Only one agent works on a card | Wait, or press Free the card in its window |
 | The agent does not see the board | The board is not running, or the agent was not restarted after connecting | Run `npm run dev` in the folder of the board, then start the agent again |
 | Commit or push is refused | The board holds private data, and the repository is public or unknown | Make the repository private. It is private, but not on GitHub: `git config kanban.visibility private` |

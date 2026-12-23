@@ -11,11 +11,12 @@ the schema and the code together.
 ## 1. Where the data is
 
 ```
-<projects>/<project>/board/tasks.json       the board, the only storage
-<projects>/<project>/docs/pdlc/<id>/        documents and artifacts of a card (section 6)
+<projects>/<project>/board/tasks.json       the board: its cards and their order
+<projects>/<project>/docs/pdlc/<id>/        documents of a card, if you keep any; the board asks for none
 <projects>/<project>/board/activity.jsonl   the activity log, append only (section 11)
 <projects>/<project>/board/usage.json       agent spend, written only by the collector (section 12)
 <kanban>/config/economics.json              model prices, agents, billing rules (section 12)
+<kanban>/data/board.db                      hand-overs of all projects (below); KANBAN_DB names another place
 ```
 
 - UTF-8, LF line ends, two-space indent. `tasks.json` is versioned with the project's code.
@@ -24,6 +25,18 @@ the schema and the code together.
 - `activity.jsonl` and `usage.json` name sessions and spend. Keep them out of a repository others can read: add both to
   the project's `.gitignore`.
 - There is no database. The browser remembers only conveniences (theme, language, zoom, last project) and the sign-in.
+
+**The database of hand-overs**, `data/board.db`, is SQLite: one file for all projects, in the folder of the board and not in the projects.
+Every time a card enters Verify it gets a line: who handed it over, the report, what the agent decided by itself, how each criterion stood,
+and later what came of it (`accepted`, `returned`, or `reopened` when an acceptance was taken back). A card accepted without such a line gets
+one at the acceptance.
+
+- A hand-over belongs to a project and to a team: `tenants`, `teams`, `projects`, `team_projects`, `hand_overs`. The board has one user
+  today, so there is one tenant with one team, both called `default`. In this file "tenant" is the organisation; in the addresses of the API
+  it is a project, since that name came first.
+- The line and `tasks.json` are written together: if one cannot be written, neither is.
+- Git ignores the file. Once a day, before a write, the board puts a copy next to it, `board.db.copy`, in place of the last one. To go back to
+  it, stop the board and rename the copy. A file that cannot be read is never written over: 500 `broken_db`.
 
 ## 2. Versions
 
@@ -73,7 +86,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `questions` | `Question[]`, up to 50, optional | what agents have asked the human about this card, the oldest first (rule 14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, optional | what the work was expected to take when the card entered Build for the first time. The board writes it once; nobody sends it (section 12) |
 | `created_at`, `updated_at` | local ISO time | |
-| `history` | `{at, from, to, word?, reason?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by the agent that moved the card to Release; `reason` is why the card was sent back (rule 12) |
+| `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by the agent that moved the card to Release; `reason` is why the card was sent back (rule 12); `own_decisions` is what the agent decided without the human (rule 15) |
 
 `ShelvedCard` is the same card plus `shelf: {at, from, reason}`: `from` is the stage it returns to, `reason` is required in
 the trash and `null` in the archive.
@@ -116,18 +129,20 @@ The board checks these on every write through the API. "A human" is someone sign
    One exception, which only **a human** can switch on for a project: with `accept_by: "word"` an agent may also move a card
    from Verify to Release if it quotes the human's word, up to 500 characters. The other conditions stay. The quote is kept
    in `history` and shown on the card. The board cannot check that the words were said.
-5. **Artifacts** are finished files in `docs/pdlc/<id>/`:
+5. **A big or sensitive card is handed over with a report.** An agent that moves a card into Verify from a stage before it, by a move or by
+   an edit, says along with it:
 
-   | File | Needed for | Which cards |
+   | Part | Says | Which cards |
    |---|---|---|
-   | `design.md` | Build | size `full` |
-   | `threat-model.md` | Build | size `full`; `confidential` and `personal` of any size |
-   | `verification.md` | Release | size `full` |
-   | `review.md` | Release | size `full` |
+   | `solution` | what was done and why this way | size `full` |
+   | `review` | who read the code and what they found, or that nobody did | size `full` |
+   | `risks` | what can go wrong with the data and what stops it | `confidential` and `personal` of any size |
 
-   A file is finished when it has at least 200 characters and no `TODO`. The board checks that the step was written down,
-   not that it was done well: a human judges that. Release asks for all of the card's artifacts, whatever path it took.
-   Templates: `POST …/cards/<id>/artifacts`.
+   Each part has up to 600 characters. Without them: 422 `report_required`, which names everything that is missing. The board checks that it
+   was said, not that it is good: a human judges that. **A human is not asked** and is never held up by it: a card without a report can be
+   accepted, and the card window says "Accepted without a report".
+
+   The report goes to the database of hand-overs (section 1), not to the board file. No stage asks for files any more.
 6. **An agent tightens a card but does not loosen it.** It cannot lower the data class, choose a smaller size, change who
    says OK or, once the card has ever been in Build, rewrite or remove a criterion. It can add criteria and check them (rule 13).
    On an accepted card an agent edits only `state`, `next`, `section`, `estimate_tokens`, `pull_requests` and `fixes`.
@@ -164,6 +179,12 @@ The board checks these on every write through the API. "A human" is someone sign
     card shows whose words they are. The board cannot check a quote. A closed question is not opened again.
 
     An open question stops nothing: the rules of the stages do not look at it.
+15. **A hand-over says what the agent decided by itself.** An agent that moves a card into Verify from a stage before it, by a move or by an
+    edit, passes `own_decisions`: up to 10 lines of up to 200 characters, each saying what was chosen and instead of what. Without it: 422
+    `own_decisions_required`. An empty list is allowed, and the card shows that the agent says there was nothing. The list stays in
+    `history`; after a return the next hand-over has its own. A human is not asked. Hand-overs made earlier have none.
+
+    The board cannot know what an agent left out of the list.
 
 An imported file may break rules 1-2: the rules apply to moves, not to what is already there.
 
@@ -205,19 +226,20 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `GET /api/config` | | reference lists, artifacts, file paths |
+| `GET /api/config` | | reference lists, parts of a report, file paths |
 | `GET /api/tenants` | | all projects: `{name, has_board, cards, broken, listed}` |
 | `PATCH /api/tenants/<project>` | `{listed: true \| false}` | show the project in the picker or hide it; access does not change |
 | `GET /api/tenants/<project>/board` | | `{board, meta, git, claims}`; `claims` are the held cards: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<project>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
-| `PATCH /api/tenants/<project>/cards/<id>` | `{patch: {…fields, stage?}, reason?}` | `{…, card}` |
-| `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?}` | `{…, card}` |
+| `PATCH /api/tenants/<project>/cards/<id>` | `{patch: {…fields, stage?}, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
+| `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
 | `POST …/cards/<id>/shelve` | `{shelf: "archive" \| "trash", reason?}` | `{…, card}` |
 | `POST …/cards/<id>/restore` | `{}` | `{…, card}` |
 | `POST …/cards/<id>/questions` | `{question, options, advice?}` | 201 `{…, card}`; agents only (rule 14) |
 | `POST …/cards/<id>/questions/<n>/answer` | `{answer}` | `{…, card}`; from an agent it is a quote |
 | `POST …/cards/<id>/questions/<n>/withdraw` | `{reason}` | `{…, card}`; agents only |
-| `POST …/cards/<id>/artifacts` | `{}` | `{…, card, created}`: templates for missing artifacts |
+| `GET …/cards/<id>/hand-overs` | | `{hand_overs}`: every hand-over of the card, the newest first |
+| `GET /api/tenants/<project>/hand-overs?q=<words>` | | `{cards}`: numbers of the cards whose hand-over has all these words |
 | `POST …/cards/<id>/claim` | `{take_over?}` | `{claim, claims}`: hold the card; agents only |
 | `DELETE …/cards/<id>/claim` | | free the card: its holder, or a human |
 | `GET /api/tenants/<project>/pulls` | | `{pulls: {repo, problem, cards}}` (section 9) |
@@ -249,9 +271,9 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
-| 500 | `broken_log`, `broken_file`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
+| 500 | `broken_log`, `broken_file`, `broken_db`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 
 - The body is JSON in UTF-8, otherwise 400 `bad_encoding`. In a Windows console pass it as a file:
   `curl --data-binary @card.json`.

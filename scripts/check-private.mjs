@@ -13,7 +13,7 @@ const BUILT_IN = [
   ['an email address', /\b[\w.+-]+@(?!(?:[\w-]+\.)*(?:example|invalid|test)\b)(?!users\.noreply\.github\.com|github\.com|anthropic\.com|izs\.me)[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/i],
   ['a secret', /\b(?:sk-[\w-]{20,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|glpat-[\w-]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[\w-]{10,})|-----BEGIN [A-Z ]*PRIVATE KEY-----/],
 ];
-const FORBIDDEN_FILES = /^(?:\.private\/|\.cache\/|archive\/|board\/(?:usage\.json|activity\.jsonl)$|config\/(?:projects|economics|sign-in)\.json$|config\/\.|(?:.*\/)?\.env(?:\.|$))/;
+const FORBIDDEN_FILES = /^(?:\.private\/|\.cache\/|archive\/|data\/|board\/(?:usage\.json|activity\.jsonl)$|config\/(?:projects|economics|sign-in)\.json$|config\/\.|(?:.*\/)?\.env(?:\.|$))/;
 const BINARY = /\.(?:png|jpe?g|gif|webp|ico|woff2?|pdf)$/i;
 /** The lock file is made of registry addresses and maintainers' notices, not of ours. */
 const SKIP = new Set(['package-lock.json']);

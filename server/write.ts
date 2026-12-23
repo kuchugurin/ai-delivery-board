@@ -1,15 +1,14 @@
 // The one way to write to a board. The HTTP API (api.ts) and the connector for agents (mcp.ts) both go through `write`, so
 // the rules and the activity log are the same whichever door was used.
 
-import { ACCEPTED_STAGES, Refusal, findCard, isWipStage, localIso } from '../src/domain/board.ts';
-import type { Actor, Board, Card, Gate, SavedForecast } from '../src/domain/board.ts';
+import { ACCEPTED_STAGES, Refusal, findCard, isHandOver, isReturn, isWipStage, localIso, ownDecisionsOf } from '../src/domain/board.ts';
+import type { Actor, Board, Card, Gate, Place, Report, SavedForecast, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import { forecastToSave } from '../src/domain/economics.ts';
 import { appendActivity, assertLogWritable, isOtherAgent } from './activity.ts';
 import type { ActivityFacts, AgentIdentity } from './activity.ts';
 import { cleanTakeOver, isWork } from './claims.ts';
 import type { Claimant, Claims } from './claims.ts';
-import { finishedArtifacts, scaffoldArtifacts } from './artifacts.ts';
 import { defaultConfigPath, loadEconomicsConfig } from './economics.ts';
 import type { Store } from './store.ts';
 
@@ -91,6 +90,27 @@ function forecastNow(who: Writer, board: Board, card: Card): SavedForecast | nul
   }
 }
 
+/** What a move means for the hand-overs. `null`: nothing. */
+function handedOver(who: Writer, was: Place, card: Card, report: Report | null): (() => void) | null {
+  const last = card.history.at(-1);
+  if (last === undefined || was === card.stage) return null;
+  const { handOvers } = who.store;
+  const accepted = (place: Place) => ACCEPTED_STAGES.includes(place as StageId);
+  const by = { at: last.at, agent: who.actor === 'human' ? null : (who.agent?.name ?? ''), model: who.agent?.model ?? null };
+  if (isHandOver(was, card.stage)) return () => handOvers.add(who.tenant, card, { ...by, ...report, own_decisions: last.own_decisions ?? [] });
+  if (accepted(was) && !accepted(card.stage)) return () => void handOvers.settle(who.tenant, card, 'reopened', last.at, last.reason ?? null);
+  if (was !== 'verify') return null;
+  const outcome = accepted(card.stage) ? 'accepted' : isReturn(was, card.stage) ? 'returned' : null;
+  if (outcome === null) return null;
+  const note = last.word ?? last.reason ?? null;
+  return () => {
+    if (handOvers.settle(who.tenant, card, outcome, last.at, note)) return;
+    // Handed over before the board kept this: there is no report, but how it stood is worth keeping.
+    handOvers.add(who.tenant, card, { at: last.at, agent: null, model: null, own_decisions: ownDecisionsOf(card)[0]?.list ?? [] });
+    handOvers.settle(who.tenant, card, outcome, last.at, note);
+  };
+}
+
 /**
  * Every write to a board goes through here: the gate is built, the command runs, the outcome lands in the activity log.
  * `claim` is the key of the card, when the writer holds it after the write.
@@ -100,9 +120,11 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
   assertLogWritable(dir);
   const known = w.card !== undefined && CARD_ID.test(w.card) ? w.card : null;
   const name = who.agent?.name ?? null;
+  let report: Report | null = null;
+  let kept: { commit: () => void; rollback: () => void } | null = null;
   const gate: Gate = {
     actor: who.actor,
-    artifacts: known === null ? [] : finishedArtifacts(dir, known),
+    onHandOver: (said) => (report = said),
     name,
     isOther: () => known !== null && isOtherAgent(dir, known, name),
     forecast: (board, card) => forecastNow(who, board, card),
@@ -112,8 +134,17 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     if (who.actor === 'agent' && w.card) who.claims.check(dir, w.card, claimant(who));
     const done = who.store.mutate(who.tenant, w.base, (board) => {
       before = structuredClone(placeOf(board, w.card));
-      return command(board, gate);
+      const result = command(board, gate);
+      const card = before && board.cards.find((c) => c.id === w.card);
+      const keep = card && handedOver(who, (before as { place: string }).place as Place, card, report);
+      if (keep) {
+        kept = who.store.handOvers.begin();
+        keep();
+      }
+      return result;
     });
+    (kept as { commit: () => void } | null)?.commit();
+    kept = null;
     const was = before as { card: Card; place: string } | null;
     const created = w.action === 'create' ? (done.result as Card).id : w.card;
     const is = placeOf(done.board, created);
@@ -122,26 +153,11 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     const claim = w.card && CARD_ID.test(w.card) ? settle(who, dir, w.card, was?.place ?? null, is?.place ?? null) : null;
     return { ...done, claim };
   } catch (e) {
+    (kept as { rollback: () => void } | null)?.rollback();
     // Rules that said no are worth knowing about: an agent that keeps knocking on a human's door shows up here.
     if (e instanceof Refusal && (e.status === 403 || e.status === 422 || e.code === 'card_taken')) {
       log(who, { action: w.action, card: w.card && CARD_ID.test(w.card) ? w.card : null, refused: e.code });
     }
-    throw e;
-  }
-}
-
-/** Create templates of the missing documents of a card. The board itself does not change, so it is not a `write`. */
-export function prepareArtifacts(who: Writer, id: string): { card: Card; created: string[]; claim: string | null } {
-  const card = findCard(who.store.read(who.tenant), id);
-  const dir = who.store.projectDir(who.tenant);
-  assertLogWritable(dir);
-  try {
-    if (who.actor === 'agent') who.claims.check(dir, id, claimant(who));
-    const created = scaffoldArtifacts(dir, card);
-    if (created.length) log(who, { action: 'artifacts', card: id, fields: created });
-    return { card, created, claim: settle(who, dir, id, card.stage, card.stage) };
-  } catch (e) {
-    if (e instanceof Refusal) log(who, { action: 'artifacts', card: id, refused: e.code });
     throw e;
   }
 }

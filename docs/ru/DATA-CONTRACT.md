@@ -11,11 +11,12 @@ API. Документ - договор между доской и проекта
 ## 1. Где лежат данные
 
 ```
-<проекты>/<проект>/board/tasks.json       доска проекта - единственное место хранения
-<проекты>/<проект>/docs/pdlc/<id>/        документы и артефакты карточки (§6)
+<проекты>/<проект>/board/tasks.json       доска проекта: карточки и их порядок
+<проекты>/<проект>/docs/pdlc/<id>/        документы карточки, если вы их ведёте; доска их не требует
 <проекты>/<проект>/board/activity.jsonl   журнал действий - только дописывается (§11)
 <проекты>/<проект>/board/usage.json       журнал расхода агентов - пишет только сборщик (§12)
 <канбан>/config/economics.json            цены моделей, агенты, правила оплаты (§12)
+<канбан>/data/board.db                    сдачи карточек всех проектов (ниже); другое место задаёт KANBAN_DB
 ```
 
 - Кодировка UTF-8, переводы строк LF, отступ 2 пробела. Файл версионируется git проекта вместе с кодом.
@@ -25,6 +26,17 @@ API. Документ - договор между доской и проекта
 - `activity.jsonl` и `usage.json` называют сессии и расходы. В репозиторий, который читают другие, их не кладут:
   добавьте оба в `.gitignore` проекта.
 - Базы нет. Браузер помнит только удобства зрителя (тему, язык, масштаб, последний проект) и сессию входа.
+
+**База сдач**, `data/board.db`, - это SQLite: один файл на все проекты, в папке доски, а не в проектах. Каждый раз, когда карточка входит в
+Verify, в базе появляется строка: кто сдал, запись о сдаче, что агент решил сам, как стоял каждый критерий, а потом и чем кончилось
+(`accepted`, `returned` или `reopened`, если приёмку отменили). Если карточку приняли, а такой строки нет, она появится при приёмке.
+
+- Сдача принадлежит проекту и команде: `tenants`, `teams`, `projects`, `team_projects`, `hand_overs`. Пользователь у доски сегодня один,
+  поэтому тенант и команда тоже по одному, оба называются `default`. В этом файле тенант - организация, а в адресах API - проект: там это имя
+  появилось раньше.
+- Строка и `tasks.json` пишутся вместе: не записалось одно - не запишется и другое.
+- Git этот файл не видит. Раз в сутки, перед записью, доска кладёт рядом копию, `board.db.copy`, вместо прошлой. Чтобы вернуться к ней,
+  остановите доску и переименуйте копию. Поверх файла, который не читается, доска не пишет: 500 `broken_db`.
 
 ## 2. Версии
 
@@ -75,7 +87,7 @@ API. Документ - договор между доской и проекта
 | `questions` | `Question[]`, до 50, необязательное | что агенты спросили у человека об этой карточке, старые первыми (правило 14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, необязательное | чего ждали от задачи, когда карточка впервые вошла в Build. Доска пишет его один раз, прислать его нельзя (§12) |
 | `created_at`, `updated_at` | местное время ISO | |
-| `history` | `{at, from, to, word?, reason?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release; `reason` - почему карточку вернули (правило 12) |
+| `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release; `reason` - почему карточку вернули (правило 12); `own_decisions` - что агент решил без человека (правило 15) |
 
 `ShelvedCard` - та же карточка и `shelf: {at, from, reason}`. Здесь `from` - стадия, куда карточка вернётся,
 а `reason` - причина: у корзины обязательна, у архива `null`.
@@ -119,18 +131,20 @@ API. Документ - договор между доской и проекта
    Есть одно исключение, и включает его для проекта только **человек**: при `accept_by: "word"` агент тоже может перевести
    карточку из Verify в Release, если процитирует слово человека, до 500 знаков. Остальные условия те же. Цитата хранится
    в `history` и видна на карточке. Проверить, что слова были сказаны, доска не может.
-5. **Артефакты** - готовые файлы в `docs/pdlc/<id>/`:
+5. **Большую и чувствительную карточку сдают с записью.** Агент, который переводит карточку в Verify из более ранней стадии, переносом или
+   правкой, вместе с этим говорит:
 
-   | Файл | Нужен для | У каких карточек |
+   | Часть | О чём | У каких карточек |
    |---|---|---|
-   | `design.md` | Build | размер `full` |
-   | `threat-model.md` | Build | размер `full`; `confidential` и `personal` любого размера |
-   | `verification.md` | Release | размер `full` |
-   | `review.md` | Release | размер `full` |
+   | `solution` | что сделано и почему так | размер `full` |
+   | `review` | кто читал код и что нашёл, или что не читал никто | размер `full` |
+   | `risks` | что может пойти не так с данными и что этому мешает | `confidential` и `personal` любого размера |
 
-   Файл готов, если в нём не меньше 200 знаков и нет слова `TODO`. Доска проверяет, что шаг записан, а не что он сделан
-   хорошо: это решает человек. На входе в Release спрашиваются все артефакты карточки, каким бы путём она ни пришла.
-   Шаблоны: `POST …/cards/<id>/artifacts`.
+   В каждой части до 600 знаков. Без них 422 `report_required`, и в отказе названо всё, чего не хватает. Доска проверяет, что это сказано,
+   а не что это хорошо: решает человек. **Человека об этом не спрашивают**, и запись его не держит: карточку без записи можно принять, и
+   в её окне будет "Принято без записи".
+
+   Запись попадает в базу сдач (§1), а не в файл доски. Файлов ни одна стадия больше не требует.
 6. **Агент ужесточает карточку, но не ослабляет.** Он не может понизить класс данных, уменьшить размер
    задачи, сменить того, кто говорит "ок", а если карточка хоть раз была в Build - переписать или убрать критерий.
    Добавлять критерии и отмечать их может (правило 13). У принятой карточки агент правит только `state`, `next`, `section`,
@@ -169,6 +183,12 @@ API. Документ - договор между доской и проекта
     слова. Проверить цитату доска не может. Закрытый вопрос заново не открывается.
 
     Открытый вопрос ничего не останавливает: правила стадий на него не смотрят.
+15. **Сдавая работу, агент говорит, что решил сам.** Агент, который переводит карточку в Verify из более ранней стадии, переносом или
+    правкой, передаёт `own_decisions`: до 10 строк до 200 знаков, в каждой - что выбрано и вместо чего. Без них 422
+    `own_decisions_required`. Пустой список разрешён, и карточка показывает, что агент говорит: ничего. Список остаётся в `history`; после
+    возврата у следующей сдачи свой. Человека об этом не спрашивают. У сдач, сделанных раньше, списка нет.
+
+    Чего агент в список не вписал, доска знать не может.
 
 Файл, перенесённый из другой доски, может стоять с нарушением правил 1-2: правила действуют на переходы,
 а не на перенос. Доска покажет "Нет критериев" и превышение лимита, а дальше карточки пойдут уже по правилам.
@@ -211,13 +231,13 @@ API. Документ - договор между доской и проекта
 
 | Метод и путь | Тело | Ответ |
 |---|---|---|
-| `GET /api/config` | | справочники §5, путь файла |
+| `GET /api/config` | | справочники §5, части записи о сдаче, путь файла |
 | `GET /api/tenants` | | все проекты: `{name, has_board, cards, broken, listed}`; `listed` - стоит ли в выпадающем списке |
 | `PATCH /api/tenants/<проект>` | `{listed: true \| false}` | добавить в выпадающий список или убрать; доска и доступ по API не меняются. Ответ - как у `GET /api/tenants` |
 | `GET /api/tenants/<проект>/board` | | `{board, meta, git, claims}`; `claims` - занятые карточки: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<проект>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
-| `PATCH /api/tenants/<проект>/cards/<id>` | `{patch: {…поля карточки, stage?}, reason?}` | `{…, card}` |
-| `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?}` | `{…, card}` |
+| `PATCH /api/tenants/<проект>/cards/<id>` | `{patch: {…поля карточки, stage?}, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
+| `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
 | `POST …/cards/<id>/shelve` | `{shelf: "archive" \| "trash", reason?}` | `{…, card}` |
 | `POST …/cards/<id>/restore` | `{}` | `{…, card}` |
 | `POST …/cards/<id>/claim` | `{take_over?}` | `{claim, claims}` - взять карточку; только агент |
@@ -228,7 +248,8 @@ API. Документ - договор между доской и проекта
 | `POST …/cards/<id>/questions` | `{question, options, advice?}` | 201 `{…, card}`; только агенты (правило 14) |
 | `POST …/cards/<id>/questions/<n>/answer` | `{answer}` | `{…, card}`; от агента это цитата |
 | `POST …/cards/<id>/questions/<n>/withdraw` | `{reason}` | `{…, card}`; только агенты |
-| `POST …/cards/<id>/artifacts` | `{}` | `{…, card, created}` - шаблоны вместо недостающих артефактов |
+| `GET …/cards/<id>/hand-overs` | | `{hand_overs}` - все сдачи карточки, новые сверху |
+| `GET /api/tenants/<проект>/hand-overs?q=<слова>` | | `{cards}` - номера карточек, в сдаче которых есть все эти слова |
 | `GET /api/tenants/<проект>/activity` | | `{activity: {entries, total, broken_at, shelved}}` - последние 500 записей и кто последним отправил карточку в архив или корзину (§11) |
 | `GET /api/session` · `POST {code}`, `{password}` или `{device}` · `DELETE` | | вход человека, только со страницы доски |
 | `GET /api/sign-in` | | какие способы входа включены: `{password, devices}` |
@@ -255,9 +276,9 @@ API. Документ - договор между доской и проекта
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
-| 500 | `broken_log`, `broken_file`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
+| 500 | `broken_log`, `broken_file`, `broken_db`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 
 - Тело запроса - JSON в UTF-8, иначе 400 `bad_encoding`. curl в консоли Windows отдаёт кириллицу из
   аргументов в cp1251 - передавайте тело файлом: `--data-binary @card.json`.

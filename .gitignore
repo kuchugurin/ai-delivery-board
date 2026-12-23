@@ -12,6 +12,8 @@ config/projects.json
 config/economics.json
 config/sign-in.json
 config/.*.tmp
+# What was said at the hand-overs, of every project of this board, and its copy.
+/data/
 # Agent spend and activity of this repository's own board: session ids and costs.
 board/usage.json
 board/activity.jsonl

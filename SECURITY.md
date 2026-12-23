@@ -47,12 +47,14 @@ words you did not say. The claim stays on the card and in the log, but nothing s
 The board has no key for agents: any program under your account can call the API or the connector and gets an agent's rights,
 reading included. The sign-in closes the page, not the files: `board/tasks.json` lies in the project folder.
 Holding a card keeps honest agents apart; it does not stop one that wants to take the card over.
-The board also does not check that an artifact is good, only that it is written, and it does not verify the name an agent
+The board also does not check that a report is good or true, only that it is given, and it does not verify the name an agent
 gives itself.
 
 ## Data
 
-- Cards, documents and logs stay in your project folders.
+- Cards and logs stay in your project folders.
+- `data/board.db` in the folder of the board, with one copy next to it, holds what was said at the hand-overs of **all** projects, the confidential
+  ones too. Git ignores the folder. Taking a project off the board does not delete its lines: delete the file if they must not stay.
 - The board calls out in three cases: `git push`, when you press Push; `gh repo view`, to learn whether a repository is
   public before something sensitive is committed or pushed; and `gh api graphql`, to read the state of pull requests while the
   board is open or an agent asks. The last one can be switched off: `git config kanban.pulls off` in the project.

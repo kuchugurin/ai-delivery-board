@@ -7,7 +7,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { CtbFieldInfo, CtbIcon } from '../design-system';
-import { STAGES, acceptMode, isWipStage, moveRefusal, stageCards } from '../domain/board';
+import { HUMAN_GATE, STAGES, acceptMode, isWipStage, moveRefusal, stageCards } from '../domain/board';
 import type { Card, CardFields, StageId } from '../domain/board';
 import { t } from '../i18n';
 import { CanvasWorkspace } from '../workspace/CanvasWorkspace';
@@ -51,7 +51,7 @@ interface DragState {
 }
 
 export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; readonly viewportRef: RefObject<HTMLDivElement> }) {
-  const { board, meta, git, claims, pulls, dialog, visibleCards, view, moveCard, openDialog, showNotice, saving, gateOf } = useKanban();
+  const { board, meta, git, claims, pulls, dialog, visibleCards, view, moveCard, openDialog, showNotice, saving } = useKanban();
   const menu = useRef<CardMenuHandle>(null);
   const openMenu = useCallback((card: Card, anchor: Element) => menu.current?.open(card, anchor), []);
   const openLinks = useCallback((card: Card, anchor: Element) => menu.current?.links(card, anchor), []);
@@ -105,7 +105,7 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
     const stage = column?.getAttribute('data-kanban-column') as StageId | null | undefined;
     if (column == null || stage == null) return null;
     const away = (column.getAttribute('data-kanban-row') ?? '') !== rowOf(moving);
-    const refusal = moveRefusal(board, moving, stage, gateOf(moving.id))?.message ?? null;
+    const refusal = moveRefusal(board, moving, stage, HUMAN_GATE)?.message ?? null;
     if (refusal !== null || away) return { stage, beforeId: null, away, refusal };
     // The place in a stage goes by the middle of a card: above it means "before".
     for (const el of column.querySelectorAll('[data-kanban-card]')) {

@@ -13,7 +13,7 @@ import { ApiError, api } from '../api/client';
 import type { ActivityReport, BoardMeta, BoardPayload, CollectReport, EconomicsReport, GitView, Held, PullsReport } from '../api/client';
 import { t } from '../i18n';
 import { isReturn } from '../domain/board';
-import type { AcceptMode, Board, Card, CardFields, CardPatch, Gate, ShelfId, StageId, WipStage } from '../domain/board';
+import type { AcceptMode, Board, Card, CardFields, CardPatch, ShelfId, StageId, WipStage } from '../domain/board';
 import { tally } from './digest';
 import { pullTrouble } from './pulls';
 import { reuse, sameFields } from './reuse';
@@ -32,6 +32,7 @@ export type KanbanDialog =
   | null;
 
 const VIEW_KEY = 'kanban-view';
+const NOBODY: ReadonlySet<string> = new Set();
 /** How often a page in sight looks whether somebody has written to the board. */
 const REFRESH_MS = 30_000;
 const seenKey = (tenant: string) => `kanban-seen:${tenant}`;
@@ -142,8 +143,8 @@ export interface KanbanContextValue {
   readonly push: () => Promise<OperationResult>;
   /** Take the card away from the agent that holds it: it crashed, or was told to stop. */
   readonly freeCard: (id: string) => Promise<OperationResult>;
-  /** What the rules are checked with on this page: a human, and the card's finished artifacts. The server decides. */
-  readonly gateOf: (id: string) => Gate;
+  /** Cards found by the search in what was said at their hand-overs. The other tabs look for the same words. */
+  readonly saidIn: ReadonlySet<string>;
 
   /** Actual and forecast spend per card (economics.ts). `null` means not read yet, or that it failed. */
   readonly economics: EconomicsReport | null;
@@ -454,14 +455,31 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
     openCardRef(initialCard);
   }, [board, initialCard, openCardRef]);
 
+  // The hand-overs are not in the board file, so the server looks through them, once the typing has paused.
+  const query = filter.query.trim();
+  const [said, setSaid] = useState<{ query: string; ids: ReadonlySet<string> }>({ query: '', ids: NOBODY });
+  useEffect(() => {
+    if (query.length < 3) return;
+    let left = false;
+    const timer = setTimeout(() => {
+      // Without an answer the search still goes through the cards.
+      api.findHandOvers(tenant, query).then(({ cards }) => left || setSaid({ query, ids: new Set(cards) }), () => {});
+    }, 250);
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
+  }, [query, tenant]);
+  const saidIn = said.query === query ? said.ids : NOBODY;
+
   const claims = payload?.claims;
   const visibleCards = useMemo(() => {
     const facts = (id: string) => {
       const pull = pulls?.cards[id]?.[0];
-      return { held: claims?.[id] !== undefined, pullTrouble: pull !== undefined && pullTrouble(pull) };
+      return { held: claims?.[id] !== undefined, pullTrouble: pull !== undefined && pullTrouble(pull), said: saidIn.has(id) };
     };
     return board === null ? [] : board.cards.filter((c) => matchesFilter(c, filter, facts(c.id)));
-  }, [board, claims, filter, pulls]);
+  }, [board, claims, filter, pulls, saidIn]);
   const unseenActivity = useMemo(
     () => (activity === null || seenActivity === null ? 0 : tally(activity.entries, seenActivity).byAgents),
     [activity, seenActivity],
@@ -544,7 +562,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       commitCard: (id) => write(() => api.commit(tenant, id, payload?.git.index ?? '', payload?.git.head ?? null)),
       push: () => write(() => api.push(tenant, payload?.git.head ?? null)),
       freeCard: (id) => write(() => api.freeCard(tenant, id)),
-      gateOf: (id) => ({ actor: 'human', artifacts: (payload?.meta.artifacts[id] ?? []).filter((a) => a.state === 'ok').map((a) => a.file) }),
+      saidIn,
       economics,
       economicsError,
       collecting,
@@ -555,7 +573,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, board, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
+  }, [activity, activityError, board, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

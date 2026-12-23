@@ -7,6 +7,7 @@ import { runnerImport } from 'vite';
 
 const { localIso } = (await runnerImport(resolve('src/domain/board.ts'))).module;
 const { appendActivity } = (await runnerImport(resolve('server/activity.ts'))).module;
+const { HandOvers } = (await runnerImport(resolve('server/hand-overs.ts'))).module;
 const { forecastToSave } = (await runnerImport(resolve('src/domain/economics.ts'))).module;
 
 const root = resolve('.cache/demo');
@@ -18,7 +19,6 @@ const ago = (days, time = '10:00') => {
   return localIso(d);
 };
 const at = ago(9);
-const text = (title) => `# ${title}\n\n${'Example text so that the gate sees a finished document. '.repeat(6)}\n`;
 
 const card = (n, section, title, stage, extra = {}) => ({
   id: `K-${String(n).padStart(3, '0')}`,
@@ -54,7 +54,7 @@ const boards = {
     card(3, 'Account', 'Order history export', 'plan', {
       track: 'full',
       data_class: 'personal',
-      next: 'Write the threat model',
+      next: 'Choose the format of the file',
       questions: [
         { id: 1, text: 'How far back does the export go?', options: ['The last 12 months: enough for a tax return', 'All orders: the file may be large'], advice: 1, at: ago(3, '14:10'), asked_by: 'Claude Code', closed_at: ago(3, '15:00'), answer: 'The last 12 months: enough for a tax return', answered_by: null },
       ],
@@ -78,7 +78,12 @@ const boards = {
       history: [
         { at: ago(4, '16:20'), from: 'build', to: 'verify' },
         { at: ago(4, '18:05'), from: 'verify', to: 'build', reason: 'The email is still in the order after delivery' },
-        { at: ago(1, '12:21'), from: 'build', to: 'verify' },
+        {
+          at: ago(1, '12:21'),
+          from: 'build',
+          to: 'verify',
+          own_decisions: ['The email is deleted by a nightly job, not at once: up to 24 hours after delivery', 'A guest order cannot be moved to an account later: left out'],
+        },
       ],
       track: 'full',
       criteria: [
@@ -98,7 +103,7 @@ const boards = {
       next: 'Your decision: the check of the other agent has failed',
       history: [
         { at: ago(2, '09:40'), from: 'plan', to: 'build' },
-        { at: ago(1, '17:15'), from: 'build', to: 'verify' },
+        { at: ago(1, '17:15'), from: 'build', to: 'verify', own_decisions: ['Search went only into the lists built on the shared table, the rest are as they were'] },
       ],
       criteria: [
         { text: 'A product is found by a part of its name', done: true, result: '20 of 20 queries', checked_by: 'Claude Code' },
@@ -189,20 +194,29 @@ for (const [name, cards] of Object.entries(boards)) {
     appendActivity(join(root, name), { at: ago(days, time), actor: agent ? 'agent' : 'human', agent, action, card: id, from: null, to: null, fields: [], refused: null, board_version: 1, ...more });
   }
 }
-const docs = join(root, 'shop', 'docs', 'pdlc', 'K-005');
-mkdirSync(docs, { recursive: true });
-for (const [name, title] of [['design.md', 'K-005: design'], ['threat-model.md', 'K-005: threat model'], ['verification.md', 'K-005: verification']]) {
-  try {
-    writeFileSync(join(docs, name), text(title), { flag: 'wx' });
-  } catch (e) {
-    // Left from the last demo.
-    if (e.code !== 'EEXIST') throw e;
-  }
+// What was said when K-005 was handed over: once before it was sent back, and once after.
+const handOvers = new HandOvers(join(root, 'board.db'));
+const guest = boards.shop.find((c) => c.id === 'K-005');
+if (handOvers.of('shop', guest).length === 0) {
+  const [first, back, second] = guest.history;
+  const by = { agent: 'Claude Code', model: 'claude-opus-5-6' };
+  handOvers.add('shop', guest, {
+    ...by, at: first.at, own_decisions: [],
+    solution: 'The email is kept with the order, and the order page shows it to the guest.', review: 'Nobody has read the code yet.', risks: 'The email is kept with the order.',
+  });
+  handOvers.settle('shop', guest, 'returned', back.at, back.reason);
+  handOvers.add('shop', guest, {
+    ...by, at: second.at, own_decisions: second.own_decisions,
+    solution: 'A guest order keeps the email in the order itself until delivery, and a nightly job deletes it. A separate table of guests was not needed: nothing else is known about them.',
+    review: 'Read by a fresh session: 3 findings. Two fixed (the email stayed in the log; the job skipped cancelled orders), one left: the page has no text for an empty cart, it was so before.',
+    risks: 'The email of a guest could stay after delivery. The job deletes it within 24 hours, and a test counts what is left. A stranger could open the order by its number: the link has a random key.',
+  });
 }
+handOvers.close();
 
 const vite = resolve('node_modules/vite/bin/vite.js');
 const child = spawn(process.execPath, [vite, ...process.argv.slice(2)], {
   stdio: 'inherit',
-  env: { ...process.env, KANBAN_PROJECTS_ROOT: root, KANBAN_PROJECT_LIST: join(root, 'projects.json'), KANBAN_SIGN_IN: join(root, 'sign-in.json'), KANBAN_ECONOMICS: resolve('config/economics.example.json') },
+  env: { ...process.env, KANBAN_PROJECTS_ROOT: root, KANBAN_PROJECT_LIST: join(root, 'projects.json'), KANBAN_DB: join(root, 'board.db'), KANBAN_SIGN_IN: join(root, 'sign-in.json'), KANBAN_ECONOMICS: resolve('config/economics.example.json') },
 });
 child.on('exit', (code) => (process.exitCode = code ?? 0));

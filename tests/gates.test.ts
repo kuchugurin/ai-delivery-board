@@ -1,8 +1,8 @@
 // What an agent cannot do, and what a card must have on its way. These rules are the reason the board exists.
 import { describe, expect, it } from 'vitest';
-import { ARTIFACTS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, moveCard, moveRefusal, restoreCard, setAcceptMode, setWip, shelveCard, updateCard, validateBoard } from '../src/domain/board';
-import type { Board, Card, Gate, StageId } from '../src/domain/board';
-import { AGENT, HUMAN } from './helpers';
+import { LIMITS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, moveCard, moveRefusal, ownDecisionsOf, reportAsked, restoreCard, setAcceptMode, setWip, shelveCard, updateCard, validateBoard } from '../src/domain/board';
+import type { Board, Card, Gate, Report, StageId } from '../src/domain/board';
+import { AGENT, HUMAN, REPORT } from './helpers';
 
 const NOW = '2026-10-20T12:00:00+03:00';
 const DONE = [{ text: 'works', done: true }];
@@ -63,6 +63,50 @@ describe('a card goes back with a reason', () => {
   });
 });
 
+describe('a hand-over says what the agent decided by itself', () => {
+  const says = (own_decisions: unknown): Gate => ({ ...AGENT, own_decisions });
+  const handed = (gate: Gate, from: StageId = 'build') => moveCard(card(from), 'K-001', 'verify', null, NOW, gate).history;
+
+  it.each(['inbox', 'plan', 'build'] as const)('from %s: without the list the card stays where it is', (from) => {
+    const b = card(from);
+    expect(code(() => moveCard(b, 'K-001', 'verify', null, NOW, AGENT))).toBe('own_decisions_required');
+    expect(code(() => updateCard(b, 'K-001', { stage: 'verify', state: 'done' }, NOW, AGENT))).toBe('own_decisions_required');
+    expect(b).toEqual(card(from));
+  });
+
+  it('the list stays at the move, also when it is empty', () => {
+    expect(handed(says(['  Search by \u00abname\u00bb  only ']))).toEqual([{ at: NOW, from: 'build', to: 'verify', own_decisions: ['Search by "name" only'] }]);
+    expect(handed(says([]))).toEqual([{ at: NOW, from: 'build', to: 'verify', own_decisions: [] }]);
+    expect(updateCard(card('build'), 'K-001', { stage: 'verify' }, NOW, says(['No export'])).history.at(-1)?.own_decisions).toEqual(['No export']);
+  });
+
+  it.each([
+    ['not a list', 'nothing', 'invalid_own_decisions'],
+    ['an empty line', ['No export', ' - '], 'invalid_own_decisions'],
+    ['not a text', [7], 'invalid_own_decisions'],
+    ['a long line', ['x'.repeat(LIMITS.ownDecision + 1)], 'own_decision_too_long'],
+    ['a long list', Array.from({ length: LIMITS.ownDecisions + 1 }, (_, i) => `Choice ${i}`), 'too_many_own_decisions'],
+  ])('refused: %s', (_, said, expected) => {
+    expect(code(() => handed(says(said)))).toBe(expected);
+  });
+
+  it('a human is not asked, and other moves neither ask nor keep it', () => {
+    expect(handed({ ...HUMAN, own_decisions: ['x'] })).toEqual([{ at: NOW, from: 'build', to: 'verify' }]);
+    expect(moveCard(card('verify'), 'K-001', 'build', null, NOW, { ...says(['x']), reason: 'No test' }).history).toEqual([{ at: NOW, from: 'verify', to: 'build', reason: 'No test' }]);
+  });
+
+  it('after a return there is a second list, and the first one is not lost', () => {
+    const b = card('build');
+    moveCard(b, 'K-001', 'verify', null, NOW, says(['No export']));
+    moveCard(b, 'K-001', 'build', null, NOW, { ...HUMAN, reason: 'Add the export' });
+    moveCard(b, 'K-001', 'verify', null, NOW, says(['The export is CSV only']));
+    expect(ownDecisionsOf(b.cards[0]).map((x) => x.list)).toEqual([['The export is CSV only'], ['No export']]);
+    expect(validateBoard(b)).toEqual([]);
+    Object.assign(b.cards[0].history[0], { own_decisions: 'No export' });
+    expect(validateBoard(b)).toHaveLength(1);
+  });
+});
+
 describe('acceptance is a human act', () => {
   it.each([
     ['accept', () => moveCard(card('verify'), 'K-001', 'release', null, NOW, AGENT)],
@@ -95,7 +139,8 @@ describe('acceptance is a human act', () => {
       expect(code(() => moveCard(by(from), 'K-001', to, null, NOW, word))).toBe('human_only');
     }
     expect(code(() => moveCard(by('verify', { criteria: [{ text: 'works', done: false }] }), 'K-001', 'release', null, NOW, word))).toBe('criteria_open');
-    expect(code(() => moveCard(by('verify', { track: 'full' }), 'K-001', 'release', null, NOW, { ...word, artifacts: [] }))).toBe('artifacts_required');
+    // Handed over before the board asked for a report: the word of the human is enough.
+    expect(moveCard(by('verify', { track: 'full' }), 'K-001', 'release', null, NOW, word).stage).toBe('release');
     expect(code(() => shelveCard(by('release'), 'K-001', 'archive', null, NOW, word))).toBe('human_only');
   });
 
@@ -156,7 +201,7 @@ describe('acceptance is a human act', () => {
 
   it('an agent can do its own work: move up to Verify, tick and add criteria, tighten, trash with a reason', () => {
     const b = card('design');
-    for (const stage of ['plan', 'build', 'verify'] as const) moveCard(b, 'K-001', stage, null, NOW, AGENT);
+    for (const stage of ['plan', 'build', 'verify'] as const) moveCard(b, 'K-001', stage, null, NOW, { ...AGENT, own_decisions: [] });
     updateCard(b, 'K-001', { criteria: [...DONE, 'and is fast'], data_class: 'confidential', track: 'full', ok_owner: 'Anna' }, NOW, AGENT);
     expect(b.cards[0]).toMatchObject({ stage: 'verify', data_class: 'confidential', track: 'full', ok_owner: 'Anna' });
     shelveCard(b, 'K-001', 'trash', 'duplicate', NOW, AGENT);
@@ -168,7 +213,7 @@ describe('acceptance is a human act', () => {
     const b = card('release', { track: 'full', criteria: [{ text: 'works', done: false }] });
     shelveCard(b, 'K-001', 'archive', null, NOW, HUMAN);
     expect(code(() => restoreCard(b, 'K-001', NOW, AGENT))).toBe('human_only');
-    restoreCard(b, 'K-001', NOW, { actor: 'human', artifacts: [] });
+    restoreCard(b, 'K-001', NOW, HUMAN);
     expect(b.cards[0].stage).toBe('release');
   });
 });
@@ -187,35 +232,57 @@ describe('the way into Release holds for a human too', () => {
   });
 });
 
-describe('artifacts', () => {
-  const need = (from: StageId, to: StageId, artifacts: string[], extra: Partial<Card>) => {
-    const b = card(from, extra);
-    return moveRefusal(b, b.cards[0], to, { actor: 'human', artifacts });
+describe('the report of a hand-over', () => {
+  const from = (stage: StageId, extra: Partial<Card>) => card(stage, extra);
+  const hand = (b: Board, gate: Partial<Gate>) => {
+    let said: Report | null = null;
+    moveCard(b, 'K-001', 'verify', null, NOW, { ...AGENT, own_decisions: [], onHandOver: (r) => (said = r), ...gate });
+    return said as Report | null;
   };
-  const all = ARTIFACTS.map((a) => a.file);
 
-  it('full track: design and threat model before Build, everything before Release', () => {
-    const full = { track: 'full' } as const;
-    expect(need('design', 'plan', [], full)).toBeNull();
-    expect(need('plan', 'build', [], full)?.message).toContain('design.md, threat-model.md');
-    expect(need('plan', 'build', ['design.md', 'threat-model.md'], full)).toBeNull();
-    expect(need('inbox', 'verify', [], full)?.code).toBe('artifacts_required'); // jumping over Build does not help
-    expect(need('build', 'verify', [], full)).toBeNull(); // already past that gate
-    expect(need('verify', 'release', ['verification.md', 'review.md'], full)?.message).toContain('design.md');
-    expect(need('verify', 'release', all, full)).toBeNull();
+  it('nothing is asked before the hand-over: no stage waits for documents', () => {
+    const b = from('plan', { track: 'full', data_class: 'personal' });
+    expect(moveRefusal(b, b.cards[0], 'build', AGENT)).toBeNull();
   });
 
-  it('sensitive data needs a threat model on any track; the rest needs nothing', () => {
-    expect(need('plan', 'build', [], { track: 'trivial', data_class: 'personal' })?.message).toMatch(/: threat-model\.md\.$/);
-    expect(need('plan', 'build', [], { track: 'small', data_class: 'internal' })).toBeNull();
-    expect(need('verify', 'release', [], { track: 'small' })).toBeNull();
+  it('a large card needs the solution and the review, sensitive data its risks, a small one nothing', () => {
+    const asked = (extra: Partial<Card>) => reportAsked(from('build', extra).cards[0]);
+    expect(asked({ track: 'full' })).toEqual(['solution', 'review']);
+    expect(asked({ track: 'full', data_class: 'confidential' })).toEqual(['solution', 'review', 'risks']);
+    expect(asked({ track: 'trivial', data_class: 'personal' })).toEqual(['risks']);
+    expect(asked({ track: 'small', data_class: 'internal' })).toEqual([]);
+    expect(hand(from('build', { track: 'small' }), {})).toEqual({ solution: null, review: null, risks: null });
   });
 
-  it('a card that became full on the way still owes them all at Release', () => {
-    const b = card('build');
-    updateCard(b, 'K-001', { track: 'full' }, NOW, AGENT);
-    moveCard(b, 'K-001', 'verify', null, NOW, AGENT);
-    expect(code(() => moveCard(b, 'K-001', 'release', null, NOW, { actor: 'human', artifacts: [] }))).toBe('artifacts_required');
+  it('one refusal names everything that is missing', () => {
+    const b = from('build', { track: 'full', data_class: 'personal' });
+    const refused = (gate: Partial<Gate>) => {
+      try {
+        hand(b, gate);
+      } catch (e) {
+        return `${(e as Refusal).code}: ${(e as Refusal).message}`;
+      }
+    };
+    expect(refused({ own_decisions: undefined })).toMatch(/^report_required: .* solution, review, risks, own_decisions,/);
+    expect(refused({ report: { ...REPORT, review: ' - ' } })).toMatch(/^report_required: .* with review,/);
+    expect(refused({ report: { ...REPORT, risks: 'x'.repeat(601) } })).toMatch(/^report_too_long: risks/);
+    expect(b.cards[0].stage).toBe('build');
+    expect(b.cards[0].history).toEqual([]);
+    expect(hand(b, { report: REPORT })).toEqual(REPORT);
+    expect(b.cards[0].stage).toBe('verify');
+    expect(validateBoard(b)).toEqual([]);
+  });
+
+  it('the size and the class count as they are after the same edit', () => {
+    const b = from('build', { track: 'small' });
+    expect(code(() => updateCard(b, 'K-001', { track: 'full', stage: 'verify' }, NOW, { ...AGENT, own_decisions: [] }))).toBe('report_required');
+  });
+
+  it('a human is not asked, and accepts a card that came without a report', () => {
+    const b = from('build', { track: 'full', data_class: 'personal', criteria: DONE });
+    moveCard(b, 'K-001', 'verify', null, NOW, HUMAN);
+    moveCard(b, 'K-001', 'release', null, NOW, HUMAN);
+    expect(b.cards[0].stage).toBe('release');
   });
 });
 

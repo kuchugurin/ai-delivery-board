@@ -54,7 +54,7 @@ function dayWords(day: string): string {
 }
 
 export function KanbanActivity() {
-  const { activity: report, activityError: error, seenActivity, markActivitySeen, board, openCardRef, economics, filter } = useKanban();
+  const { activity: report, activityError: error, seenActivity, markActivitySeen, board, openCardRef, economics, filter, saidIn } = useKanban();
   const [view, setView] = useState<ActivityView>('cards');
   // What was new when the tab was opened stays marked until it is left, although it now counts as seen.
   const [since, setSince] = useState<number | null>(seenActivity);
@@ -80,7 +80,7 @@ export function KanbanActivity() {
   const titles = new Map([...board.cards, ...board.archive, ...board.trash].map((c) => [c.id, c.title]));
   const who = (e: { human: boolean; who: string | null }) => (e.human ? t('You', 'Вы') : (e.who ?? t('Agent, unnamed', 'Агент без имени')));
   const model = (id: string | null) => (id === null ? '' : ` · ${modelTitle(economics?.config ?? null, id)}`);
-  const found = finds(board, filter.query);
+  const found = finds(board, filter.query, saidIn);
   const searched = filter.query.trim() !== '';
   const stories = digest(report.entries, seen).filter((s) => found(s.card));
   const refused = stories.filter((s) => s.refusals.length > 0);

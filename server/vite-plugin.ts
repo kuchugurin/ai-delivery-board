@@ -9,6 +9,7 @@ import { BOARD_FILE } from '../src/domain/board.ts';
 import { PRODUCT } from '../src/product.ts';
 import { createApiHandler } from './api.ts';
 import { Claims } from './claims.ts';
+import { HandOvers, defaultDbPath } from './hand-overs.ts';
 import { Sessions } from './session.ts';
 import { SignInMethods, defaultSignInPath } from './sign-in.ts';
 import { Store } from './store.ts';
@@ -26,7 +27,7 @@ function nameWindow(name: string): void {
 
 export function kanbanApiPlugin(options: KanbanApiOptions = {}): Plugin {
   const root = options.projectsRoot ?? process.env.KANBAN_PROJECTS_ROOT ?? resolve(process.cwd(), '..');
-  const store = new Store(root);
+  const store = new Store(root, new HandOvers(defaultDbPath()));
   const sessions = new Sessions({ announce: (code) => console.log(`\n  Sign-in code / код входа: ${code}\n`) });
   const signIn = new SignInMethods(defaultSignInPath(), { say: (what) => console.log(`  Sign-in settings: ${what}`) });
   // The demo and the real board run from one folder but on different roots: each keeps its own file.

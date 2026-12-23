@@ -9,12 +9,13 @@ import type { BoardMeta } from '../../server/store';
 import type { ListedTenant as TenantInfo } from '../../server/project-list';
 import type { CommitState, GitView } from '../../server/git';
 import type { Held } from '../../server/claims';
+import type { HandOver } from '../../server/hand-overs';
 import type { PullRef, PullsReport } from '../../server/pulls';
 import type { EconomicsReport } from '../domain/economics';
 import type { CollectReport } from '../../server/usage/collect';
 import type { SignInWays } from '../../server/sign-in';
 
-export type { ActivityEntry, ActivityReport, BoardMeta, CollectReport, CommitState, EconomicsReport, GitView, Held, PullRef, PullsReport, SignInWays, TenantInfo };
+export type { ActivityEntry, ActivityReport, BoardMeta, CollectReport, CommitState, EconomicsReport, GitView, HandOver, Held, PullRef, PullsReport, SignInWays, TenantInfo };
 
 export interface BoardPayload {
   readonly board: Board;
@@ -117,6 +118,9 @@ export const api = {
   commit: (tenant: string, id: string, index: string, head: string | null) =>
     request<BoardPayload>('POST', `${cardPath(tenant, id)}/commit`, { index, head }),
   push: (tenant: string, head: string | null) => request<BoardPayload>('POST', `${tenantPath(tenant)}/push`, { head }),
+  handOvers: (tenant: string, id: string) => request<{ hand_overs: HandOver[] }>('GET', `${cardPath(tenant, id)}/hand-overs`),
+  /** Cards whose hand-overs speak of it. */
+  findHandOvers: (tenant: string, query: string) => request<{ cards: string[] }>('GET', `${tenantPath(tenant)}/hand-overs?q=${encodeURIComponent(query)}`),
   pulls: (tenant: string) => request<{ pulls: PullsReport }>('GET', `${tenantPath(tenant)}/pulls`),
   freeCard: (tenant: string, id: string) => request<BoardPayload>('DELETE', `${cardPath(tenant, id)}/claim`),
   economics: (tenant: string) => request<{ report: EconomicsReport }>('GET', `${tenantPath(tenant)}/economics`),

@@ -1,6 +1,6 @@
 // Board storage. A tenant is a project folder in the projects root; its board is <project>/board/tasks.json, next to the
-// card documents in <project>/docs/pdlc/<id>/. There is no other storage: no process memory, no localStorage. A project can
-// read its own file without this board.
+// card documents in <project>/docs/pdlc/<id>/, if it has any. A project can read its own file without this board. What was said
+// at the hand-overs is in the database of the board (hand-overs.ts).
 //
 // I/O IS SYNCHRONOUS ON PURPOSE: read, command, write run in one piece without `await`, so in single-threaded Node a second
 // write cannot slip in between. The files are small, so it costs nothing.
@@ -10,8 +10,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { BOARD_FILE, PDLC_DIR, Refusal, emptyBoard, upgradeBoard, validateBoard } from '../src/domain/board.ts';
 import type { Board } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
-import { boardArtifacts } from './artifacts.ts';
-import type { Artifact } from './artifacts.ts';
+import { HandOvers } from './hand-overs.ts';
 import { USAGE_FILE, emptyLedger, validateLedger } from '../src/domain/economics.ts';
 import type { UsageLedger } from '../src/domain/economics.ts';
 
@@ -30,8 +29,6 @@ export interface BoardMeta {
   readonly board_exists: boolean;
   /** Which docs/pdlc/<id>/ folders the project already has. */
   readonly pdlc_dirs: string[];
-  /** Artifacts of the cards that need them, by card id. */
-  readonly artifacts: Readonly<Record<string, readonly Artifact[]>>;
 }
 
 const byName = (a: string, b: string) => {
@@ -72,7 +69,11 @@ export function writeJson(path: string, data: unknown, mode?: number): void {
 export class Store {
   readonly root: string;
 
-  constructor(projectsRoot: string) {
+  constructor(
+    projectsRoot: string,
+    /** What was said at the hand-overs. In memory only by default. */
+    readonly handOvers = new HandOvers(),
+  ) {
     this.root = resolve(projectsRoot);
   }
 
@@ -109,14 +110,14 @@ export class Store {
     return this.readFile(this.boardPath(name));
   }
 
-  meta(name: string, board?: Board): BoardMeta {
+  meta(name: string): BoardMeta {
     const dir = this.projectDir(name);
     const file = join(dir, ...BOARD_FILE.split('/'));
     const pdlc = join(dir, ...PDLC_DIR.split('/'));
     const pdlcDirs = isDir(pdlc)
       ? readdirSync(pdlc, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort(byName)
       : [];
-    return { tenant: name, project_dir: dir, board_file: file, board_exists: existsSync(file), pdlc_dirs: pdlcDirs, artifacts: board ? boardArtifacts(dir, board) : {} };
+    return { tenant: name, project_dir: dir, board_file: file, board_exists: existsSync(file), pdlc_dirs: pdlcDirs };
   }
 
   /**

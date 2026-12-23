@@ -29,10 +29,12 @@ export interface KanbanFilter {
 
 export const EMPTY_FILTER: KanbanFilter = { query: '', tracks: new Set(), dataClasses: new Set(), section: null, owner: null, only: new Set() };
 
-/** What the card itself does not know: who holds it now, and what GitHub says. */
+/** What the card itself does not know: who holds it now, what GitHub says and what was said when it was handed over. */
 export interface CardFacts {
   readonly held: boolean;
   readonly pullTrouble: boolean;
+  /** The search has found its words in what was said at a hand-over. */
+  readonly said?: boolean;
 }
 
 /** How many conditions are set, the search aside: it is always in sight. */
@@ -52,7 +54,7 @@ export function matchesFilter(card: Card, f: KanbanFilter, facts: CardFacts = NO
   if (f.only.has('pull_trouble') && !facts.pullTrouble) return false;
   if (f.only.has('no_criteria') && hasCriteria(card)) return false;
   if (f.only.has('recent') && !(now - Date.parse(card.updated_at) <= WEEK)) return false;
-  return matchesQuery(card, f.query);
+  return facts.said === true || matchesQuery(card, f.query);
 }
 
 function matchesQuery(card: Card, query: string): boolean {
@@ -64,11 +66,11 @@ function matchesQuery(card: Card, query: string): boolean {
  * The same search for the tabs that speak of cards by number: the costs and the log. They remember cards that have left the
  * board, so the archive and the trash are looked through as well, and a deleted card is found by its number.
  */
-export function finds(board: { readonly cards: readonly Card[]; readonly archive: readonly Card[]; readonly trash: readonly Card[] }, query: string): (id: string | null) => boolean {
+export function finds(board: { readonly cards: readonly Card[]; readonly archive: readonly Card[]; readonly trash: readonly Card[] }, query: string, saidIn: ReadonlySet<string> = new Set()): (id: string | null) => boolean {
   const q = query.trim().toLowerCase();
   if (q === '') return () => true;
   const found = new Set([...board.cards, ...board.archive, ...board.trash].filter((c) => matchesQuery(c, q)).map((c) => c.id));
-  return (id) => id !== null && (found.has(id) || id.toLowerCase().includes(q));
+  return (id) => id !== null && (found.has(id) || saidIn.has(id) || id.toLowerCase().includes(q));
 }
 
 export function toggled<T>(set: ReadonlySet<T>, value: T, on: boolean = !set.has(value)): Set<T> {

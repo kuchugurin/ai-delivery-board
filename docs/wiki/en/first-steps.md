@@ -11,7 +11,7 @@ Not installed yet? [Start](../../../README.md#start) in the README.
 3. Press the pencil next to the project picker and check your project.
    → the project opens with an empty board
 4. Press **Add a card** at the bottom of Inbox, type a title and press Enter. A press on the card opens it; there you set:
-   - **Task size**: Trivial (a typo), Small (an ordinary change), Large (big or risky; needs artifacts);
+   - **Task size**: Trivial (a typo), Small (an ordinary change), Large (big or risky; the agent hands it over with a short report);
    - **Data class**: Public, Internal, Confidential, Personal data. It decides whether the card may reach a public repository;
    - **Acceptance criteria**: what must be true for you to say OK. Without them the card stays in Inbox.
 5. [Connect your agent](agents.md): `npm run connect -- <project>`.

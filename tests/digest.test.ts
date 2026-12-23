@@ -75,6 +75,7 @@ it('says a refusal in words, and an unknown one by its code', () => {
   expect(refusalWords('human_only')).toBe('only a human decides this');
   expect(refusalWords('other_agent_required')).toBe('another agent has to check this criterion');
   expect(refusalWords('result_required')).toBe('it was not said what the check gave');
+  expect(refusalWords('own_decisions_required')).toBe('it was not said what the agent decided by itself');
   expect(refusalWords('title_too_long')).toBe('too long or too many (title_too_long)');
   expect(refusalWords('brand_new')).toBe('the board did not accept it (brand_new)');
 });
@@ -84,7 +85,7 @@ describe('where a rule that said no can be changed', () => {
 
   it('says the place, or that the rule is always on', () => {
     expect(ruleHints('wip_limit', ['move'])[0]?.text).toBe('You can change it: the pencil in the header of Plan or Build.');
-    expect(ruleHints('release_from_verify', ['move'])[0]?.text).toMatch(/^Always on/);
+    for (const code of ['release_from_verify', 'own_decisions_required']) expect(ruleHints(code, ['move'])[0]?.text).toMatch(/^Always on/);
   });
 
   it('one code can stand for several rules: each is named once, by what was tried', () => {
