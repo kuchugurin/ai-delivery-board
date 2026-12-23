@@ -103,6 +103,9 @@ export const api = {
     request<BoardPayload>('POST', `${cardPath(tenant, id)}/move`, { base_version: version, stage, before_id: beforeId, reason }),
   shelveCard: (tenant: string, version: number, id: string, shelf: ShelfId, reason: string | null) =>
     request<BoardPayload>('POST', `${cardPath(tenant, id)}/shelve`, { base_version: version, shelf, reason }),
+  /** Without the version: the number of the question says what is answered, and a closed one is refused. */
+  answerQuestion: (tenant: string, id: string, question: number, answer: string) =>
+    request<BoardPayload>('POST', `${cardPath(tenant, id)}/questions/${question}/answer`, { answer }),
   restoreCard: (tenant: string, version: number, id: string) =>
     request<BoardPayload>('POST', `${cardPath(tenant, id)}/restore`, { base_version: version }),
   deleteCard: (tenant: string, version: number, id: string) =>

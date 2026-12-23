@@ -116,6 +116,13 @@ export const LIMITS = {
   reason: 200,
   /** What the human said when they accepted the work, quoted by an agent. */
   word: 500,
+  /** A question of an agent to the human, and one way to answer it. */
+  question: 300,
+  option: 150,
+  options: 4,
+  /** Waiting at once on one card: more of them is a card nobody has thought through. */
+  openQuestions: 3,
+  questions: 50,
   sourceField: 60,
   wipMin: 1,
   wipMax: 99,
@@ -159,6 +166,28 @@ export interface StageMove {
   reason?: string;
 }
 
+/**
+ * A choice that is the human's to make, asked by an agent on the card. It is open until `closed_at`; then it has either an `answer` or
+ * the reason why it was `withdrawn`. It stays on the card: who decided what, and when.
+ */
+export interface Question {
+  /** From 1, in the order they were asked. */
+  id: number;
+  text: string;
+  options: string[];
+  /** The number of the option the agent would take, from 1. */
+  advice?: number;
+  at: string;
+  /** The name of the agent, empty if it gave none. */
+  asked_by: string;
+  closed_at?: string;
+  /** One of the options or the human's own words. */
+  answer?: string;
+  /** `null`: the human, on the board page. A name: the agent that quotes what the human said elsewhere. */
+  answered_by?: string | null;
+  withdrawn?: string;
+}
+
 /** Where the card was imported from: the system and its number there ("jira", "ABC-242"). */
 export interface CardSource {
   system: string;
@@ -198,6 +227,8 @@ export interface Card {
   pull_requests?: number[];
   /** The card whose defect this one repairs, on the same board. Optional. */
   fixes?: string | null;
+  /** What agents have asked the human about this card, the oldest first. Optional. */
+  questions?: Question[];
   /** What the work was expected to take when it started. Only the board writes it, once (see firstForecast). */
   forecast?: SavedForecast;
   created_at: string;
@@ -240,12 +271,13 @@ export interface ShelvedCard extends Card {
   shelf: ShelfInfo;
 }
 
-/** A journal line: a move made by a human. The agent reads the journal first and acknowledges the lines it has used. */
+/** A journal line: a move or an answer made by a human. The agent reads the journal first and acknowledges the lines it has used. */
 export interface JournalEntry {
   id: string;
   at: string;
   card: string;
-  kind: 'move' | 'shelve' | 'restore';
+  /** An `answer` moves nothing: `from` and `to` are the stage of the card, `reason` is what was answered. */
+  kind: 'move' | 'shelve' | 'restore' | 'answer';
   from: Place;
   to: Place;
   /** The card it was put before; `null` means at the end, or that order is not the point. */
@@ -428,6 +460,15 @@ const isCriterion = (x: unknown): boolean =>
   (x.check_by === undefined || oneOf(CHECKERS, x.check_by)) &&
   (x.checked_by === undefined || x.checked_by === null || typeof x.checked_by === 'string');
 
+const isQuestion = (x: unknown): boolean => {
+  if (!isObj(x) || !isInt(x.id) || x.id < 1 || ![x.text, x.at, x.asked_by].every((v) => typeof v === 'string')) return false;
+  if (!Array.isArray(x.options) || x.options.length < 2 || !x.options.every((o) => typeof o === 'string')) return false;
+  if (x.advice !== undefined && !(isInt(x.advice) && x.advice >= 1 && x.advice <= x.options.length)) return false;
+  if (x.closed_at === undefined) return x.answer === undefined && x.answered_by === undefined && x.withdrawn === undefined;
+  const answered = typeof x.answer === 'string' && (x.answered_by === null || typeof x.answered_by === 'string') && x.withdrawn === undefined;
+  return typeof x.closed_at === 'string' && (answered || (typeof x.withdrawn === 'string' && x.answer === undefined && x.answered_by === undefined));
+};
+
 function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (!isObj(c)) {
     p.push(`${at} is not an object`);
@@ -454,6 +495,9 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   }
   if (c.fixes !== undefined && c.fixes !== null && !(typeof c.fixes === 'string' && CARD_ID_RE.test(c.fixes))) {
     p.push(`${at}.fixes must look like K-001, or be null`);
+  }
+  if (c.questions !== undefined && !(Array.isArray(c.questions) && c.questions.every(isQuestion) && new Set(c.questions.map((q) => q.id)).size === c.questions.length)) {
+    p.push(`${at}.questions must be a list of {id, text, options, at, asked_by} with optional advice; a closed one has closed_at and either answer with answered_by, or withdrawn`);
   }
   if (c.forecast !== undefined && !isForecast(c.forecast)) {
     p.push(`${at}.forecast must be {at, basis, track, cards, tokens, usd} as the board wrote it, or absent`);
@@ -517,7 +561,7 @@ export function validateBoard(raw: unknown): string[] {
         !JOURNAL_ID_RE.test(j.id) ||
         typeof j.at !== 'string' ||
         typeof j.card !== 'string' ||
-        !['move', 'shelve', 'restore'].includes(j.kind as string) ||
+        !['move', 'shelve', 'restore', 'answer'].includes(j.kind as string) ||
         !isPlace(j.from) ||
         !isPlace(j.to) ||
         (j.before !== null && typeof j.before !== 'string') ||
@@ -731,6 +775,14 @@ function cleanReason(reason: unknown, missing: () => Refusal): string {
   if (!/[\p{L}\p{N}]/u.test(said)) throw missing(); // invisible characters and bare punctuation are not a reason
   if (/\p{Cc}/u.test(said)) throw new Refusal('invalid_reason', t('The reason must be a single line, without line breaks.', 'Причина - одна строка: без переводов строк.'));
   if (said.length > LIMITS.reason) throw new Refusal('reason_too_long', t(`The reason can have up to ${LIMITS.reason} characters; this one has ${said.length}.`, `Причина - до ${LIMITS.reason} знаков, а в ней ${said.length}.`));
+  return said;
+}
+
+/** An answer to a question: an option, or the human's own words. */
+function cleanAnswer(answer: unknown): string {
+  const said = squash(typeof answer === 'string' ? answer : '').replace(/[\u00ab\u00bb\u201c-\u201e]/g, '"');
+  if (!/[\p{L}\p{N}]/u.test(said)) throw new Refusal('answer_required', t('Choose an option or write your own answer.', 'Выберите вариант или напишите свой ответ.'));
+  if (said.length > LIMITS.word) throw new Refusal('answer_too_long', t(`The answer: up to ${LIMITS.word} characters.`, `Ответ - до ${LIMITS.word} знаков.`));
   return said;
 }
 
@@ -1073,6 +1125,72 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
   if (from !== to) card.history.push({ at: now, from, to, ...(word ? { word } : {}), ...(why ? { reason: why } : {}) });
   card.updated_at = now;
   journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to, before: before as string | null, reason: why || null }, card);
+  return card;
+}
+
+/** Questions that wait for the human. */
+export const openQuestions = (card: Pick<Card, 'questions'>): Question[] => (card.questions ?? []).filter((q) => q.closed_at === undefined);
+/** What the human has decided about this card, the newest first. */
+export const decisionsOf = (card: Pick<Card, 'questions'>): Question[] => (card.questions ?? []).filter((q) => q.answer !== undefined).reverse();
+
+/**
+ * An agent asks the human to choose. Nothing is closed by an open question: the rules of the stages stay as they are, and whether the
+ * work may go on without the answer is for the agent and the human to say.
+ */
+export function askQuestion(board: Board, id: string, asked: { question?: unknown; options?: unknown; advice?: unknown }, now: string, gate: Gate = AGENT_GATE): Card {
+  if (gate.actor === 'human') throw new Refusal('agent_only', t('Questions on a card are asked by agents. Write yours into the card itself.', 'Вопросы на карточке задают агенты. Своё впишите в саму карточку.'), 403);
+  const card = findCard(board, id);
+  const text = line({ question: asked.question }, 'question', LIMITS.question, t('The question', 'Вопрос'));
+  if (!visible(text)) throw new Refusal('invalid_question', t('Say in one sentence what has to be decided.', 'Скажите одной фразой, что нужно решить.'));
+  const list = Array.isArray(asked.options) ? asked.options : [];
+  const options = list.map((option) => line({ option }, 'option', LIMITS.option, t('An option', 'Вариант')));
+  if (options.length < 2 || options.length > LIMITS.options || !options.every(visible) || new Set(options.map((o) => o.toLowerCase())).size !== options.length) {
+    throw new Refusal('invalid_options', t(`Give 2 to ${LIMITS.options} different options. The human can always answer in their own words.`, `Дайте от 2 до ${LIMITS.options} разных вариантов. Ответить своими словами человек может всегда.`));
+  }
+  const advice = asked.advice ?? undefined;
+  if (advice !== undefined && !(isInt(advice) && advice >= 1 && advice <= options.length)) {
+    throw new Refusal('invalid_advice', t('advice is the number of one of the options, from 1.', 'advice - номер одного из вариантов, с 1.'));
+  }
+  if (openQuestions(card).length >= LIMITS.openQuestions) {
+    throw new Refusal('too_many_questions', t(`${LIMITS.openQuestions} questions already wait on ${card.id}. Get them answered first, or take back what is no longer needed.`, `На ${card.id} уже ждут ответа вопросы: ${LIMITS.openQuestions}. Сначала дождитесь ответов или снимите ненужные.`));
+  }
+  const before = card.questions ?? [];
+  if (before.length >= LIMITS.questions) throw new Refusal('too_many_questions', t(`No more than ${LIMITS.questions} questions per card.`, `Не больше ${LIMITS.questions} вопросов на карточку.`));
+  card.questions = [...before, { id: (before.at(-1)?.id ?? 0) + 1, text, options, ...(advice === undefined ? {} : { advice }), at: now, asked_by: gate.name ?? '' }];
+  card.updated_at = now;
+  return card;
+}
+
+function openQuestion(card: Card, id: unknown): Question {
+  const q = card.questions?.find((x) => x.id === id);
+  if (!q) throw new Refusal('question_not_found', t(`${card.id} has no question number ${String(id)}.`, `У ${card.id} нет вопроса номер ${String(id)}.`), 404);
+  if (q.closed_at !== undefined) throw new Refusal('question_closed', t('This question is closed already. Read the card again.', 'Этот вопрос уже закрыт. Перечитайте карточку.'), 409);
+  return q;
+}
+
+/** The human answers on the page. An agent can only quote what the human said elsewhere, and the card shows it as a quote. */
+export function answerQuestion(board: Board, id: string, question: unknown, answer: unknown, now: string, gate: Gate = AGENT_GATE): Card {
+  const card = findCard(board, id);
+  const q = openQuestion(card, question);
+  const said = cleanAnswer(answer);
+  Object.assign(q, { closed_at: now, answer: said, answered_by: gate.actor === 'human' ? null : (gate.name ?? '') });
+  card.updated_at = now;
+  if (gate.actor === 'human') {
+    const text = `${stamp(now)} - ${cardLabel(card)}: "${q.text}" - "${said}"`;
+    board.journal.unshift({ id: `J-${board.next_journal}`, at: now, card: card.id, kind: 'answer', from: card.stage, to: card.stage, before: null, reason: said, text });
+    board.next_journal += 1;
+  }
+  return card;
+}
+
+/** The agent no longer needs the answer, and says why. */
+export function withdrawQuestion(board: Board, id: string, question: unknown, reason: unknown, now: string, gate: Gate = AGENT_GATE): Card {
+  if (gate.actor === 'human') throw new Refusal('agent_only', t('An agent takes its question back. You can answer that it is not needed.', 'Вопрос снимает агент. Вы можете ответить, что он не нужен.'), 403);
+  const card = findCard(board, id);
+  const q = openQuestion(card, question);
+  const why = cleanReason(reason, () => new Refusal('reason_required', t('Say in one line why the answer is no longer needed.', 'Скажите одной строкой, почему ответ больше не нужен.')));
+  Object.assign(q, { closed_at: now, withdrawn: why });
+  card.updated_at = now;
   return card;
 }
 

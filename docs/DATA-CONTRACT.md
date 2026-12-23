@@ -47,7 +47,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `cards` | `Card[]` | cards on the board; the order within a stage is the order in the list |
 | `archive` | `ShelvedCard[]` | accepted work taken off the board, newest first |
 | `trash` | `ShelvedCard[]` | not being done, with a reason, newest first |
-| `journal` | `JournalEntry[]` | moves made by a human, newest first |
+| `journal` | `JournalEntry[]` | moves and answers made by a human, newest first |
 
 ## 4. Card
 
@@ -70,6 +70,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `estimate_tokens` | integer 0-10¹² or `null`, optional | estimated spend in tokens; without it, a forecast from history (section 12) |
 | `pull_requests` | up to 20 integers, optional | numbers of pull requests that do not name the card themselves (section 9) |
 | `fixes` | `K-001` or `null`, optional | the card of the same board whose defect this one repairs |
+| `questions` | `Question[]`, up to 50, optional | what agents have asked the human about this card, the oldest first (rule 14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, optional | what the work was expected to take when the card entered Build for the first time. The board writes it once; nobody sends it (section 12) |
 | `created_at`, `updated_at` | local ISO time | |
 | `history` | `{at, from, to, word?, reason?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by the agent that moved the card to Release; `reason` is why the card was sent back (rule 12) |
@@ -77,8 +78,13 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 `ShelvedCard` is the same card plus `shelf: {at, from, reason}`: `from` is the stage it returns to, `reason` is required in
 the trash and `null` in the archive.
 
-`JournalEntry` is `{id: "J-1", at, card, kind: move|shelve|restore, from, to, before, reason, text}`. `text` is the same
-line in words.
+`JournalEntry` is `{id: "J-1", at, card, kind: move|shelve|restore|answer, from, to, before, reason, text}`. `text` is the same
+line in words. An `answer` moves nothing: `from` and `to` are the stage of the card, `reason` is what was answered.
+
+`Question` is `{id, text, options, advice?, at, asked_by}`; while it waits, there is nothing else in it. A closed one also has
+`closed_at` and either `answer` with `answered_by`, or `withdrawn`: why the agent took it back. `advice` is the number of the option the
+agent would take, from 1. `answered_by` is `null` when the human answered on the board page, and the name of the agent when it quotes the
+human.
 
 ## 5. Reference lists
 
@@ -152,6 +158,12 @@ The board checks these on every write through the API. "A human" is someone sign
 
     The board cannot prove that the second agent is another one: agents name themselves. The rule guards against haste and mistakes,
     not against intent.
+14. **A choice of the human is asked on the card.** An agent gives a question up to 300 characters and 2 to 4 options up to 150 each. Up to 3 questions
+    wait on a card at once. **A human** answers on the board page, with an option or in their own words, up to 500 characters; the answer stays
+    on the card and goes to the journal. An agent can close a question with a quote of the human or take it back with a reason, and the
+    card shows whose words they are. The board cannot check a quote. A closed question is not opened again.
+
+    An open question stops nothing: the rules of the stages do not look at it.
 
 An imported file may break rules 1-2: the rules apply to moves, not to what is already there.
 
@@ -202,6 +214,9 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?}` | `{…, card}` |
 | `POST …/cards/<id>/shelve` | `{shelf: "archive" \| "trash", reason?}` | `{…, card}` |
 | `POST …/cards/<id>/restore` | `{}` | `{…, card}` |
+| `POST …/cards/<id>/questions` | `{question, options, advice?}` | 201 `{…, card}`; agents only (rule 14) |
+| `POST …/cards/<id>/questions/<n>/answer` | `{answer}` | `{…, card}`; from an agent it is a quote |
+| `POST …/cards/<id>/questions/<n>/withdraw` | `{reason}` | `{…, card}`; agents only |
 | `POST …/cards/<id>/artifacts` | `{}` | `{…, card, created}`: templates for missing artifacts |
 | `POST …/cards/<id>/claim` | `{take_over?}` | `{claim, claims}`: hold the card; agents only |
 | `DELETE …/cards/<id>/claim` | | free the card: its holder, or a human |
@@ -231,10 +246,10 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_accept_by`, `invalid_word` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
 | 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `word_required`, `other_agent_required` |
-| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found` |
-| 409 | `stale_version`, `card_taken`, `card_shelved`, `git_changed`, `no_board` |
+| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found` |
+| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 

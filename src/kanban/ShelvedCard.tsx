@@ -1,7 +1,7 @@
 // A card in the archive or the trash, as it is read: how it got there (why, who and when, by which stages) and what is in it.
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
-import { hasCriteria, stageTitle } from '../domain/board';
+import { decisionsOf, hasCriteria, stageTitle } from '../domain/board';
 import type { Board, ShelfId, ShelvedCard as Shelved } from '../domain/board';
 import { formatTokens, totalTokens } from '../domain/economics';
 import { cardsNamedIn } from '../domain/mentions';
@@ -9,6 +9,7 @@ import { locale, t } from '../i18n';
 import { moneyPhrase } from './EconomicsBlock';
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import { Decisions } from './QuestionBlock';
 import { Inline, Points, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
@@ -124,6 +125,11 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
           {card.next ? (
             <Row name={t('Next', 'Что дальше')} prose>
               <Points text={card.next} />
+            </Row>
+          ) : null}
+          {decisionsOf(card).length > 0 ? (
+            <Row name={t('Decided', 'Решили')} prose>
+              <Decisions card={card} />
             </Row>
           ) : null}
           {card.section ? <Row name={t('Section', 'Раздел')}>{card.section}</Row> : null}

@@ -30,7 +30,7 @@ export interface ActivityFacts {
   readonly actor: Actor;
   /** What the agent said about itself; `null` for a human. */
   readonly agent: AgentIdentity | null;
-  /** create, update, move, shelve, restore, delete, wip, ack, artifacts, commit, push. */
+  /** create, update, move, shelve, restore, delete, ask, answer, withdraw, wip, ack, artifacts, commit, push. */
   readonly action: string;
   readonly card: string | null;
   readonly from: string | null;

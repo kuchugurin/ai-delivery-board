@@ -28,6 +28,9 @@ const verbs = (): Record<string, string> => ({
   shelve: t('took off the board', 'снятие с доски'),
   restore: t('returned', 'возврат'),
   delete: t('deleted', 'удаление'),
+  ask: t('asked you a question', 'вопрос вам'),
+  answer: t('answered a question', 'ответ на вопрос'),
+  withdraw: t('took a question back', 'вопрос снят'),
   wip: t('changed a WIP limit', 'новый WIP-лимит'),
   acceptance: t('changed who accepts work', 'смена того, кто принимает работу'),
   ack: t('read the journal', 'чтение журнала'),
@@ -88,6 +91,7 @@ export function KanbanActivity() {
   const facts = [
     { n: news.byAgents, label: word(news.byAgents, ['card changed by agents', 'cards changed by agents'], ['карточку меняли агенты', 'карточки меняли агенты', 'карточек меняли агенты']) },
     { n: news.handedOver, label: t('handed over for your check', 'сдано вам на проверку') },
+    { n: news.asked, label: word(news.asked, ['question to you', 'questions to you'], ['вопрос вам', 'вопроса вам', 'вопросов вам']) },
     { n: news.accepted, label: word(news.accepted, ['accepted', 'accepted'], ['принята', 'приняты', 'принято']) },
     { n: news.refused, label: word(news.refused, ['refusal by the rules', 'refusals by the rules'], ['отказ по правилам', 'отказа по правилам', 'отказов по правилам']) },
   ].filter((f) => f.n > 0);

@@ -325,6 +325,46 @@ describe('the tools', () => {
     expect((await tool('start')).how_to_work.join(' ')).toMatch(/usually 3 to 7/);
   });
 
+  it('a question to the human: asked, answered on the page, read in the journal and on the card', async () => {
+    await tool('create_card', { title: 'Fonts', criteria: ['fast'] });
+    const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
+    const asked = await tool('ask_human', { card: 'K-001', question: 'Which font goes first?', options: ['The brand one', 'A system one'], advice: 2, claim });
+    expect(asked).toMatchObject({ asked: 1, claim });
+    expect(asked.now).toContain('K-001');
+    expect((await tool('list_cards', {})).cards[0].waits_for_human).toEqual(['Which font goes first?']);
+    expect((await tool('get_card', { card: 'K-001' })).questions).toEqual([expect.objectContaining({ n: 1, question: 'Which font goes first?', options: ['The brand one', 'A system one'], advice: 2 })]);
+    expect((await human('POST', '/cards/K-001/questions/1/answer', { answer: 'A system one' })).status).toBe(200);
+    expect((await tool('start')).journal[0].text).toContain('"Which font goes first?" - "A system one"');
+    expect((await tool('get_card', { card: 'K-001' })).questions).toEqual([{ n: 1, question: 'Which font goes first?', answer: 'A system one', from: 'the human, on the board page' }]);
+    expect((await tool('list_cards', {})).cards[0].waits_for_human).toBeUndefined();
+    expect(log().filter((e) => ['ask', 'answer'].includes(e.action)).map((e) => [e.action, e.actor, e.fields])).toEqual([['ask', 'agent', []], ['answer', 'human', []]]);
+  });
+
+  it('an agent closes a question with a quote or takes it back, and does not pass a quote off as the human', async () => {
+    await tool('create_card', { title: 'Fonts', criteria: ['fast'] });
+    const ask = { card: 'K-001', question: 'Which font goes first?', options: ['The brand one', 'A system one'] };
+    await tool('ask_human', ask);
+    await tool('ask_human', ask);
+    for (const args of [{}, { said: 'yes', not_needed: 'no' }]) expect((await tool('close_question', { card: 'K-001', question: 1, ...args })).refused).toMatch(/^invalid_arguments/);
+    expect(await tool('close_question', { card: 'K-001', question: 1, said: 'take the system one' })).toMatchObject({ closed: 1 });
+    expect(await tool('close_question', { card: 'K-001', question: 2, not_needed: 'It was the same question' })).toMatchObject({ closed: 2 });
+    const { questions } = await tool('get_card', { card: 'K-001' });
+    expect(questions).toEqual([{ n: 1, question: 'Which font goes first?', answer: 'take the system one', from: 'the human, quoted by test-agent 1.0' }]);
+    expect((await tool('start')).journal).toEqual([]);
+    expect((await tool('ask_human', { ...ask, options: ['Yes'] })).refused).toMatch(/^invalid_options/);
+  });
+
+  it('a card another agent holds is not asked about, and a page without a session answers nothing', async () => {
+    await tool('create_card', { title: 'Fonts', criteria: ['fast'] });
+    await tool('move_card', { card: 'K-001', stage: 'build' });
+    const ask = { question: 'Which font goes first?', options: ['The brand one', 'A system one'] };
+    expect((await tool('ask_human', { card: 'K-001', ...ask })).refused).toMatch(/^card_taken/);
+    const path = '/api/tenants/shop/cards/K-001/questions';
+    expect((await http(port, 'POST', path, ask, asHuman(port, token))).data.error.code).toBe('agent_only');
+    expect((await http(port, 'POST', `${path}/1/answer`, { answer: 'x' }, { Origin: `http://127.0.0.1:${port}` })).data.error.code).toBe('sign_in_required');
+    expect((await human('POST', '/cards/K-001/questions/1/answer', { answer: 'x' })).data.error.code).toBe('question_not_found');
+  });
+
   it('a long state or next: it is saved as sent, and the agent is told to shorten it', async () => {
     await tool('create_card', { title: 'x', criteria: ['a'], state: 'Two screens are done, the third is in work' });
     const long = 'Tests pass, commit 1234567; '.repeat(8).trim();

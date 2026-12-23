@@ -79,6 +79,8 @@ export interface Tally {
   readonly byAgents: number;
   /** Cards agents handed over for a check. */
   readonly handedOver: number;
+  /** Questions of agents to the human. */
+  readonly asked: number;
   readonly accepted: number;
   readonly refused: number;
 }
@@ -87,6 +89,7 @@ export interface Tally {
 export function tally(entries: readonly ActivityEntry[], seen: number): Tally {
   const cards = { agents: new Set<string>(), verify: new Set<string>(), release: new Set<string>() };
   let refused = 0;
+  let asked = 0;
   for (const e of entries) {
     if (e.n <= seen || SILENT.has(e.action)) continue;
     if (e.refused !== null) {
@@ -94,11 +97,12 @@ export function tally(entries: readonly ActivityEntry[], seen: number): Tally {
       continue;
     }
     if (e.card === null) continue;
+    if (e.action === 'ask') asked += 1;
     if (e.actor === 'agent') cards.agents.add(e.card);
     if (e.actor === 'agent' && movedTo(e) === 'verify') cards.verify.add(e.card);
     if (movedTo(e) === 'release') cards.release.add(e.card);
   }
-  return { byAgents: cards.agents.size, handedOver: cards.verify.size, accepted: cards.release.size, refused };
+  return { byAgents: cards.agents.size, handedOver: cards.verify.size, asked, accepted: cards.release.size, refused };
 }
 
 /** Why a rule said no, in words. The log keeps only the code. */
@@ -121,6 +125,7 @@ export function refusalWords(code: string): string {
     other_agent_required: t('another agent has to check this criterion', 'этот критерий проверяет другой агент'),
     result_required: t('it was not said what the check gave', 'не сказано, что дала проверка'),
     reason_required: t('no reason was given', 'не названа причина'),
+    answer_required: t('there was no answer in it', 'в ответе ничего не было'),
     return_reason_required: t('it was not said what has to be redone', 'не сказано, что переделать'),
     title_required: t('the card had no title', 'у карточки нет названия'),
     create_in_inbox: t('a new card starts in Inbox', 'новая карточка заводится в Inbox'),

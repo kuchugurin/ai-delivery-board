@@ -1032,6 +1032,39 @@
     color: var(--semantic-color-status-success-fg);
   }
 
+  /* What an agent asks: the card waits for it, so it stands out more than the rest. */
+  .question {
+    --component-field-font-size: var(--font-size-200);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    padding: var(--space-150) var(--space-200);
+    border: var(--border-width-hair) solid var(--semantic-color-status-warning-border);
+    border-radius: var(--radius-md);
+    background: var(--semantic-color-surface-secondary);
+  }
+
+  .questionHead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-50) var(--space-100);
+    margin: 0;
+    font-size: var(--font-size-100);
+  }
+
+  .questionText {
+    margin: 0;
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
+  .question .factNote {
+    font-size: var(--font-size-100);
+  }
+
   /* Criteria use the text size of the panel: a checkbox takes its size from the field token, set here to match the text. */
   .criteriaList {
     --component-field-font-size: var(--font-size-200);

@@ -46,6 +46,7 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 
 | Icon or word | What it means |
 |---|---|
+| <!--help--> Question mark | An agent asks you to choose. Open the card and answer |
 | <!--lock--> Lock | No acceptance criteria: the card goes no further |
 | <!--shield--> Shield | Confidential or personal data |
 | <!--external-link--> Arrow | Opens what there is to check |

@@ -49,7 +49,7 @@ API. Документ - договор между доской и проекта
 | `cards` | `Card[]` | карточки на доске; порядок в стадии - порядок в списке |
 | `archive` | `ShelvedCard[]` | принятое, убранное с доски; новые первыми |
 | `trash` | `ShelvedCard[]` | "не делаем" с причиной; новые первыми |
-| `journal` | `JournalEntry[]` | сдвиги рукой человека; новые первыми |
+| `journal` | `JournalEntry[]` | сдвиги и ответы рукой человека; новые первыми |
 
 ## 4. Карточка
 
@@ -72,6 +72,7 @@ API. Документ - договор между доской и проекта
 | `estimate_tokens` | целое 0 - 10¹² или `null`, необязательное | оценка расхода задачи, токенов всего; нет - прогноз по истории (§12) |
 | `pull_requests` | до 20 целых, необязательное | номера pull request'ов, которые сами карточку не называют (§9) |
 | `fixes` | `K-001` или `null`, необязательное | карточка той же доски, чей дефект эта исправляет |
+| `questions` | `Question[]`, до 50, необязательное | что агенты спросили у человека об этой карточке, старые первыми (правило 14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, необязательное | чего ждали от задачи, когда карточка впервые вошла в Build. Доска пишет его один раз, прислать его нельзя (§12) |
 | `created_at`, `updated_at` | местное время ISO | |
 | `history` | `{at, from, to, word?, reason?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release; `reason` - почему карточку вернули (правило 12) |
@@ -79,8 +80,13 @@ API. Документ - договор между доской и проекта
 `ShelvedCard` - та же карточка и `shelf: {at, from, reason}`. Здесь `from` - стадия, куда карточка вернётся,
 а `reason` - причина: у корзины обязательна, у архива `null`.
 
-`JournalEntry` - `{id: "J-1", at, card, kind: move|shelve|restore, from, to, before, reason, text}`. В `text` та же
-строка словами: `20.10.2026 14:03 - K-002 (Название): Plan → Build, перед K-004 (…)`.
+`JournalEntry` - `{id: "J-1", at, card, kind: move|shelve|restore|answer, from, to, before, reason, text}`. В `text` та же
+строка словами: `20.10.2026 14:03 - K-002 (Название): Plan → Build, перед K-004 (…)`. `answer` ничего не двигает: `from` и `to` -
+стадия карточки, `reason` - что ответили.
+
+`Question` - `{id, text, options, advice?, at, asked_by}`; пока вопрос ждёт, больше в нём ничего нет. У закрытого есть ещё
+`closed_at` и либо `answer` с `answered_by`, либо `withdrawn`: почему агент его снял. `advice` - номер варианта, который выбрал бы
+агент, с 1. `answered_by` - `null`, если человек ответил на странице доски, и имя агента, если тот цитирует человека.
 
 ## 5. Справочники
 
@@ -157,6 +163,12 @@ API. Документ - договор между доской и проекта
 
     Доказать, что второй агент и правда другой, доска не может: агенты называют себя сами. Правило бережёт от спешки и ошибок, а
     не от умысла.
+14. **Выбор человека спрашивают на карточке.** Агент даёт вопрос до 300 знаков и от 2 до 4 вариантов до 150 знаков каждый. На карточке
+    ждут не больше 3 вопросов сразу. Отвечает **человек** на странице доски: вариантом или своими словами, до 500 знаков; ответ остаётся на
+    карточке и попадает в журнал. Агент может закрыть вопрос цитатой человека или снять его с причиной, и карточка показывает, чьи это
+    слова. Проверить цитату доска не может. Закрытый вопрос заново не открывается.
+
+    Открытый вопрос ничего не останавливает: правила стадий на него не смотрят.
 
 Файл, перенесённый из другой доски, может стоять с нарушением правил 1-2: правила действуют на переходы,
 а не на перенос. Доска покажет "Нет критериев" и превышение лимита, а дальше карточки пойдут уже по правилам.
@@ -213,6 +225,9 @@ API. Документ - договор между доской и проекта
 | `GET /api/tenants/<проект>/pulls` | | `{pulls: {repo, problem, cards}}` (§9) |
 | `DELETE …/cards/<id>` | | только человек |
 | `PATCH /api/tenants/<проект>/wip` | `{stage: "plan" \| "build", limit}` | только человек |
+| `POST …/cards/<id>/questions` | `{question, options, advice?}` | 201 `{…, card}`; только агенты (правило 14) |
+| `POST …/cards/<id>/questions/<n>/answer` | `{answer}` | `{…, card}`; от агента это цитата |
+| `POST …/cards/<id>/questions/<n>/withdraw` | `{reason}` | `{…, card}`; только агенты |
 | `POST …/cards/<id>/artifacts` | `{}` | `{…, card, created}` - шаблоны вместо недостающих артефактов |
 | `GET /api/tenants/<проект>/activity` | | `{activity: {entries, total, broken_at, shelved}}` - последние 500 записей и кто последним отправил карточку в архив или корзину (§11) |
 | `GET /api/session` · `POST {code}`, `{password}` или `{device}` · `DELETE` | | вход человека, только со страницы доски |
@@ -237,10 +252,10 @@ API. Документ - договор между доской и проекта
 | 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_accept_by`, `invalid_word` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
 | 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `word_required`, `other_agent_required` |
-| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found` |
-| 409 | `stale_version`, `card_taken`, `card_shelved`, `git_changed`, `no_board` |
+| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found` |
+| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 

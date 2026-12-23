@@ -51,8 +51,29 @@ const boards = {
   shop: [
     card(1, 'Checkout', 'Gift cards', 'inbox', { criteria: [], state: 'An idea from support' }),
     card(2, 'Catalog', 'Search by photo', 'discovery', { track: 'full' }),
-    card(3, 'Account', 'Order history export', 'plan', { track: 'full', data_class: 'personal', next: 'Write the threat model' }),
-    card(4, 'Catalog', 'Faster product page', 'build', { state: 'Images are lazy, fonts are next' }),
+    card(3, 'Account', 'Order history export', 'plan', {
+      track: 'full',
+      data_class: 'personal',
+      next: 'Write the threat model',
+      questions: [
+        { id: 1, text: 'How far back does the export go?', options: ['The last 12 months: enough for a tax return', 'All orders: the file may be large'], advice: 1, at: ago(3, '14:10'), asked_by: 'Claude Code', closed_at: ago(3, '15:00'), answer: 'The last 12 months: enough for a tax return', answered_by: null },
+      ],
+    }),
+    // The other one to try: an agent has come to a choice that is not its own to make.
+    card(4, 'Catalog', 'Faster product page', 'build', {
+      state: 'Images are lazy, fonts are next',
+      next: 'Your choice of the fonts, then the measurement',
+      questions: [
+        {
+          id: 1,
+          text: 'The brand font takes 0.9 seconds of the 2.4. What do we do with it?',
+          options: ['Show the text at once in a system font, then swap: the page jumps a little', 'Keep the brand font in headings only: about 0.6 seconds faster', 'Leave it as it is and speed up the rest'],
+          advice: 2,
+          at: ago(1, '12:55'),
+          asked_by: 'Codex',
+        },
+      ],
+    }),
     card(5, 'Checkout', 'Checkout without an account', 'verify', {
       history: [
         { at: ago(4, '16:20'), from: 'build', to: 'verify' },
@@ -135,6 +156,7 @@ const done = [
   [1, '12:22', claude, 'leave', 'K-005'],
   [1, '12:40', codex, 'take', 'K-004'],
   [1, '12:41', codex, 'move', 'K-004', { from: 'plan', to: 'build' }],
+  [1, '12:55', codex, 'ask', 'K-004'],
   [1, '15:30', claude, 'take', 'K-004', { refused: 'card_taken' }],
   [1, '16:00', null, 'move', 'K-012', { from: 'verify', to: 'release' }],
   [1, '17:15', claude, 'move', 'K-010', { from: 'build', to: 'verify' }],

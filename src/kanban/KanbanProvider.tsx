@@ -135,6 +135,8 @@ export interface KanbanContextValue {
   readonly setAcceptMode: (mode: AcceptMode) => Promise<OperationResult>;
   readonly shelveCard: (id: string, shelf: ShelfId, reason: string | null) => Promise<OperationResult>;
   readonly restoreCard: (id: string) => Promise<OperationResult>;
+  /** Answer what an agent has asked on the card. */
+  readonly answerQuestion: (id: string, question: number, answer: string) => Promise<OperationResult>;
   /** Commit an accepted card, with the index and HEAD the window showed. */
   readonly commitCard: (id: string) => Promise<OperationResult>;
   readonly push: () => Promise<OperationResult>;
@@ -537,6 +539,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       setAcceptMode: (mode) => write((v) => api.setAcceptMode(tenant, v, mode)),
       shelveCard: (id, shelf, reason) => write((v) => api.shelveCard(tenant, v, id, shelf, reason)),
       restoreCard: (id) => write((v) => api.restoreCard(tenant, v, id)),
+      answerQuestion: (id, question, answer) => write(() => api.answerQuestion(tenant, id, question, answer)),
       // Git checks not the board version but what the window showed: the index fingerprint and HEAD.
       commitCard: (id) => write(() => api.commit(tenant, id, payload?.git.index ?? '', payload?.git.head ?? null)),
       push: () => write(() => api.push(tenant, payload?.git.head ?? null)),

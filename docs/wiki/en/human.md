@@ -26,17 +26,20 @@ There are no roles: whoever has signed in on the page is the human.
 
 ## A daily routine
 
-1. **Verify column.** Open a card. "How to check" in its description says where to look and what you should see. Do it
+1. **Questions.** A question mark on a card: an agent has come to a choice that is yours. Open the card, choose an option or write your
+   own answer, then tell the agent in the chat that you have answered. **Filter**, "Waiting for your answer", shows all such cards. What
+   you decided stays in the card under **Decided**.
+2. **Verify column.** Open a card. "How to check" in its description says where to look and what you should see. Do it
    yourself; do not accept from the description. A number with a warning sign means that its pull request has failed checks or
    that reviewers asked for changes.
-2. **Artifacts.** Read `verification.md`: is every criterion there with a result? Read `review.md`: are the findings closed?
-3. **Accept.** Under each criterion stands what the check showed and who made it; red means it does not hold. Check the criteria and drag the card to Release. If agents accept on your word here, open the released cards and
+3. **Artifacts.** Read `verification.md`: is every criterion there with a result? Read `review.md`: are the findings closed?
+4. **Accept.** Under each criterion stands what the check showed and who made it; red means it does not hold. Check the criteria and drag the card to Release. If agents accept on your word here, open the released cards and
    look at the quotes: did you say that, and about this card?
-4. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
+5. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
-5. **Not accepted?** Drag it back to Build. The board asks what has to be redone; the agent reads your answer in the card and
+6. **Not accepted?** Drag it back to Build. The board asks what has to be redone; the agent reads your answer in the card and
    in the journal. All answers together are in Costs, **Returns**: the same reason twice is a rule you have not written down.
-6. **What's new.** The number on the tab counts the cards agents have touched since you last looked. Open **Refusals**: if they
+7. **What's new.** The number on the tab counts the cards agents have touched since you last looked. Open **Refusals**: if they
    repeat, an agent misunderstands the process or is trying to get around it. The "i" next to a refusal says whether the rule can be
    changed and where. **Full log** is the evidence: who changed what. A
    warning about a broken chain means that the log was edited outside the board.
@@ -45,13 +48,14 @@ There are no roles: whoever has signed in on the page is the human.
 
 - **The search** in the right corner is one for all the tabs: the board and the list keep the cards it finds, Costs and What's
   new keep the lines about them.
-- **Filter** (the funnel): task size, data class, section, who says OK, cards an agent is at work on, cards without criteria.
+- **Filter** (the funnel): task size, data class, section, who says OK, cards that wait for your answer, cards an agent is at work on,
+  cards without criteria.
 - **Colours** (the palette): the switch, what a colour stands for (section, size or data class) and the list of the values. A
   press on a value leaves only its cards, one more brings the rest back.
 - **Zoom**, after the line: smaller, larger, and the whole board at once.
 - **View** (the sliders): the rows of the board and what the cards say. Without any setting that is the title, the
   number, the size and how many criteria are checked; the section, data class, owner and date can be switched on.
-- **The icons of a card**: a lock means no criteria, a shield confidential or personal data, an arrow out of a square what to
+- **The icons of a card**: a question mark means a question to you, a lock no criteria, a shield confidential or personal data, an arrow out of a square what to
   open for the check. Point at an icon and it explains itself. The note and the setting of a column appear the same way.
 - **The menu of a card**: the right mouse button or its three dots. A stage that is closed says why. The menu also moves a card up and
   down in its column.

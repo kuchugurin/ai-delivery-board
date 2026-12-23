@@ -1,11 +1,11 @@
 // The face of a card on the board: the title and one quiet line, the number on the left and the progress on the right. What
-// needs a person stands between them as an icon that explains itself in its tooltip: no criteria, sensitive data, a pull
-// request, addresses to check. The rest of the facts is in the card window, and on the face only when the view asks for them.
+// needs a person stands between them as an icon that explains itself in its tooltip: a question, no criteria, sensitive data, a
+// pull request, addresses to check. The rest of the facts is in the card window, and on the face only when the view asks for them.
 
 import { memo } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { CtbIcon } from '../design-system';
-import { ACCEPTED_STAGES, DATA_CLASSES, SENSITIVE_DATA_CLASSES, TRACKS, hasCriteria } from '../domain/board';
+import { ACCEPTED_STAGES, DATA_CLASSES, SENSITIVE_DATA_CLASSES, TRACKS, hasCriteria, openQuestions } from '../domain/board';
 import { checkAddressesOf } from '../domain/record';
 import type { CommitState, Held, PullRef } from '../api/client';
 import { t } from '../i18n';
@@ -64,6 +64,7 @@ export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = fals
   const locked = gated && !ACCEPTED_STAGES.includes(card.stage);
   const sensitive = SENSITIVE_DATA_CLASSES.includes(card.data_class);
   const checks = checkAddressesOf(card);
+  const asked = openQuestions(card);
   const says = (fact: FactId) => facts.includes(fact);
   const section = says('section') && !rowSaysSection && card.section !== '' ? card.section : null;
   const more = says('data_class') || (says('ok_owner') && card.ok_owner !== '') || says('date') || (says('work') && (committed !== null || hasDocs));
@@ -127,6 +128,12 @@ export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = fals
           </span>
         ) : null}
         <span className={styles.cardEnd}>
+          {asked.length === 0 ? null : (
+            <span className={styles.cardWarn} data-kanban-card-question={card.id} title={`${t('Waits for your answer', 'Ждёт вашего ответа')}: ${asked.map((q) => q.text).join('; ')}`}>
+              <CtbIcon name="help" size="sm" />
+              {asked.length > 1 ? asked.length : null}
+            </span>
+          )}
           {sensitive && !says('data_class') ? (
             <span className={styles.cardWarn} title={classWords} data-kanban-card-sensitive="">
               <CtbIcon name="shield" size="sm" />

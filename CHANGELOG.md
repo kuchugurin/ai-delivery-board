@@ -12,6 +12,9 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
 
 **What is new**
 
+- **An agent asks you on the card**: when a choice is yours to make, it puts a question there with 2 to 4 options and says which one it
+  advises. A question mark on the card and a filter show what waits for you. You choose or write your own answer; it stays on the card
+  under **Decided**, and agents find it in the journal. Start a new talk with your agent so that it learns about it.
 - **State and Next are read at a glance**: a long line is shown as a list of its facts, also on the cards you already have. Agents are told
   to write one short sentence there and to keep the rest in the record.
 

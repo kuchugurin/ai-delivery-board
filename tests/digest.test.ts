@@ -51,7 +51,7 @@ describe('stories', () => {
   it('sees a move in an edit that carried a new stage', () => {
     const entries = log({ from: 'build', to: 'verify', fields: ['state', 'stage'] }, { actor: 'human', agent: null, from: 'verify', to: 'release' }, { from: 'build', to: 'build' });
     expect(digest(entries, 0).map((s) => s.steps)).toEqual([[{ action: 'move', to: 'verify', times: 1 }, { action: 'update', to: null, times: 1 }], [{ action: 'move', to: 'release', times: 1 }]]);
-    expect(tally(entries, 0)).toEqual({ byAgents: 1, handedOver: 1, accepted: 1, refused: 0 });
+    expect(tally(entries, 0)).toEqual({ byAgents: 1, handedOver: 1, asked: 0, accepted: 1, refused: 0 });
   });
   it('marks what happened after the last visit', () => {
     expect(digest(log({}, { card: 'K-002' }), 1).map((s) => [s.card, s.fresh])).toEqual([['K-002', true], ['K-001', false]]);
@@ -67,8 +67,8 @@ it('counts what has happened after the last visit: each card once, a refusal is 
     { actor: 'human', agent: null, action: 'move', from: 'verify', to: 'release', card: 'K-002' },
     { actor: 'human', agent: null, action: 'move', from: 'build', to: 'verify', card: 'K-003' },
   );
-  expect(tally(entries, 1)).toEqual({ byAgents: 1, handedOver: 1, accepted: 1, refused: 1 });
-  expect(tally(entries, 6)).toEqual({ byAgents: 0, handedOver: 0, accepted: 0, refused: 0 });
+  expect(tally(entries, 1)).toEqual({ byAgents: 1, handedOver: 1, asked: 0, accepted: 1, refused: 1 });
+  expect(tally(entries, 6)).toEqual({ byAgents: 0, handedOver: 0, asked: 0, accepted: 0, refused: 0 });
 });
 
 it('says a refusal in words, and an unknown one by its code', () => {
@@ -96,4 +96,9 @@ describe('where a rule that said no can be changed', () => {
   it('a request that was simply wrong has no rule behind it', () => {
     for (const code of ['title_too_long', 'invalid_fixes', 'nothing_to_change', 'brand_new']) expect(ruleHints(code, ['update'])).toEqual([]);
   });
+});
+
+it('a question of an agent is news, and its answer is not another one', () => {
+  const entries = log({ action: 'ask' }, { action: 'answer', actor: 'human', agent: null }, { action: 'ask', refused: 'invalid_options' });
+  expect(tally(entries, 0)).toEqual({ byAgents: 1, handedOver: 0, asked: 1, accepted: 0, refused: 1 });
 });

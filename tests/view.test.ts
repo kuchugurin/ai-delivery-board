@@ -42,12 +42,16 @@ describe('the filter', () => {
     expect(matchesFilter(card(1, { section: 'Checkout' }), { ...f, section: '' })).toBe(false);
   });
   it('asks about the state of a card', () => {
-    const only = (id: 'held' | 'recent' | 'no_criteria' | 'pull_trouble') => ({ ...f, only: new Set([id]) });
+    const only = (id: 'asked' | 'held' | 'recent' | 'no_criteria' | 'pull_trouble') => ({ ...f, only: new Set([id]) });
     const facts = { held: true, pullTrouble: true };
     expect(matchesFilter(card(1), only('held'), facts)).toBe(true);
     expect(matchesFilter(card(1), only('held'))).toBe(false);
     expect(matchesFilter(card(1), only('pull_trouble'), facts)).toBe(true);
     expect(matchesFilter(card(1), only('pull_trouble'))).toBe(false);
+    const question = { id: 1, text: 'Which one?', options: ['This', 'That'], at: '2026-12-22T10:00:00Z', asked_by: 'Codex' };
+    expect(matchesFilter(card(1, { questions: [question] }), only('asked'))).toBe(true);
+    expect(matchesFilter(card(1, { questions: [{ ...question, closed_at: question.at, answer: 'This', answered_by: null }] }), only('asked'))).toBe(false);
+    expect(matchesFilter(card(1), only('asked'))).toBe(false);
     expect(matchesFilter(card(1, { criteria: [] }), only('no_criteria'))).toBe(true);
     expect(matchesFilter(card(1), only('no_criteria'))).toBe(false);
     expect(matchesFilter(card(1, { updated_at: '2026-12-16T12:00:00Z' }), only('recent'), undefined, NOW)).toBe(true);

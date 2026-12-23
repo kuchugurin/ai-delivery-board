@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CtbButton, CtbCheckbox, CtbIconButton, CtbSelect, CtbServicePanel, CtbTextField } from '../design-system';
 import type { CtbWindowGeometry } from '../design-system';
-import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, checkerTitle, hasCriteria, moveRefusal } from '../domain/board';
+import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, checkerTitle, decisionsOf, hasCriteria, moveRefusal } from '../domain/board';
 import type { Board, Card, Criterion, StageId } from '../domain/board';
 import { returnsOf } from '../domain/insights';
 import type { BoardMeta, GitView } from '../api/client';
@@ -22,6 +22,7 @@ import { PANEL_MAX, PANEL_MIN, PANEL_WIDTH, centred, inside, widthOf } from './g
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import type { KanbanDialog } from './KanbanProvider';
+import { Decisions, QuestionBlock } from './QuestionBlock';
 import { Inline, Points, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
@@ -236,6 +237,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
     <div className={styles.panel} data-kanban-panel={card.id}>
       <header className={styles.viewHead}>
         <h2 className={styles.viewTitle}>{card.title}</h2>
+        <QuestionBlock card={card} />
 
         {/* The facts, in the order of the form: where the work is and what is next, then the short ones in pairs, then its links. */}
         <table className={`${styles.grid} ${styles.sheet}`} aria-label={t('Card', 'Карточка')}>
@@ -317,6 +319,14 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
                 </td>
               </tr>
             ) : null}
+            {decisionsOf(card).length === 0 ? null : (
+              <tr data-prose="">
+                <th scope="row">{t('Decided', 'Решили')}</th>
+                <td colSpan={3}>
+                  <Decisions card={card} />
+                </td>
+              </tr>
+            )}
             {returns.length === 0 ? null : (
               <tr data-prose="" data-kanban-returns="">
                 <th scope="row">{t('Sent back', 'Возвращали')}</th>

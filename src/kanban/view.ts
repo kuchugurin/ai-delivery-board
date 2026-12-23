@@ -1,7 +1,7 @@
 // How the cards are looked at: the filter, the grouping and the colours. Pure functions, shared by the board and the list.
 // Nothing of this is written to a board file.
 
-import { ACCEPTED_STAGES, DATA_CLASSES, TRACKS, hasCriteria } from '../domain/board.ts';
+import { ACCEPTED_STAGES, DATA_CLASSES, TRACKS, hasCriteria, openQuestions } from '../domain/board.ts';
 import type { Card, DataClassId, TrackId } from '../domain/board.ts';
 import { t } from '../i18n/index.ts';
 
@@ -9,6 +9,7 @@ import { t } from '../i18n/index.ts';
 
 /** Questions about the state of a card, asked with one check mark each. */
 export const ONLY = [
+  { id: 'asked', get title() { return t('Waiting for your answer', 'Ждут вашего ответа'); } },
   { id: 'held', get title() { return t('An agent is at work', 'В работе у агента'); } },
   { id: 'recent', get title() { return t('Changed in the last 7 days', 'Менялись за 7 дней'); } },
   { id: 'no_criteria', get title() { return t('Without acceptance criteria', 'Без критериев приёмки'); } },
@@ -46,6 +47,7 @@ export function matchesFilter(card: Card, f: KanbanFilter, facts: CardFacts = NO
   if (f.dataClasses.size > 0 && !f.dataClasses.has(card.data_class)) return false;
   if (f.section !== null && card.section !== f.section) return false;
   if (f.owner !== null && card.ok_owner !== f.owner) return false;
+  if (f.only.has('asked') && openQuestions(card).length === 0) return false;
   if (f.only.has('held') && !facts.held) return false;
   if (f.only.has('pull_trouble') && !facts.pullTrouble) return false;
   if (f.only.has('no_criteria') && hasCriteria(card)) return false;
@@ -143,7 +145,7 @@ export function marksOf(board: { readonly cards: readonly Card[]; readonly archi
 
 /**
  * What a card may say besides its title, number and progress. All of it is in the card window anyway, so on the board it is
- * shown only when asked for. What needs a person (no criteria, sensitive data, an agent at work, trouble with a pull request)
+ * shown only when asked for. What needs a person (a question, no criteria, sensitive data, an agent at work, trouble with a pull request)
  * is not on this list: a card always shows it.
  */
 export const FACTS = [

@@ -22,7 +22,7 @@
     "cards": { "type": "array", "items": { "$ref": "#/$defs/card" }, "description": "Cards on the board. The order within a stage is the order in the list." },
     "archive": { "type": "array", "items": { "$ref": "#/$defs/shelvedCard" }, "description": "Accepted work taken off the board. Newest first." },
     "trash": { "type": "array", "items": { "$ref": "#/$defs/trashedCard" }, "description": "Not being done, with a reason. Newest first." },
-    "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" }, "description": "Moves made by a human, newest first. The agent acknowledges the lines it has used, and they go." }
+    "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" }, "description": "Moves and answers made by a human, newest first. The agent acknowledges the lines it has used, and they go." }
   },
   "$defs": {
     "wipLimit": { "type": "integer", "minimum": 1, "maximum": 99 },
@@ -92,6 +92,12 @@
           "description": "Optional. Numbers of the card's pull requests on GitHub. One that names the card is found without it (§9)."
         },
         "fixes": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/cardId" }], "description": "Optional. The card of the same board whose defect this one repairs." },
+        "questions": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/question" },
+          "description": "Optional. What agents have asked the human about this card, the oldest first."
+        },
         "forecast": { "$ref": "#/$defs/forecast", "description": "Optional. What the work was expected to take when the card entered Build for the first time. Only the board writes it, once (§12)." },
         "created_at": { "type": "string" },
         "updated_at": { "type": "string" },
@@ -104,6 +110,27 @@
           }
         }
       }
+    },
+    "question": {
+      "type": "object",
+      "required": ["id", "text", "options", "at", "asked_by"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 1, "description": "From 1, in the order they were asked." },
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "options": { "type": "array", "minItems": 2, "maxItems": 4, "items": { "type": "string", "minLength": 1, "maxLength": 150 } },
+        "advice": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Optional. The number of the option the agent would take, from 1." },
+        "at": { "type": "string" },
+        "asked_by": { "type": "string", "description": "The name of the agent, empty if it gave none." },
+        "closed_at": { "type": "string", "description": "Absent while the question waits." },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 500, "description": "One of the options or the human's own words." },
+        "answered_by": { "type": ["string", "null"], "description": "null: the human, on the board page. A name: the agent that quotes what the human said elsewhere, empty if it gave none." },
+        "withdrawn": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Why the agent took the question back." }
+      },
+      "oneOf": [
+        { "not": { "anyOf": [{ "required": ["closed_at"] }, { "required": ["answer"] }, { "required": ["answered_by"] }, { "required": ["withdrawn"] }] } },
+        { "required": ["closed_at", "answer", "answered_by"], "not": { "required": ["withdrawn"] } },
+        { "required": ["closed_at", "withdrawn"], "not": { "anyOf": [{ "required": ["answer"] }, { "required": ["answered_by"] }] } }
+      ]
     },
     "forecast": {
       "type": "object",
@@ -151,7 +178,7 @@
         "id": { "type": "string", "pattern": "^J-\\d+$" },
         "at": { "type": "string" },
         "card": { "type": "string" },
-        "kind": { "enum": ["move", "shelve", "restore"] },
+        "kind": { "enum": ["move", "shelve", "restore", "answer"], "description": "An answer moves nothing: from and to are the stage of the card, reason is what was answered." },
         "from": { "$ref": "#/$defs/place" },
         "to": { "$ref": "#/$defs/place" },
         "before": { "type": ["string", "null"] },

@@ -49,9 +49,10 @@ analyse it later, even if the project is gone. Git ignores the archive.
 | `create_card`, `update_card` | Create a card; change its state, next step, criteria or record |
 | `move_card` | Take a card into work, hand it over in Verify |
 | `take_card`, `leave_card` | Say "I am working on this", or stop |
+| `ask_human`, `close_question` | Put a choice that is yours on the card, with options; close it when you have answered in the chat |
 | `prepare_artifacts` | Create the templates the card needs |
 | `trash_card` | Take off the board what will not be done, with a reason |
-| `ack_journal` | Say that your moves were taken into account |
+| `ack_journal` | Say that your moves and answers were taken into account |
 
 There is no tool to delete, archive, commit, push, change a WIP limit or decide who accepts work. Answers are short on
 purpose: a list has a line per card, and the text of a card comes only when asked for.
@@ -91,6 +92,17 @@ The pencil in the header of the Release column decides, for each project:
 
 In the second mode the board trusts the agent to quote you honestly. It cannot check that; it can only show you the quote.
 For work with a high price of error keep the first mode.
+
+## What an agent asks you
+
+When a choice is yours to make, the agent puts a question on the card: what has to be decided, 2 to 4 options and which one it
+advises. The card gets a question mark. You choose in the card window or write your own answer; nothing is chosen for you in advance.
+The answer stays on the card under **Decided** and goes to the journal, which every agent reads first.
+
+The board does not wake an agent. If it waits in the chat, tell it that you have answered. If you answer right in the chat, the agent
+closes the question with your words, and the card shows that it quotes you.
+
+An open question does not stop a card: the agent is told to do what does not depend on the answer and then to stop.
 
 ## Who checks the work
 
