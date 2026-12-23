@@ -10,7 +10,7 @@ import type { Lang } from '../i18n';
 import { KanbanProvider } from '../kanban/KanbanProvider';
 import { CardPanel } from '../kanban/CardPanel';
 import { KanbanWorkspace } from '../kanban/KanbanWorkspace';
-import { PRODUCT } from '../product';
+import { PRODUCT, SIGNATURE } from '../product';
 import { ContextRow } from '../shell/ContextRow';
 import { Guide } from '../shell/Guide';
 import { LangButton } from '../shell/LangButton';
@@ -152,7 +152,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
       fullscreenTargetRef={regionRef}
       left={
         <>
-          <span className={styles.brand} title={t(`Version ${__KANBAN_VERSION__}`, `Версия ${__KANBAN_VERSION__}`)}>
+          <span className={styles.brand} title={`${SIGNATURE} · ${t(`version ${__KANBAN_VERSION__}`, `версия ${__KANBAN_VERSION__}`)}`}>
             <CtbIcon name="board" size="sm" />
             {PRODUCT}
           </span>

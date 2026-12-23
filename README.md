@@ -1,8 +1,8 @@
-# AI Delivery Board
+# OnMyOK
 
 English · [Русский](docs/ru/README.md)
 
-**Agents do the work. You stay accountable.**
+**AI Delivery Board. Agents do the work. You give the OK.**
 
 A local SDLC board for one person: it holds coding agents to your delivery rules and shows what accepted work costs. Agents take
 cards, move them and hand the work over through a connector; a human accepts the work. The board runs on your machine and keeps each
@@ -86,7 +86,7 @@ two sites above on Linux. Then open a new terminal.
    npx ai-delivery-board@latest
    ```
 
-   → the terminal is now named `AI Delivery Board` and shows a line `Sign-in code`. Leave this terminal open: the board runs in it. The
+   → the terminal is now named `OnMyOK` and shows a line `Sign-in code`. Leave this terminal open: the board runs in it. The
    folder is remembered, so next time the same command works from anywhere
 3. **Sign in.** The page asks for the code from that terminal; until then it shows no cards
    → the page asks how you want to sign in from now on: PIN, finger or face, or a password. The code is not needed again

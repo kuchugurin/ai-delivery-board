@@ -3,7 +3,7 @@
 Not installed yet? [Start](../../../README.md#start) in the README.
 
 1. Start the board in your own terminal, in the folder where your projects are: `npx ai-delivery-board@latest`. It opens http://localhost:7771.
-   → the terminal is now named `AI Delivery Board` and shows `Sign-in code`, eight characters. It is a window of its own or the
+   → the terminal is now named `OnMyOK` and shows `Sign-in code`, eight characters. It is a window of its own or the
    Terminal tab of your IDE, wherever you ran the command. The code is never in the chat with an agent
 2. The page asks you to sign in. Enter the code, the last one in the terminal. Until then it shows no cards.
    → the window **How to sign in** opens. Switch on your PIN, finger or face (Windows Hello, Touch ID), a password, or both, and

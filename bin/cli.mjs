@@ -2,7 +2,7 @@
 // Old syntax on purpose: an old Node has to get as far as the message.
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 15)) {
-  console.error('AI Delivery Board needs Node.js 22.15 or newer, and this is ' + process.versions.node + '. Get it at https://nodejs.org');
+  console.error('OnMyOK needs Node.js 22.15 or newer, and this is ' + process.versions.node + '. Get it at https://nodejs.org');
   process.exit(1);
 }
 // Node says that its SQLite may change. That is for us to follow, not for the one who has just started the board.

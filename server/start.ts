@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BOARD_FILE } from '../src/domain/board.ts';
-import { PRODUCT } from '../src/product.ts';
+import { PRODUCT, SIGNATURE } from '../src/product.ts';
 import { createApiHandler } from './api.ts';
 import { Claims } from './claims.ts';
 import { Copies, defaultCopiesDir } from './copies.ts';
@@ -38,7 +38,7 @@ export function createBoard(projectsRoot: string = process.env.KANBAN_PROJECTS_R
     announce(port: number | string): void {
       nameWindow(PRODUCT);
       // By name, not by number: browsers offer the PIN, the finger and the face only to a site with a name.
-      console.log(`  ${PRODUCT} ${version()}  ·  open http://localhost:${port}`);
+      console.log(`  ${PRODUCT}, ${SIGNATURE} ${version()}  ·  open http://localhost:${port}`);
       console.log(`  Projects: ${store.root}  ·  board file: <project>/${BOARD_FILE}`);
       sessions.issue();
       try {

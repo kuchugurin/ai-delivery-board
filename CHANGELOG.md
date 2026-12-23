@@ -19,6 +19,7 @@ again. Boards of an older schema are upgraded when they are read.
   your projects starts the board on them, and `npx ai-delivery-board@latest connect <project>` connects the agents. 1.3 MB, no other packages.
 - **An update touches nothing of yours.** Settings, the sign-in, the database and its copies are in `.ai-delivery-board` in your home folder.
 - **The board opens the browser by itself**, unless you say `--no-open`.
+- **It has a name: OnMyOK.** AI Delivery Board stays under it, and the package and the repository are still called `ai-delivery-board`.
 
 ## 0.4.0
 
