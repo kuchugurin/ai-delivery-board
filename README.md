@@ -33,6 +33,25 @@ code you can open.
 | **What can go wrong?** | Through the board agents cannot delete, commit or push; accepting stays with the human. Confidential work does not reach a public repository. Every change and every refusal is in a log that shows where it was tampered with | [Risks and limits](SECURITY.md), [the publication gate](server/exposure.ts), [the log](server/activity.ts) |
 | **What does it cost?** | Tokens and dollars per card, by agent and model, from the agents' own logs. Open cards get a forecast from the cards already accepted | [Costs and forecast](src/domain/economics.ts), [reading the logs](server/usage) |
 
+## How it differs from boards that start agents
+
+Boards such as [Multica](https://github.com/multica-ai/multica) hand work out: you assign an issue to an agent, and it starts by
+itself, on a machine you connect. This board starts nobody. You talk to your agent as you do now, and the board holds the line on
+what counts as done.
+
+Multica has steps with a review too. There the instructions of a step tell the agent where to move the issue next; here the server
+refuses the move until the rules are met.
+
+| What you need | What to take |
+|---|---|
+| Agents that start by themselves, also on a schedule or from a chat | Multica |
+| One pool of agents for a whole team, with roles and access | Multica |
+| Criteria an agent cannot make easier, each with the result of its check, and acceptance that stays with you | This board |
+| What a task will roughly cost before it starts, and what accepted work did cost | This board |
+| Cards as a file in the project's repository, with no database and no account | This board |
+
+What is said about Multica comes from its [documentation](https://multica.ai/docs), December 2026.
+
 ## A rule to start with: an agent does not make its own task easier
 
 Once Build has started, an agent cannot rewrite or remove an acceptance criterion. Taking the card back to Plan does not help: the
