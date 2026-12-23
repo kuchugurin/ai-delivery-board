@@ -22,7 +22,8 @@ export interface DigestItem {
   readonly until: string;
   /** Oldest first, repeats counted. */
   readonly steps: readonly DigestStep[];
-  readonly refusals: ReadonlyArray<{ readonly code: string; readonly times: number }>;
+  /** `actions`: what was tried. One code can stand for several rules, and only this tells them apart. */
+  readonly refusals: ReadonlyArray<{ readonly code: string; readonly times: number; readonly actions: readonly string[] }>;
   /** Something in it happened after the last visit. */
   readonly fresh: boolean;
 }
@@ -44,7 +45,7 @@ export function digest(entries: readonly ActivityEntry[], seen: number): DigestI
   interface Draft extends Omit<DigestItem, 'steps' | 'refusals' | 'fresh' | 'since'> {
     since: string;
     steps: DigestStep[];
-    refusals: Map<string, number>;
+    refusals: Map<string, { times: number; actions: Set<string> }>;
     fresh: boolean;
   }
   const stories = new Map<string, Draft>();
@@ -61,7 +62,8 @@ export function digest(entries: readonly ActivityEntry[], seen: number): DigestI
     story.since = e.at;
     if (e.n > seen) story.fresh = true;
     if (e.refused !== null) {
-      story.refusals.set(e.refused, (story.refusals.get(e.refused) ?? 0) + 1);
+      const refusal = story.refusals.get(e.refused) ?? { times: 0, actions: new Set<string>() };
+      story.refusals.set(e.refused, { times: refusal.times + 1, actions: refusal.actions.add(e.action) });
       continue;
     }
     const step = stepOf(e);
@@ -69,7 +71,7 @@ export function digest(entries: readonly ActivityEntry[], seen: number): DigestI
     if (next && next.action === step.action && next.to === step.to) story.steps[0] = { ...next, times: next.times + 1 };
     else story.steps.unshift({ ...step, times: 1 });
   }
-  return [...stories.values()].map((s) => ({ ...s, refusals: [...s.refusals].map(([code, times]) => ({ code, times })) }));
+  return [...stories.values()].map((s) => ({ ...s, refusals: [...s.refusals].map(([code, r]) => ({ code, times: r.times, actions: [...r.actions] })) }));
 }
 
 export interface Tally {
@@ -133,4 +135,96 @@ export function refusalWords(code: string): string {
   if (/_too_long$|^too_/.test(code)) return t(`too long or too many (${code})`, `слишком длинно или слишком много (${code})`);
   if (/^invalid_|^unknown_|^bad_/.test(code)) return t(`the request was wrong (${code})`, `неверный запрос (${code})`);
   return t(`the board did not accept it (${code})`, `доска этого не приняла (${code})`);
+}
+
+export interface RuleHint {
+  readonly term: string;
+  readonly text: string;
+}
+
+/** Only a human does this: which rule it was depends on what the agent tried. */
+function humanRule(action: string): RuleHint {
+  switch (action) {
+    case 'move':
+      return {
+        term: t('Who accepts work', 'Кто принимает работу'),
+        text: t(
+          'You can change it: the pencil in the header of Release. Agents may then accept on your word. Taking accepted work back stays with a human.',
+          'Меняется: карандаш в шапке Release. Можно разрешить агентам принимать по вашему слову. Вернуть принятое может только человек.',
+        ),
+      };
+    case 'update':
+      return {
+        term: t('Edits of a card', 'Правка карточки'),
+        text: t(
+          'Always on. Do it yourself: criteria, task size, data class and who says OK with the pencil in the card window, who checks under the criteria.',
+          'Не отключается. Сделайте это сами: критерии, размер, класс данных и владельца "ок" - карандашом в окне карточки, кто проверяет - под критериями.',
+        ),
+      };
+    case 'commit':
+    case 'push':
+      return { term: t('Commit and push', 'Коммит и отправка'), text: t('Always on: you make them, on this page.', 'Не отключается: их делаете вы, на этой странице.') };
+    default:
+      return { term: t('Only a human', 'Только человек'), text: t('Always on: do it yourself, on this page.', 'Не отключается: сделайте это сами, на этой странице.') };
+  }
+}
+
+/**
+ * Whether a rule that said no can be changed, and where. Nothing for a request that was simply wrong: there is no rule of the
+ * process behind it.
+ */
+export function ruleHints(code: string, actions: readonly string[]): RuleHint[] {
+  const order = { term: t('Order of the stages', 'Порядок стадий'), text: t('Always on: it is the same for every card.', 'Не отключается: он один для всех карточек.') };
+  const hints: Record<string, RuleHint> = {
+    word_required: {
+      term: t('Who accepts work', 'Кто принимает работу'),
+      text: t('Here an agent accepts only with a quote of your words. You can change it: the pencil in the header of Release.', 'Здесь агент принимает, только если процитирует вас. Меняется: карандаш в шапке Release.'),
+    },
+    wip_limit: { term: t('Limit of the column', 'Лимит колонки'), text: t('You can change it: the pencil in the header of Plan or Build.', 'Меняется: карандаш в шапке Plan или Build.') },
+    other_agent_required: { term: t('Who checks', 'Кто проверяет'), text: t('You can change it in the card: "Who checks" under the criteria.', 'Меняется в карточке: "Кто проверяет" под критериями.') },
+    artifacts_required: {
+      term: t('Documents', 'Документы'),
+      text: t(
+        'They depend on the task size and the data class. You can change both: the pencil in the card window.',
+        'Зависят от размера задачи и класса данных. То и другое меняется: карандаш в окне карточки.',
+      ),
+    },
+    card_taken: {
+      term: t('One agent per card', 'Один агент на карточку'),
+      text: t(
+        'Always on. To take the agent off, press "Free the card" in the card window. Two hours after its last write the card is free by itself.',
+        'Не отключается. Снять агента: "Освободить" в окне карточки. Через два часа после его последней записи карточка свободна сама.',
+      ),
+    },
+    criteria_required: {
+      term: t('Criteria', 'Критерии'),
+      text: t('Always on: a card without a criterion stays in Inbox. You or an agent can add one.', 'Не отключается: карточка без критерия остаётся в Inbox. Добавить его можете вы или агент.'),
+    },
+    criteria_open: {
+      term: t('Criteria', 'Критерии'),
+      text: t(
+        'Always on: Release needs every criterion checked. You can take a needless one out: the pencil in the card window.',
+        'Не отключается: для Release нужны все отметки. Лишний критерий можете убрать вы: карандаш в окне карточки.',
+      ),
+    },
+    result_required: {
+      term: t('Result of a check', 'Результат проверки'),
+      text: t('Always on: an agent that checks a criterion says what it got.', 'Не отключается: агент, который отмечает критерий, пишет, что получил.'),
+    },
+    return_reason_required: {
+      term: t('Reason of a return', 'Причина возврата'),
+      text: t('Always on: without it the agent does not know what to redo.', 'Не отключается: без неё агент не узнает, что переделать.'),
+    },
+    reason_required: { term: t('Reason', 'Причина'), text: t('Always on: whoever comes back to the card reads it.', 'Не отключается: её прочтёт тот, кто вернётся к карточке.') },
+    card_accepted: {
+      term: t('Accepted work', 'Принятая работа'),
+      text: t('Always on. You can take the card back: drag it to Build and say why.', 'Не отключается. Вернуть карточку можете вы: перетащите её в Build и напишите причину.'),
+    },
+    archive_only_accepted: { term: t('Archive', 'Архив'), text: t('Always on: what will not be done goes to the trash.', 'Не отключается: то, что делать не будут, убирают в корзину.') },
+    release_from_verify: order,
+    retro_from_release: order,
+    create_in_inbox: order,
+  };
+  if (code === 'human_only') return [...new Map(actions.map(humanRule).map((h) => [h.term, h])).values()];
+  return hints[code] === undefined ? [] : [hints[code]];
 }

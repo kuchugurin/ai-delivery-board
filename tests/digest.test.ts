@@ -1,7 +1,7 @@
 // The activity log told as stories. The log itself is checked in session.test.ts; here is only how it reads.
 import { describe, expect, it } from 'vitest';
 import type { ActivityEntry } from '../server/activity';
-import { digest, refusalWords, tally } from '../src/kanban/digest';
+import { digest, refusalWords, ruleHints, tally } from '../src/kanban/digest';
 
 let n = 0;
 const entry = (over: Partial<ActivityEntry>): ActivityEntry => ({
@@ -41,7 +41,7 @@ describe('stories', () => {
   it('does not show a refused step as done, and counts repeated refusals', () => {
     const [story] = digest(log({ action: 'move', from: 'build', to: 'release', refused: 'human_only' }, { action: 'move', from: 'build', to: 'release', refused: 'human_only' }), 0);
     expect(story.steps).toEqual([]);
-    expect(story.refusals).toEqual([{ code: 'human_only', times: 2 }]);
+    expect(story.refusals).toEqual([{ code: 'human_only', times: 2, actions: ['move'] }]);
   });
   it('tells a new order in the column from a move, and is silent about reading the journal', () => {
     const stories = digest(log({ action: 'ack', card: null }, { action: 'move', from: 'plan', to: 'plan' }), 0);
@@ -77,4 +77,23 @@ it('says a refusal in words, and an unknown one by its code', () => {
   expect(refusalWords('result_required')).toBe('it was not said what the check gave');
   expect(refusalWords('title_too_long')).toBe('too long or too many (title_too_long)');
   expect(refusalWords('brand_new')).toBe('the board did not accept it (brand_new)');
+});
+
+describe('where a rule that said no can be changed', () => {
+  const terms = (code: string, ...actions: string[]) => ruleHints(code, actions).map((h) => h.term);
+
+  it('says the place, or that the rule is always on', () => {
+    expect(ruleHints('wip_limit', ['move'])[0]?.text).toBe('You can change it: the pencil in the header of Plan or Build.');
+    expect(ruleHints('release_from_verify', ['move'])[0]?.text).toMatch(/^Always on/);
+  });
+
+  it('one code can stand for several rules: each is named once, by what was tried', () => {
+    expect(terms('human_only', 'move', 'update')).toEqual(['Who accepts work', 'Edits of a card']);
+    expect(terms('human_only', 'commit', 'push')).toEqual(['Commit and push']);
+    expect(terms('human_only', 'delete', 'wip')).toEqual(['Only a human']);
+  });
+
+  it('a request that was simply wrong has no rule behind it', () => {
+    for (const code of ['title_too_long', 'invalid_fixes', 'nothing_to_change', 'brand_new']) expect(ruleHints(code, ['update'])).toEqual([]);
+  });
 });

@@ -10,6 +10,20 @@
 
 Each of these is a decision someone must answer for. An agent that tries gets a refusal, and the refusal is in the log.
 
+## Where the rules are changed
+
+| Rule | Where to change it |
+|---|---|
+| How many cards at once in Plan and Build | the pencil in the header of the column, for each project |
+| Who accepts work | the pencil in the header of Release, for each project |
+| Who checks a criterion | **Who checks** under the criteria in the card window |
+| Which documents are needed | they depend on the task size and the data class: the pencil in the card window |
+
+The rest is always on, for you too: a card without a criterion stays in Inbox, Release is entered only from Verify, with every
+criterion checked and the documents finished, and a return has a reason. These rules are written in `src/domain/board.ts`.
+
+There are no roles: whoever has signed in on the page is the human.
+
 ## A daily routine
 
 1. **Verify column.** Open a card. "How to check" in its description says where to look and what you should see. Do it
@@ -23,7 +37,8 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
 5. **Not accepted?** Drag it back to Build. The board asks what has to be redone; the agent reads your answer in the card and
    in the journal. All answers together are in Costs, **Returns**: the same reason twice is a rule you have not written down.
 6. **What's new.** The number on the tab counts the cards agents have touched since you last looked. Open **Refusals**: if they
-   repeat, an agent misunderstands the process or is trying to get around it. **Full log** is the evidence: who changed what. A
+   repeat, an agent misunderstands the process or is trying to get around it. The "i" next to a refusal says whether the rule can be
+   changed and where. **Full log** is the evidence: who changed what. A
    warning about a broken chain means that the log was edited outside the board.
 
 ## Find your way on a large board

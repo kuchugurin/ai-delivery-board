@@ -76,7 +76,7 @@ export const agentOf = (h: IncomingHttpHeaders): AgentIdentity => ({
   session: identity(h['x-agent-session']),
 });
 
-const PRODUCTS = ['claude', 'codex', 'cursor', 'opencode'];
+const PRODUCTS = ['claude', 'codex', 'cursor', 'opencode', 'hermes'];
 /** One product under its different names: "Claude Code", "claude-code 2.1.356". */
 function productOf(name: string): string {
   const plain = name.toLowerCase().replace(/[\s/]v?\d[\w.+-]*$/, '').replace(/[^\p{L}\p{N}]/gu, '');

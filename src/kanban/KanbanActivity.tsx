@@ -8,7 +8,7 @@ import type { ActivityEntry } from '../api/client';
 import { localIso, placeTitle, stamp } from '../domain/board';
 import type { Place } from '../domain/board';
 import { t, word } from '../i18n';
-import { digest, refusalWords, tally } from './digest';
+import { digest, refusalWords, ruleHints, tally } from './digest';
 import type { DigestItem, DigestStep } from './digest';
 import { modelTitle } from './EconomicsBlock';
 import { formatDate } from './KanbanCard';
@@ -109,14 +109,20 @@ export function KanbanActivity() {
             {model(s.model)}: {s.steps.map(stepWords).join(', ')}
           </span>
         ) : null}
-        {s.refusals.map((r) => (
-          <span key={r.code} className={trust.refused}>
-            <CtbIcon name="lock" size="sm" />
-            {s.steps.length === 0 ? `${who(s)}${model(s.model)}. ` : ''}
-            {t('Refused', 'Отказ')}
-            {r.times > 1 ? ` ×${r.times}` : ''}: {refusalWords(r.code)}
-          </span>
-        ))}
+        {s.refusals.map((r) => {
+          const hints = ruleHints(r.code, r.actions);
+          return (
+            <span key={r.code} className={trust.refused} data-kanban-refusal={r.code}>
+              <CtbIcon name="lock" size="sm" />
+              <span>
+                {s.steps.length === 0 ? `${who(s)}${model(s.model)}. ` : ''}
+                {t('Refused', 'Отказ')}
+                {r.times > 1 ? ` ×${r.times}` : ''}: {refusalWords(r.code)}
+              </span>
+              {hints.length === 0 ? null : <CtbFieldInfo label={t('Can this rule be changed', 'Можно ли изменить правило')} parts={hints} />}
+            </span>
+          );
+        })}
       </span>
     </li>
   );

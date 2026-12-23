@@ -272,6 +272,14 @@ describe('a criterion for another agent', () => {
     expect(await held()).toEqual([]);
   });
 
+  it('Hermes is one agent, by the name of its program and by the name from its settings', async () => {
+    const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' }, 'hermes-agent 0.23.0');
+    await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev: (await tool('get_card', { card: 'K-001' })).rev, claim }, 'hermes-agent 0.23.0');
+    await tool('move_card', { card: 'K-001', stage: 'verify', claim }, 'hermes-agent 0.23.0');
+    expect((await check('Hermes')).refused).toMatch(/^other_agent_required/);
+    expect((await check('Claude Code')).updated.id).toBe('K-001');
+  });
+
   it('a check that fails sends the card back, and that does not make the checker an author', async () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
     await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });

@@ -21,6 +21,9 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
   checked yet" are different now, and neither lets the card into Release.
 - **You choose who checks a criterion**: whoever did the work, another agent, or only a human. An agent can ask for a stricter check
   but not for a milder one.
+- **A refusal says whether its rule can be changed**, and where: the "i" next to it in What's new. The help has the whole list.
+- **Hermes is one agent under both of its names**, the one it gives itself and the one from its settings. It cannot check its own work
+  as "another agent".
 - **A card keeps the forecast of its first day**: when it enters Build for the first time, the board writes down what such cards
   usually take, and nothing changes it afterwards. The card shows it next to what was spent, and after acceptance says whether that
   was less than usual, as usual or more. Cards that were already in work stay without one.
