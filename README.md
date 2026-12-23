@@ -10,14 +10,14 @@ project's cards in that project's repository.
 
 Author of the approach and the board - https://kuchugurin.com
 
-![Forty seconds on the board: an agent takes a card, a second one is refused, the first may not ease a criterion or accept its own work, a human sends the card back with a reason and then accepts it](docs/img/demo.gif)
+![One minute on the board: an agent takes a card and a second one is refused; the first may not ease a criterion or accept its own work; the other agent finds that search works in 7 lists of 287; a human sends the card back with a reason, the second check gives 287 of 287, and the human accepts it](docs/img/demo.gif)
 
-The demo board: the cards and the costs are made up, and a script speaks for the agents through the real connector. The refusals
-are what the board answers.
+Click the picture to see it in full size. The cards and the costs are made up, and a script speaks for the agents through the real
+connector. The refusals are what the board answers.
 
 | Where a rule stopped an agent | What the work costs |
 |---|---|
-| ![What's new: two refusals by the rules](docs/img/whats-new.png) | ![Costs: spent, the usual price of a task, what is ahead](docs/img/costs.png) |
+| ![What's new: three refusals by the rules](docs/img/whats-new.png) | ![Costs: spent, the usual price of a task, what is ahead](docs/img/costs.png) |
 
 **New here?** [Start](#start) below, then [how it works, in one page](docs/wiki/en/short.md). The same page opens from the board:
 **How it works**, the question mark in the header.
@@ -63,7 +63,8 @@ two sites above on Linux. Then open a new terminal.
    → the folder `ai-delivery-board` stands next to your projects
 2. **Look around in the demo**, if you like: `npm run demo`, then open http://localhost:7771 and type the `Sign-in code` from the
    terminal
-   → a board with made-up cards; your projects are not touched. Ctrl+C in the terminal stops it
+   → a board with made-up cards; your projects are not touched. Open `K-010`: the tests are green, but the search works in 7 lists
+   of 287. Drag it back to Build and say why. Ctrl+C in the terminal stops the demo
 3. **Start the board on your projects**: `npm run dev`, then open http://localhost:7771
    → the terminal is now named `AI Delivery Board` and shows a line `Sign-in code`. Leave this terminal open: the board runs in it
 4. **Sign in.** The page asks for the code from that terminal; until then it shows no cards
