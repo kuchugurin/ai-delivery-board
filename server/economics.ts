@@ -2,16 +2,16 @@
 // Read on every request: change a price in the file and the next report uses it, no restart needed.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { Refusal } from '../src/domain/board.ts';
 import { validateConfig } from '../src/domain/economics.ts';
 import type { EconomicsConfig } from '../src/domain/economics.ts';
 import { t } from '../src/i18n/index.ts';
+import { home, shipped } from './home.ts';
 
 export function defaultConfigPath(): string {
   if (process.env.KANBAN_ECONOMICS) return process.env.KANBAN_ECONOMICS;
-  const own = resolve(process.cwd(), 'config', 'economics.json');
-  return existsSync(own) ? own : resolve(process.cwd(), 'config', 'economics.example.json');
+  const own = home('config', 'economics.json');
+  return existsSync(own) ? own : shipped('config/economics.example.json');
 }
 
 export function loadEconomicsConfig(path: string): EconomicsConfig {

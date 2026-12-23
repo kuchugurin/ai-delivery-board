@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, relative, resolve, sep } from 'node:path';
 import { localIso } from '../../src/domain/board.ts';
 import type { UsageLedger, UsageSession } from '../../src/domain/economics.ts';
+import { home } from '../home.ts';
 import type { Store } from '../store.ts';
 import { attribute } from './attribute.ts';
 import type { AttributedPart, SessionTrace } from './attribute.ts';
@@ -137,7 +138,7 @@ export function collectUsage(store: Store, options: CollectOptions = {}): Promis
 async function run(store: Store, options: CollectOptions): Promise<CollectReport> {
   const started = Date.now();
   const sources = options.sources ?? defaultSources();
-  const cachePath = options.cachePath === undefined ? resolve(process.cwd(), '.cache', 'usage-scan.json') : options.cachePath;
+  const cachePath = options.cachePath === undefined ? home('.cache', 'usage-scan.json') : options.cachePath;
   const tenantInfo = store.tenants();
   const known = new Set(tenantInfo.map((t) => t.name));
   const withBoard = new Set(tenantInfo.filter((t) => t.has_board && !t.broken).map((t) => t.name));

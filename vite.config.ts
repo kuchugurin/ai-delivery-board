@@ -1,16 +1,28 @@
 // Dev and preview listen on 127.0.0.1:7771 only, with no fallback port. The board API lives inside the server (plugin).
+import { readFileSync } from 'node:fs';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { guidePlugin } from './server/guide.ts';
+import { PAGE_HEADERS as headers } from './server/start.ts';
 import { kanbanApiPlugin } from './server/vite-plugin.ts';
 import pkg from './package.json' with { type: 'json' };
 
 const PORT = 7771;
-// Another site must not show the board inside its own page and collect clicks on it.
-const headers = { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" };
+
+/** The licences of the packages are collected by Vite; the fonts come through CSS, and it does not see them. */
+const fontLicense: Plugin = {
+  name: 'font-license',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'assets/IBM-Plex-LICENSE.txt', source: readFileSync('node_modules/@fontsource/ibm-plex-sans/LICENSE', 'utf8') });
+  },
+};
+
 
 export default defineConfig({
-  plugins: [react(), guidePlugin(), kanbanApiPlugin()],
+  plugins: [react(), guidePlugin(), kanbanApiPlugin(), fontLicense],
+  build: { license: { fileName: 'THIRD-PARTY-LICENSES.md' } },
   define: { __KANBAN_VERSION__: JSON.stringify(pkg.version) },
   // Vite serves every file of this folder by its address. The page needs only its own sources and packages, so the rest is
   // closed: config/, board/, .private/, .cache/ hold prices, session ids and private words.

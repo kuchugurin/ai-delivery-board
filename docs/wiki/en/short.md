@@ -22,7 +22,7 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | How do I add one to the list? | <!--edit--> The pencil next to the project name: tick the folder |
 | How do I make a new one? | Create a folder next to the board, or clone a repository there. It is under the pencil at once |
 | Where are its cards? | In the project itself, in its folder `board`. It appears with the first card |
-| How do I connect an agent to it? | In the folder of the board: `npm run connect -- <project> --write`, then start the agent again |
+| How do I connect an agent to it? | In a second terminal: `npx ai-delivery-board@latest connect <project> --write`, then start the agent again |
 | How do I take it off the list? | <!--edit--> Untick it. The cards stay: tick it again and they are back |
 | My projects are in another folder | Start the board with `KANBAN_PROJECTS_ROOT` set to that folder. How to write it is in the README |
 
@@ -65,5 +65,5 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | Only the sign-in, no cards | The board was restarted, or a week has passed | Sign in: PIN, finger, face or password |
 | A card does not enter a stage | A criterion or room is missing | Open the menu of the card: it says which |
 | Another agent is at work | Only one agent works on a card | Wait, or press Free the card in its window |
-| The agent does not see the board | The board is not running, or the agent was not restarted after connecting | Run `npm run dev` in the folder of the board, then start the agent again |
+| The agent does not see the board | The board is not running, or the agent was not restarted after connecting | Run `npx ai-delivery-board@latest`, then start the agent again |
 | Commit or push is refused | The board holds private data, and the repository is public or unknown | Make the repository private. It is private, but not on GitHub: `git config kanban.visibility private` |

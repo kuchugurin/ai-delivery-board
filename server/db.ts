@@ -12,8 +12,9 @@ import { dirname, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { Refusal } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
+import { home } from './home.ts';
 
-export const defaultDbPath = () => resolve(process.env.KANBAN_DB ?? 'data/board.db');
+export const defaultDbPath = () => resolve(process.env.KANBAN_DB ?? home('data', 'board.db'));
 
 /** The person who signs in on the board page. */
 export const OWNER = 1;

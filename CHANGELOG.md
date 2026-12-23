@@ -6,7 +6,19 @@ starts and shows it when you point at its name in the header.
 How to read a version `X.Y.Z`: `Z` fixes something; `Y` adds something, and your boards keep working; `X` needs an action
 from you, and the entry says which. While `X` is 0, the entry says so under **What you need to do**.
 
-To update: `git pull && npm ci`, then start the board again. Boards of an older schema are upgraded when they are read.
+To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
+again. Boards of an older schema are upgraded when they are read.
+
+## 0.5.0
+
+**What you need to do**: nothing. A board started from a clone works as before and keeps its things where they were.
+
+**What is new**
+
+- **One command, and nothing to clone**: `npx ai-delivery-board@latest demo` opens the demo, `npx ai-delivery-board@latest` in the folder with
+  your projects starts the board on them, and `npx ai-delivery-board@latest connect <project>` connects the agents. 1.3 MB, no other packages.
+- **An update touches nothing of yours.** Settings, the sign-in, the database and its copies are in `.ai-delivery-board` in your home folder.
+- **The board opens the browser by itself**, unless you say `--no-open`.
 
 ## 0.4.0
 

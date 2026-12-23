@@ -42,6 +42,7 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - run: npm run check:package
       - run: npm run check:private
 
   dependencies:

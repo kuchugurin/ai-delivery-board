@@ -22,7 +22,8 @@ import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, re
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
-const USAGE = `Usage: npm run connect -- <project> [options]
+const RUN = process.env.KANBAN_CONNECT ?? 'npm run connect --';
+const USAGE = `Usage: ${RUN} <project> [options]
 
   <project>          a folder in the projects root
   --for <agents>     only these: claude, codex, cursor, opencode, comma separated. Default: all of them

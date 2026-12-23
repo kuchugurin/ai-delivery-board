@@ -7,10 +7,12 @@ and other agents that speak MCP over HTTP can use it.
 ## Connect a project
 
 ```sh
-npm run connect -- shop                       # shows what would change in the project
-npm run connect -- shop --write               # writes it
-npm run connect -- shop --remove --write      # takes it back, except the lines in .gitignore
+npx ai-delivery-board@latest connect shop                       # shows what would change in the project
+npx ai-delivery-board@latest connect shop --write               # writes it
+npx ai-delivery-board@latest connect shop --remove --write      # takes it back, except the lines in .gitignore
 ```
+
+In a clone of the board the same command is `npm run connect -- shop`.
 
 It edits files in place and stops before writing anything if one of them is in another encoding, has comments in JSON or
 already has a server named `kanban`.

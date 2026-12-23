@@ -15,7 +15,7 @@ const DESIGN_SYSTEM_IMPORTS = {
 };
 
 export default defineConfig(
-  { ignores: ['node_modules/**', 'dist/**', '.private/**', '.cache/**', 'src/design-system/foundations/tokens/generated/**'] },
+  { ignores: ['node_modules/**', 'dist/**', 'dist-server/**', '.private/**', '.cache/**', 'src/design-system/foundations/tokens/generated/**'] },
   {
     files: ['**/*.{ts,tsx,mjs}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],

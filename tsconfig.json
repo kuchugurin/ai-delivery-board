@@ -19,6 +19,6 @@
     "noEmit": true,
     "types": ["vitest/globals", "node", "vite/client"]
   },
-  "include": ["src", "server", "tests", "vite.config.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": ["src", "server", "tests", "vite.config.ts", "vite.server.config.ts"],
+  "exclude": ["node_modules", "dist", "dist-server"]
 }

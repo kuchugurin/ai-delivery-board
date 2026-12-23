@@ -12,11 +12,12 @@
 //   - running foreign content on the board's origin: HTML, SVG and code are served as text or without scripts
 //     (`Content-Security-Policy: sandbox`), with `nosniff`, and other sites cannot embed them;
 //   - read only, GET only; the server listens on 127.0.0.1 and checks Host (api.ts).
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { ACTIVITY_FILE, Refusal } from '../src/domain/board.ts';
 import { USAGE_FILE } from '../src/domain/economics.ts';
 import { t } from '../src/i18n/index.ts';
+import { home } from './home.ts';
 import { READ, withFile } from './open-file.ts';
 
 /** Anything larger is a download, not something to look at. */
@@ -71,7 +72,7 @@ export function projectFile(projectDir: string, rel: string | null): ProjectFile
   if (process.platform === 'win32' && path.includes(':')) throw new Refusal('file_path', t('The file path cannot be read.', 'Путь к файлу не читается.'), 400);
   // `native` asks the system for the real name; the plain function leaves a short name as it was typed.
   const root = realpathSync.native(resolve(projectDir));
-  const ofTheBoard = root === realpathSync.native(process.cwd());
+  const ofTheBoard = existsSync(home()) && root === realpathSync.native(home());
   denyByName(segments, ofTheBoard);
 
   let real: string;

@@ -71,30 +71,32 @@ You need [Node.js](https://nodejs.org) 22.15 or newer and [git](https://git-scm.
 you have. If something is missing: `winget install OpenJS.NodeJS.LTS Git.Git` on Windows, `brew install node git` on macOS, the
 two sites above on Linux. Then open a new terminal.
 
-1. **Get the code.** In a terminal, in the folder where your projects are:
+1. **Look around in the demo.** In any terminal:
 
    ```sh
-   git clone https://github.com/kuchugurin/ai-delivery-board
-   cd ai-delivery-board
-   npm ci
+   npx ai-delivery-board@latest demo
    ```
 
-   → the folder `ai-delivery-board` stands next to your projects
-2. **Look around in the demo**, if you like: `npm run demo`, then open http://localhost:7771 and type the `Sign-in code` from the
-   terminal
-   → a board with made-up cards; your projects are not touched. Open `K-010`: the tests are green, but the search works in 7 lists
-   of 287. Drag it back to Build and say why. Ctrl+C in the terminal stops the demo
-3. **Start the board on your projects**: `npm run dev`, then open http://localhost:7771
-   → the terminal is now named `AI Delivery Board` and shows a line `Sign-in code`. Leave this terminal open: the board runs in it
-4. **Sign in.** The page asks for the code from that terminal; until then it shows no cards
-   → the page asks how you want to sign in from now on: PIN, finger or face, or a password. The code is not needed again
-5. **Choose a project**: the pencil next to the project picker. Then add the first card at the bottom of Inbox
-   → the project now has a file `board/tasks.json`
-6. **Connect the agent** that works in this project. In a second terminal, in the folder `ai-delivery-board`:
+   → npm asks once whether to install the board (press Enter), and the browser opens it. Type the `Sign-in code` from the terminal: a
+   board with made-up cards, your projects are not touched. Open `K-010`: the tests are green, but the search works in 7 lists of 287.
+   Drag it back to Build and say why. Ctrl+C in the terminal stops the demo
+2. **Start the board on your projects.** In the folder where they are:
 
    ```sh
-   npm run connect -- <project>            # shows what will change
-   npm run connect -- <project> --write    # writes it
+   npx ai-delivery-board@latest
+   ```
+
+   → the terminal is now named `AI Delivery Board` and shows a line `Sign-in code`. Leave this terminal open: the board runs in it. The
+   folder is remembered, so next time the same command works from anywhere
+3. **Sign in.** The page asks for the code from that terminal; until then it shows no cards
+   → the page asks how you want to sign in from now on: PIN, finger or face, or a password. The code is not needed again
+4. **Choose a project**: the pencil next to the project picker. Then add the first card at the bottom of Inbox
+   → the project now has a file `board/tasks.json`
+5. **Connect the agent** that works in this project. In a second terminal, in any folder:
+
+   ```sh
+   npx ai-delivery-board@latest connect <project>            # shows what will change
+   npx ai-delivery-board@latest connect <project> --write    # writes it
    ```
 
    → start the agent in the project again and ask it: "What is on the board?"
@@ -135,15 +137,24 @@ board is for.
 
 ## Settings
 
-- **Projects in another folder.** The board lists the folders next to its own. To name their root yourself:
-
-  ```sh
-  KANBAN_PROJECTS_ROOT=~/work npm run dev                # macOS, Linux
-  $env:KANBAN_PROJECTS_ROOT = 'D:\work'; npm run dev     # Windows PowerShell
-  ```
-- **Prices and billing.** Copy `config/economics.example.json` to `config/economics.json` and edit the copy.
+- **Projects in another folder.** Name it once, and the board remembers it: `npx ai-delivery-board@latest D:\work`.
+- **Where the board keeps its own things**: the folder `.ai-delivery-board` in your home folder. Settings, the sign-in, the database and its daily
+  copies are there; the cards are in your projects. Another place: the variable `KANBAN_HOME`.
+- **Prices and billing.** Copy [the example](config/economics.example.json) to `config/economics.json` in that folder and edit the copy.
 - **Agents.** Which ones, what they can do and who accepts work: [Connecting an agent](docs/wiki/en/agents.md).
-- **Update.** Stop the board, `git pull`, `npm ci`, start it again. [What changed](CHANGELOG.md).
+- **Update.** Stop the board and start it again: `@latest` takes the newest version. [What changed](CHANGELOG.md).
+- **From the code**, to read or change it:
+
+   ```sh
+   git clone https://github.com/kuchugurin/ai-delivery-board
+   cd ai-delivery-board
+   npm ci
+   npm run dev
+   ```
+
+  Such a board keeps its things in its own folder and lists the projects next to it; the commands are `npm run demo` and
+  `npm run connect -- <project>`. To go from it to `npx` with everything you have, copy its folders `config` and `data` into
+  `.ai-delivery-board`.
 
 ## Documentation
 
@@ -156,7 +167,8 @@ board is for.
 
 ## How it is built
 
-React, TypeScript and Vite. The API runs inside the Vite server on `127.0.0.1`. Cards are a JSON file in each
+React, TypeScript and Vite. One Node process on `127.0.0.1` serves the page, the API and the connector: inside Vite in a clone, by
+itself in the npm package, which brings no other packages with it. Cards are a JSON file in each
 project; the texts of accepted cards and the reports of the hand-overs are in one SQLite file of the board. There is no database
 server to install.
 

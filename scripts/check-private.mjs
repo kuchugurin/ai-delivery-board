@@ -22,7 +22,7 @@ const OWN = '.private/patterns.txt';
  * Lines the owner has decided to publish although a private word is in them: this very line in this very file, by its SHA-256,
  * because the line itself here would be one more place with the word. `LICENSE` names the owner's site; both
  * READMEs tell a newcomer the address of this repository and name the author by the same site; so do the Excel templates. The
- * Russian README also links the author's article there.
+ * Russian README also links the author's article there. `package.json` names the repository: npm builds the links of its page from it.
  */
 const PUBLISHED = new Set([
   '259892c76ace262ca267c22772134b3aa288c3b4658ddae648289eb0f225509d',
@@ -37,6 +37,9 @@ const PUBLISHED = new Set([
   '86cf490f8cbdb3c275bf3e90fb1f43a5e09ece9c230af05f3cdc8487b7297a76',
   'f498a29c76d6abdae03837830a233ab8bcffc2d91f8d2d47c57f5edfdc27154b',
   '4eb479398008e53707a20336a2383a4388ff0f262c6eecd07bf86000f3aec2ca',
+  'efc321768622cacf26db4e2556a2a64947e6591dbf6da7c59ad1017f33ea5827',
+  '321c522eeacc70b6d776bcfc9d3fea71b451c5cc3e1d0364e55b51e9068ecc2b',
+  '46f5f5207b7a635ddb5a520f437fe5c36a6b7a211e172341215d22422690f120',
 ]);
 const published = (file, line) => PUBLISHED.has(createHash('sha256').update(`${file}\n${line.trimEnd()}`).digest('hex'));
 

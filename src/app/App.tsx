@@ -19,6 +19,7 @@ import { ShelfButtons } from '../shell/ShelfButtons';
 import { SignInForm } from '../shell/SignInForm';
 import { SignInSettings } from '../shell/SignInSettings';
 import { TenantPicker } from '../shell/TenantPicker';
+import { firstProject } from './firstProject';
 import { rememberTheme, storedTheme } from '../shell/theme';
 import { useSession } from '../shell/useSession';
 import styles from '../shell/Shell.module.css';
@@ -97,7 +98,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
           const last = lastTenant();
           return (
             [current, tenantFromUrl()].find((n): n is string => n !== null && names.includes(n)) ??
-            (last !== null && listed.includes(last) ? last : (listed[0] ?? null))
+            (last !== null && listed.includes(last) ? last : firstProject(data))
           );
         });
       },
@@ -125,7 +126,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
     void listQueue.current.then(() => {
       const { data, removed } = edited.current;
       if (data === null) return;
-      setTenant((current) => (current !== null && !removed.has(current) ? current : (listedNames(data)[0] ?? null)));
+      setTenant((current) => (current !== null && !removed.has(current) ? current : firstProject(data)));
     });
   }, []);
 

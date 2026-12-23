@@ -3,9 +3,9 @@
 // a board. The first edit writes the whole list.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { Refusal } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
+import { home } from './home.ts';
 import { writeJson } from './store.ts';
 import type { Store, TenantInfo } from './store.ts';
 
@@ -14,7 +14,7 @@ export interface ListedTenant extends TenantInfo {
   readonly listed: boolean;
 }
 
-export const defaultProjectListPath = () => process.env.KANBAN_PROJECT_LIST ?? resolve(process.cwd(), 'config', 'projects.json');
+export const defaultProjectListPath = () => process.env.KANBAN_PROJECT_LIST ?? home('config', 'projects.json');
 
 function readList(path: string): string[] | null {
   if (!existsSync(path)) return null;

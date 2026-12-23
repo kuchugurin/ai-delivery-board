@@ -7,10 +7,12 @@ opencode и других агентов, которые умеют MCP по HTTP
 ## Подключить проект
 
 ```sh
-npm run connect -- shop --lang ru             # покажет, что изменится в проекте
-npm run connect -- shop --lang ru --write     # запишет
-npm run connect -- shop --remove --write      # уберёт обратно, кроме строк в .gitignore
+npx ai-delivery-board@latest connect shop --lang ru             # покажет, что изменится в проекте
+npx ai-delivery-board@latest connect shop --lang ru --write     # запишет
+npx ai-delivery-board@latest connect shop --remove --write      # уберёт обратно, кроме строк в .gitignore
 ```
+
+Если доска запущена из кода, та же команда - `npm run connect -- shop`.
 
 Файлы она правит на месте и останавливается до первой записи, если какой-то из них в другой кодировке, с комментариями в
 JSON или в нём уже есть чужой сервер `kanban`.

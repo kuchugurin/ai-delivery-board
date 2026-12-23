@@ -8,7 +8,7 @@ the latest version on `main`; there are no older supported versions.
 ## What the board assumes
 
 It is a tool for **one person on their own computer**. The server listens on `127.0.0.1` only. Do not put it behind a proxy,
-a tunnel or `--host`: it is a development server with one user and no access control between people.
+a tunnel or `--host`: it has one user and no access control between people.
 
 ## What the gates protect from
 
@@ -53,7 +53,9 @@ gives itself.
 ## Data
 
 - Cards and logs stay in your project folders.
-- `data/board.db` in the folder of the board holds the texts of accepted cards and what was said at the hand-overs of **all** projects, the
+- The board keeps its own things in `.ai-delivery-board` in your home folder, and a board started from a clone in the folder of the clone.
+  `data/`, `config/` and `archive/` below are there.
+- `data/board.db` holds the texts of accepted cards and what was said at the hand-overs of **all** projects, the
   confidential ones too, and `data/copies/` holds copies of the boards and of the database for the last 7 days. None of it is encrypted, and git ignores the
   folder. Taking a project off the board does not delete its lines: delete the file and the copies if they must not stay.
 - The database has tables for people, roles and access. The board has one user and does not check them yet: they protect nothing today.
@@ -63,5 +65,5 @@ gives itself.
 - `board/activity.jsonl` and `board/usage.json` hold session ids and spend. `npm run connect` adds them to
   `.gitignore` if the project is in a git repository, and says so if it is not.
 - `config/sign-in.json` holds a salted scrypt hash of the password and the public keys of your devices. Git ignores it.
-- `npm run connect -- <project> --remove` leaves a copy of the project's cards and logs in `archive/` of this folder. Git ignores
+- `npm run connect -- <project> --remove` leaves a copy of the project's cards and logs in `archive/`. Git ignores
   it. Delete it yourself if the data must not stay on this computer.

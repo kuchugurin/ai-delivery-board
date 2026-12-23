@@ -18,9 +18,9 @@
 import { createHash, createHmac, createPublicKey, randomBytes, scrypt, timingSafeEqual, verify } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { Refusal } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
+import { home } from './home.ts';
 import { writeJson } from './store.ts';
 
 /** WebAuthn knows sites by name, and an address like 127.0.0.1 is not one. */
@@ -56,7 +56,7 @@ export interface SignInWays {
   readonly devices: readonly { readonly id: string; readonly added_at: string }[];
 }
 
-export const defaultSignInPath = (): string => process.env.KANBAN_SIGN_IN ?? resolve(process.cwd(), 'config', 'sign-in.json');
+export const defaultSignInPath = (): string => process.env.KANBAN_SIGN_IN ?? home('config', 'sign-in.json');
 
 const NONE: Saved = { password: null, devices: [] };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
