@@ -8,7 +8,7 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 
 To update: `git pull && npm ci`, then start the board again. Boards of an older schema are upgraded when they are read.
 
-## Unreleased
+## 0.3.0
 
 **What you need to do**
 
@@ -22,8 +22,6 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
 - **You choose who checks a criterion**: whoever did the work, another agent, or only a human. An agent can ask for a stricter check
   but not for a milder one.
 - **A refusal says whether its rule can be changed**, and where: the "i" next to it in What's new. The help has the whole list.
-- **Hermes is one agent under both of its names**, the one it gives itself and the one from its settings. It cannot check its own work
-  as "another agent".
 - **A card keeps the forecast of its first day**: when it enters Build for the first time, the board writes down what such cards
   usually take, and nothing changes it afterwards. The card shows it next to what was spent, and after acceptance says whether that
   was less than usual, as usual or more. Cards that were already in work stay without one.
@@ -32,6 +30,8 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
   place of the button that made empty templates; the agent makes them by itself.
 - **Agents keep the list of criteria short**, usually 3 to 7, and propose to split the card when it grows. Nothing is refused.
 - **A card can name the card it fixes**, and that one shows where its defects were repaired.
+- **Hermes is one agent under both of its names**, the one it gives itself and the one from its settings. It cannot check its own work
+  as "another agent".
 - **The card window opens in the middle**, as wide as its content. Its fields stand in groups: the task, its acceptance, the work, its
   links and spend. In the form a long criterion is shown whole.
 - **The zoom of the board is in the row of icons again**, after a line, and not inside **View**. In a narrow window the icons stand
