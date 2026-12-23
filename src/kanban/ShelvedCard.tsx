@@ -9,7 +9,7 @@ import { locale, t } from '../i18n';
 import { moneyPhrase } from './EconomicsBlock';
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
-import { Inline, RecordView } from './RecordView';
+import { Inline, Points, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
 const day = (iso: string) => formatDate(iso.slice(0, 10));
@@ -118,12 +118,12 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
         <tbody>
           {card.state ? (
             <Row name={t('State', 'Состояние')} prose>
-              <Inline text={card.state} />
+              <Points text={card.state} />
             </Row>
           ) : null}
           {card.next ? (
             <Row name={t('Next', 'Что дальше')} prose>
-              <Inline text={card.next} />
+              <Points text={card.next} />
             </Row>
           ) : null}
           {card.section ? <Row name={t('Section', 'Раздел')}>{card.section}</Row> : null}

@@ -2,7 +2,7 @@
 // message) as is.
 import { Fragment } from 'react';
 import type { MouseEvent } from 'react';
-import { recordBlocks, recordInline } from '../domain/record';
+import { points, recordBlocks, recordInline } from '../domain/record';
 import type { RecordInline } from '../domain/record';
 import { t } from '../i18n';
 import { useKanbanOptional } from './KanbanProvider';
@@ -58,6 +58,21 @@ function FileLink({ part }: { readonly part: Extract<RecordInline, { kind: 'file
     <a className={styles.recordLink} href={fileHref(kanban.tenant, part.path)} target="_blank" rel="noopener noreferrer" data-kanban-file-link={part.path}>
       {code}
     </a>
+  );
+}
+
+/** A line about the work: short, it is a line; long, it is a list of its facts. */
+export function Points({ text }: { readonly text: string }) {
+  const all = points(text);
+  if (all.length === 1) return <Inline text={text} />;
+  return (
+    <ul className={styles.points}>
+      {all.map((p, i) => (
+        <li key={i}>
+          <Inline text={p} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

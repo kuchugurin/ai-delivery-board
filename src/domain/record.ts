@@ -250,3 +250,41 @@ export function commitMessageOf(text: string | null): string | null {
   for (const m of text.matchAll(/^```commit[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/gm)) last = (m[1] ?? '').trim();
   return last === '' ? null : last;
 }
+
+/** About one row of the card window: what is shorter is read at one look and needs no list. */
+const ONE_LOOK = 80;
+/** A full stop after these ends no sentence: an initial, "т. е.", the number of a step. */
+const NO_END = /(?:^|[\s("])(?:\p{L}{1,2}|\d{1,2})$/u;
+
+/**
+ * A long line about the work, such as `state` or `next`, as separate points: agents write several facts into it, one after another.
+ * The words stay as they are. What stands in brackets or quotes is not taken apart.
+ */
+export function points(text: string): string[] {
+  const line = text.trim().replace(/\s+/g, ' ');
+  if (line.length <= ONE_LOOK) return [line];
+  const count = (c: string) => line.split(c).length - 1;
+  // A bracket or a quote somebody forgot to close must not glue the rest together.
+  const brackets = count('(') === count(')');
+  const quotes = count('"') % 2 === 0;
+  const out: string[] = [];
+  let from = 0;
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"' && quotes) quoted = !quoted;
+    if (c === '(' && brackets) depth++;
+    if (c === ')' && brackets) depth--;
+    if (quoted || depth > 0 || line[i + 1] !== ' ') continue;
+    // The stop of a sentence that ends with a quote stands before the closing quote or after it.
+    const stop = c === '.' || c === '!' || c === '?' || (c === '"' && /[.!?]/.test(line[i - 1] ?? ''));
+    const sentence = stop && /^ ["(]?\p{Lu}/u.test(line.slice(i + 1)) && !(c === '.' && NO_END.test(line.slice(from, i)));
+    if (c !== ';' && !sentence) continue;
+    out.push(line.slice(from, c === ';' ? i : i + 1));
+    from = i + 2;
+  }
+  out.push(line.slice(from));
+  const said = out.map((p) => p.trim()).filter((p) => p !== '');
+  return said.length < 2 ? [line] : said.map((p) => p.replace(/(?<!\.)[.;]$/, ''));
+}

@@ -8,6 +8,13 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 
 To update: `git pull && npm ci`, then start the board again. Boards of an older schema are upgraded when they are read.
 
+## Unreleased
+
+**What is new**
+
+- **State and Next are read at a glance**: a long line is shown as a list of its facts, also on the cards you already have. Agents are told
+  to write one short sentence there and to keep the rest in the record.
+
 ## 0.3.0
 
 **What you need to do**

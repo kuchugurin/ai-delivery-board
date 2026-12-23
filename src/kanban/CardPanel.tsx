@@ -22,7 +22,7 @@ import { PANEL_MAX, PANEL_MIN, PANEL_WIDTH, centred, inside, widthOf } from './g
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import type { KanbanDialog } from './KanbanProvider';
-import { Inline, RecordView } from './RecordView';
+import { Inline, Points, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
 const WIDTH_KEY = 'kanban-card-width';
@@ -305,7 +305,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
               <tr data-prose="">
                 <th scope="row">{t('State', 'Состояние')}</th>
                 <td colSpan={3}>
-                  <Inline text={card.state} />
+                  <Points text={card.state} />
                 </td>
               </tr>
             ) : null}
@@ -313,7 +313,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
               <tr data-prose="">
                 <th scope="row">{t('Next', 'Что дальше')}</th>
                 <td colSpan={3}>
-                  <Inline text={card.next} />
+                  <Points text={card.next} />
                 </td>
               </tr>
             ) : null}

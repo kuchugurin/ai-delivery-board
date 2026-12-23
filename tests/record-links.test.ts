@@ -1,7 +1,7 @@
 // Links in the card record: a task number opens its card, a path in `code` opens a project file, and the addresses to
 // check are collected for the card on the board.
 import { describe, expect, it } from 'vitest';
-import { cardIdOf, checkAddressesOf, projectFileOf, recordBlocks, recordInline } from '../src/domain/record';
+import { cardIdOf, checkAddressesOf, points, projectFileOf, recordBlocks, recordInline } from '../src/domain/record';
 
 describe('a task number in a record links to its card', () => {
   it('t_<project>_<N> is card K-<N> of that project; K-<N> is on this board; the number is padded to three digits', () => {
@@ -74,5 +74,30 @@ describe.each([
 
   it('a section without a "where" gives no addresses', () => {
     expect(checkAddressesOf({ record: `**${heading}** http://127.0.0.1:3000/cart` })).toEqual([]);
+  });
+});
+
+describe('a long line about the work is shown as its points', () => {
+  it('by semicolons and by sentences; a short one stays a line', () => {
+    expect(points('Images are lazy; fonts are next')).toEqual(['Images are lazy; fonts are next']);
+    expect(points('Stage 3 is done: the letter and the reason stand in the row; tests 669 of 669; commit 6b59312 is pushed. The record waits for a signature.')).toEqual([
+      'Stage 3 is done: the letter and the reason stand in the row',
+      'tests 669 of 669',
+      'commit 6b59312 is pushed',
+      'The record waits for a signature',
+    ]);
+  });
+
+  it('brackets and quotes are not taken apart, and one left open does not glue the rest', () => {
+    expect(points('Three sources are read (orders; returns; stock. All of them), and the page says "wait; loading. Please". Next is the export.')).toEqual([
+      'Three sources are read (orders; returns; stock. All of them), and the page says "wait; loading. Please"',
+      'Next is the export',
+    ]);
+    expect(points('The page is ready for the review of the whole team (see the list; the tests pass on every machine')).toHaveLength(2);
+  });
+
+  it('an address, a file, a date and an initial end nothing', () => {
+    const line = 'Look at http://localhost:5173/list?tab=a.b and e2e/words.py as of 16.12.2026 Friday with A. Smith and i. e. Everybody';
+    expect(points(line)).toEqual([line]);
   });
 });

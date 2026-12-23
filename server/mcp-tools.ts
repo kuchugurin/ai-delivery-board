@@ -120,13 +120,15 @@ const ACCEPTANCE: Record<AcceptMode, string> = {
 
 /** More criteria than this on one card, and the agent is told to propose a split. Nothing is refused. */
 const MANY_CRITERIA = 7;
+/** `state` and `next` are read at one look: about two rows of the card window. */
+const SHORT_LINE = 140;
 
 const HOW = [
   'One piece of work is one card. Look for it with list_cards; if there is none, create it. Work starts with acceptance criteria.',
   `Criteria are results the human can check without reading the code, usually 3 to ${MANY_CRITERIA}; one is enough for a trivial card. More than ${MANY_CRITERIA} is mostly two or three cards in one: propose the split and let the human decide. What holds for every task (security rules, linters, docs up to date) is not a criterion: it belongs in the instructions of the project and in its automatic checks.`,
   'Take a card into work: move_card to build, or take_card if it already stands where you need it. You get a claim: pass it in every write to this card. While you hold a card, other agents cannot change it, and it frees itself in verify. A card marked `taken` belongs to another agent, so choose another one; unless you took it earlier in this conversation: then go on with your claim.',
   'Other agents may work in the same folder. Stage only your own files, by name; do not use `git add -A`, stash, reset or switch the branch under them. If start shows cards taken by others, work in a git worktree of your own: this board is reached by its address from any folder.',
-  'Keep `state` (what is true now) and `next` (what comes next) current with update_card.',
+  `Keep \`state\` (what is true now) and \`next\` (whose move it is and what to do) current with update_card. The human reads them at a glance: one short sentence each, up to ${SHORT_LINE} characters. Do not collect facts there: what a check showed stands at its criterion; commits, commands, addresses, decisions and quotes go into the record.`,
   'If get_card lists documents, call prepare_artifacts and fill the files in before build or release. Write what is true, no filler; ask what you do not know.',
   'Check a criterion only after you verified it, and say in `results` what you got: "287 of 287", not "done". If it does not hold, mark it with `fail`. If you could not check it, leave it open and say why in `results`: "not checked" is an honest answer.',
   'If your own check is not enough for a criterion, mark it with needs_other_agent (tests, code) or needs_human (looks, meaning). Whoever did the work does not check it then. If the human asks you to check the work of another agent, do it while the card stands in verify and do not take the card: check or fail its criteria, and send it back with a reason if something has to be redone.',
@@ -242,7 +244,7 @@ const picked = (a: Args): Json => Object.fromEntries(FIELDS.filter((k) => a[k] !
 const create: Run = (who, a) => {
   const card = { ...picked(a), criteria: a.criteria ?? [], ...(a.record === undefined ? {} : { record: a.record }) };
   const { result } = write(who, { action: 'create', base: undefined }, (board, gate) => createCard(board, card, now(), gate));
-  return { created: row(result), rev: revOf(result), ...tooMany(result), documents: artifactsOf(who.store.projectDir(who.tenant), result).map((x) => `${result.docs}${x.file}`) };
+  return { created: row(result), rev: revOf(result), ...advise([...tooMany(result), ...tooLong(a)]), documents: artifactsOf(who.store.projectDir(who.tenant), result).map((x) => `${result.docs}${x.file}`) };
 };
 
 /**
@@ -286,10 +288,18 @@ function criteriaOf(card: Pick<Card, 'id' | 'criteria'>, a: Args): Said[] | unde
 }
 
 /** Said when the list is written, not later: a card in work is not split because it is long. */
-const tooMany = (card: Card): Json =>
+const tooMany = (card: Card): string[] =>
   card.criteria.length > MANY_CRITERIA
-    ? { advice: `${card.criteria.length} criteria are a lot for one card. Take out what holds for every task, and if there are still more than ${MANY_CRITERIA}, propose to the human how to split the card. The human decides.` }
-    : {};
+    ? [`${card.criteria.length} criteria are a lot for one card. Take out what holds for every task, and if there are still more than ${MANY_CRITERIA}, propose to the human how to split the card. The human decides.`]
+    : [];
+
+/** Only about what was sent now. The words are saved as they are. */
+const tooLong = (a: Args): string[] =>
+  (['state', 'next'] as const)
+    .filter((k) => typeof a[k] === 'string' && a[k].length > SHORT_LINE)
+    .map((k) => `${k} is ${String(a[k]).length} characters long, and the human reads it at a glance. Shorten it to one sentence, up to ${SHORT_LINE}, and move the rest into the record with append_to_record.`);
+
+const advise = (said: readonly string[]): Json => (said.length === 0 ? {} : { advice: said.join(' ') });
 
 /** The key goes back with every write: after a long talk it is easier to find near the end. */
 const claimed = (claim: string | null): Json => (claim === null ? {} : { claim });
@@ -307,7 +317,7 @@ const update: Run = (who, a) => {
     if (Object.keys(patch).length === 0) throw new Refusal('nothing_to_change', t('Name at least one field to change.', 'Назовите хотя бы одно поле, которое меняете.'), 400);
     return updateCard(board, id, patch, now(), gate);
   });
-  return { updated: row(result), rev: revOf(result), ...(a.criteria === undefined && a.add_criteria === undefined ? {} : tooMany(result)), ...claimed(claim) };
+  return { updated: row(result), rev: revOf(result), ...advise([...(a.criteria === undefined && a.add_criteria === undefined ? [] : tooMany(result)), ...tooLong(a)]), ...claimed(claim) };
 };
 
 const move: Run = (who, a) => {
@@ -366,8 +376,8 @@ const CARD_FIELDS = {
   data_class: str('The most sensitive data the work touches. An agent can only raise it', DATA_CLASSES.map((x) => x.id)),
   ok_owner: str('Who accepts the work'),
   section: str(`Topic of the backlog. Take one from sections of start; a new one is a short topic, up to ${LIMITS.newSection} characters, without dates, reasons or quotes: those go into the record`),
-  state: str('What is true about the work now, one line'),
-  next: str('What comes next, one line'),
+  state: str(`What is true about the work now, one short sentence, up to ${SHORT_LINE} characters. No test output, commits or quotes: those go into the record`),
+  next: str(`Whose move it is and what to do, one short sentence, up to ${SHORT_LINE} characters. Where to look and what to run goes into "How to check" of the record`),
   estimate_tokens: int('Expected spend in tokens. 0 removes the estimate', 0, 1_000_000_000_000),
   pull_requests: numbers('Numbers of the pull requests of this card on GitHub, the whole list. Not needed when the card id is in the title or the branch'),
   fixes: str('Id of the card whose defect this one repairs, such as K-012. An empty string removes it'),

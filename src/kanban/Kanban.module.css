@@ -551,6 +551,20 @@
     list-style: none;
   }
 
+  /* The facts of a long line about the work, one under another. */
+  .points {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-50);
+    margin: 0;
+    padding-inline-start: var(--space-200);
+    list-style: disc;
+  }
+
+  .points > li::marker {
+    color: var(--semantic-color-text-muted);
+  }
+
   .pullList [data-trouble] {
     color: var(--semantic-color-status-warning-fg);
   }

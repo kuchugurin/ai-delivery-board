@@ -325,6 +325,18 @@ describe('the tools', () => {
     expect((await tool('start')).how_to_work.join(' ')).toMatch(/usually 3 to 7/);
   });
 
+  it('a long state or next: it is saved as sent, and the agent is told to shorten it', async () => {
+    await tool('create_card', { title: 'x', criteria: ['a'], state: 'Two screens are done, the third is in work' });
+    const long = 'Tests pass, commit 1234567; '.repeat(8).trim();
+    const { advice } = await tool('update_card', { card: 'K-001', state: long, next: 'Look at the third screen' });
+    expect(advice).toMatch(new RegExp(`^state is ${long.length} characters long`));
+    expect(advice).not.toMatch(/next is/);
+    expect((await tool('get_card', { card: 'K-001' })).state).toBe(long);
+    // Only about what is sent now: another write is not a reason to repeat it.
+    expect((await tool('update_card', { card: 'K-001', next: 'Look at it' })).advice).toBeUndefined();
+    expect((await tool('create_card', { title: 'y', next: long })).advice).toMatch(/^next is/);
+  });
+
   it('a card tells the agent what it was expected to cost, and prices that cannot be read do not stop the work', async () => {
     await tool('create_card', { title: 'x', criteria: ['a'], estimate_tokens: 40_000_000 });
     await tool('move_card', { card: 'K-001', stage: 'build' });

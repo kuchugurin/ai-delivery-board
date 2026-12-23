@@ -62,8 +62,8 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `ok_owner` | string up to 100 | who says OK |
 | `date` | `YYYY-MM-DD` | card date |
 | `stage` | stage | see section 5 |
-| `state` | string up to 500 | what is true about the work now |
-| `next` | string up to 500 | what comes next |
+| `state` | string up to 500 | what is true about the work now, one short sentence. The page shows a long one as a list of its facts |
+| `next` | string up to 500 | whose move it is and what to do; shown the same way |
 | `section` | string up to 120 | backlog topic. The API refuses a new name over 40 characters; a name that is already on the board or in the archive stays valid |
 | `record` | text up to 50,000 | the task record in sections (section 8), with the commit message in a ` ```commit ` block |
 | `source` | `null` or `{system, ref}` | where it was imported from; set on creation, never changed |
