@@ -1,4 +1,4 @@
-// The card window: on the right, over a board that keeps working; it can be moved and resized. It opens at the right edge every
+// The card window: in the middle, over a board that keeps working; it can be moved and resized. It opens in the middle every
 // time, whatever has happened to the size of the browser meanwhile, and keeps the width the person gave it. Its header has the number and
 // the icons, its body is tables: the facts, the acceptance criteria, the artifacts, the costs, the commit of an accepted
 // card, and the task record.
@@ -6,18 +6,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { CtbButton, CtbCheckbox, CtbIconButton, CtbSelect, CtbServicePanel, CtbTextField } from '../design-system';
 import type { CtbWindowGeometry } from '../design-system';
-import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, hasCriteria, moveRefusal } from '../domain/board';
-import type { Board, Card, StageId } from '../domain/board';
+import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, checkerTitle, hasCriteria, moveRefusal } from '../domain/board';
+import type { Board, Card, Criterion, StageId } from '../domain/board';
 import { returnsOf } from '../domain/insights';
 import type { BoardMeta, GitView } from '../api/client';
 import { ago, holderName, pullTrouble, pullWords } from './pulls';
 import { t } from '../i18n';
 import { inStage } from './age';
 import { ArtifactsBlock } from './ArtifactsBlock';
+import { CheckerRow } from './CheckerRow';
 import { CardForm } from './CardForm';
 import { CommitBlock } from './CommitBlock';
 import { EconomicsBlock } from './EconomicsBlock';
-import { PANEL_MAX, PANEL_MIN, PANEL_WIDTH, docked, inside, widthOf } from './geometry';
+import { PANEL_MAX, PANEL_MIN, PANEL_WIDTH, centred, inside, widthOf } from './geometry';
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import type { KanbanDialog } from './KanbanProvider';
@@ -35,7 +36,7 @@ function storedWidth(): number {
 }
 const areaNow = () => ({ width: window.innerWidth, height: window.innerHeight });
 
-/** Place and size of the window. `placed` lasts until the window is closed: the next one opens at the right again. */
+/** Place and size of the window. `placed` lasts until the window is closed: the next one opens in the middle again. */
 function useGeometry(isOpen: boolean) {
   const [area, setArea] = useState(areaNow);
   const [width, setWidth] = useState(storedWidth);
@@ -48,7 +49,7 @@ function useGeometry(isOpen: boolean) {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const geometry = placed === null ? docked(area, width) : inside(area, placed);
+  const geometry = placed === null ? centred(area, width) : inside(area, placed);
   const place = (next: CtbWindowGeometry) => {
     setPlaced(next);
     if (next.width === geometry.width) return;
@@ -182,6 +183,22 @@ export function CardPanel() {
   );
 }
 
+/** What was got on a criterion and by whom; who is to check an open one, when they differ (`apart`). Nothing to say means no line. */
+function CriterionNote({ criterion: c, apart }: { readonly criterion: Criterion; readonly apart: boolean }) {
+  const who = c.checked_by === undefined ? null : c.checked_by === null ? t('a human', 'человек') : c.checked_by || t('an agent without a name', 'агент без имени');
+  const parts = [
+    c.failed ? t('does not hold', 'не выполнен') : null,
+    c.result ?? null,
+    who === null ? null : c.done || c.failed ? t(`checked by ${who}`, `проверил: ${who}`) : t(`written by ${who}`, `записал: ${who}`),
+    apart && !c.done && c.check_by !== undefined ? t(`to be checked by: ${checkerTitle(c.check_by).toLowerCase()}`, `проверяет: ${checkerTitle(c.check_by).toLowerCase()}`) : null,
+  ].filter((x) => x !== null);
+  return parts.length === 0 ? null : (
+    <p className={styles.criterionNote} data-kanban-criterion-note="">
+      {parts.join(' · ')}
+    </p>
+  );
+}
+
 interface CardViewProps {
   readonly card: Card;
   readonly board: Board;
@@ -213,18 +230,25 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
   const done = card.criteria.filter((c) => c.done).length;
   const held = claims[card.id];
   const requests = pulls?.cards[card.id] ?? [];
+  const fixedBy = [...board.cards, ...board.archive].filter((c) => c.fixes === card.id).map((c) => c.id);
 
   return (
     <div className={styles.panel} data-kanban-panel={card.id}>
       <header className={styles.viewHead}>
         <h2 className={styles.viewTitle}>{card.title}</h2>
 
-        {/* The facts: label on the left, value on the right. Prose comes last. */}
+        {/* The facts, in the order of the form: where the work is and what is next, then the short ones in pairs, then its links. */}
         <table className={`${styles.grid} ${styles.sheet}`} aria-label={t('Card', 'Карточка')}>
+          <colgroup>
+            <col className={styles.sheetLabel} />
+            <col />
+            <col className={styles.sheetLabel} />
+            <col />
+          </colgroup>
           <tbody>
             <tr>
               <th scope="row">{t('Stage', 'Стадия')}</th>
-              <td>
+              <td colSpan={3}>
                 <span className={styles.stageCell}>
                   <span className={styles.stagePick}>
                   <CtbSelect
@@ -246,7 +270,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
             {held ? (
               <tr data-kanban-held="">
                 <th scope="row">{t('At work', 'В работе у')}</th>
-                <td>
+                <td colSpan={3}>
                   <span className={styles.stageCell}>
                     <span>{holderName(held)}</span>
                     <span className={styles.factNote}>{t(`last write ${ago(held.last_write)}`, `последняя запись ${ago(held.last_write)}`)}</span>
@@ -260,7 +284,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
             {requests.length > 0 || (pulls?.problem && card.stage === 'verify') ? (
               <tr data-kanban-pulls="">
                 <th scope="row">Pull request</th>
-                <td>
+                <td colSpan={3}>
                   <ul className={styles.pullList}>
                     {requests.map((p) => (
                       <li key={p.number}>
@@ -277,32 +301,26 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
                 </td>
               </tr>
             ) : null}
-            <tr>
-              <th scope="row">{t('Task size', 'Размер задачи')}</th>
-              <td>{trackTitle(card.track)}</td>
-            </tr>
-            <tr>
-              <th scope="row">{t('Data class', 'Класс данных')}</th>
-              <td data-tone={SENSITIVE_DATA_CLASSES.includes(card.data_class) ? 'warning' : undefined}>{dataClassTitle(card.data_class)}</td>
-            </tr>
-            <tr>
-              <th scope="row">{t('Section', 'Раздел')}</th>
-              <td>{card.section || <span className={styles.factNote}>-</span>}</td>
-            </tr>
-            <tr>
-              <th scope="row">{t('Who says OK', 'Владелец "ок"')}</th>
-              <td>{card.ok_owner || <span className={styles.factNote}>-</span>}</td>
-            </tr>
-            {said === null ? null : (
-              <tr data-prose="" data-kanban-accepted-word="">
-                <th scope="row">{t('Accepted by an agent, quoting', 'Принял агент, со слов')}</th>
-                <td>{said}</td>
+            {card.state ? (
+              <tr data-prose="">
+                <th scope="row">{t('State', 'Состояние')}</th>
+                <td colSpan={3}>
+                  <Inline text={card.state} />
+                </td>
               </tr>
-            )}
+            ) : null}
+            {card.next ? (
+              <tr data-prose="">
+                <th scope="row">{t('Next', 'Что дальше')}</th>
+                <td colSpan={3}>
+                  <Inline text={card.next} />
+                </td>
+              </tr>
+            ) : null}
             {returns.length === 0 ? null : (
               <tr data-prose="" data-kanban-returns="">
                 <th scope="row">{t('Sent back', 'Возвращали')}</th>
-                <td>
+                <td colSpan={3}>
                   <ul className={styles.pullList}>
                     {explained.map((r) => (
                       <li key={r.at + r.to}>
@@ -318,38 +336,54 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
                 </td>
               </tr>
             )}
-            <tr>
+            <tr data-pair="">
+              <th scope="row">{t('Task size', 'Размер задачи')}</th>
+              <td>{trackTitle(card.track)}</td>
+              <th scope="row">{t('Data class', 'Класс данных')}</th>
+              <td data-tone={SENSITIVE_DATA_CLASSES.includes(card.data_class) ? 'warning' : undefined}>{dataClassTitle(card.data_class)}</td>
+            </tr>
+            <tr data-pair="">
+              <th scope="row">{t('Section', 'Раздел')}</th>
+              <td>{card.section || <span className={styles.factNote}>-</span>}</td>
               <th scope="row">{t('Date', 'Дата')}</th>
               <td>{formatDate(card.date)}</td>
             </tr>
-            <tr>
+            <tr data-pair="">
+              <th scope="row">{t('Who says OK', 'Владелец "ок"')}</th>
+              <td>{card.ok_owner || <span className={styles.factNote}>-</span>}</td>
               <th scope="row">{t('Documents', 'Документы')}</th>
               <td>
                 {card.docs}
                 {docsExist ? null : <span className={styles.factNote}> · {t('no folder yet', 'папки нет')}</span>}
               </td>
             </tr>
+            {card.fixes ? (
+              <tr data-kanban-fixes="">
+                <th scope="row">{t('Fixes', 'Что исправляет')}</th>
+                <td colSpan={3}>
+                  <Inline text={card.fixes} />
+                </td>
+              </tr>
+            ) : null}
+            {fixedBy.length > 0 ? (
+              <tr data-kanban-fixed-by="">
+                <th scope="row">{t('Fixed in', 'Исправления')}</th>
+                <td colSpan={3}>
+                  <Inline text={fixedBy.join(', ')} />
+                </td>
+              </tr>
+            ) : null}
+            {said === null ? null : (
+              <tr data-prose="" data-kanban-accepted-word="">
+                <th scope="row">{t('Accepted by an agent, quoting', 'Принял агент, со слов')}</th>
+                <td colSpan={3}>{said}</td>
+              </tr>
+            )}
             {card.source ? (
               <tr>
                 <th scope="row">{t('Imported from', 'Перенесена из')}</th>
-                <td>
+                <td colSpan={3}>
                   {card.source.system}: {card.source.ref}
-                </td>
-              </tr>
-            ) : null}
-            {card.state ? (
-              <tr data-prose="">
-                <th scope="row">{t('State', 'Состояние')}</th>
-                <td>
-                  <Inline text={card.state} />
-                </td>
-              </tr>
-            ) : null}
-            {card.next ? (
-              <tr data-prose="">
-                <th scope="row">{t('Next', 'Что дальше')}</th>
-                <td>
-                  <Inline text={card.next} />
                 </td>
               </tr>
             ) : null}
@@ -395,22 +429,26 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
         {hasCriteria(card) ? (
           <div className={styles.criteriaList}>
             {card.criteria.map((c, i) => (
-              <CtbCheckbox
-                key={i}
-                isSelected={c.done}
-                isDisabled={saving}
-                onChange={(next) => void updateCard(card.id, { criteria: card.criteria.map((x, j) => (j === i ? { ...x, done: next } : x)) }).then(report)}
-              >
-                {c.text}
-              </CtbCheckbox>
+              <div key={i} className={styles.criterionView} data-failed={c.failed ? '' : undefined}>
+                <CtbCheckbox
+                  isSelected={c.done}
+                  isDisabled={saving}
+                  // Only the marks are sent: the old result does not stay under a new mark.
+                  onChange={(next) => void updateCard(card.id, { criteria: card.criteria.map((x, j) => ({ text: x.text, done: j === i ? next : x.done })) }).then(report)}
+                >
+                  {c.text}
+                </CtbCheckbox>
+                <CriterionNote criterion={c} apart={card.criteria.some((x) => x.check_by !== c.check_by)} />
+              </div>
             ))}
+            {accepted ? null : <CheckerRow card={card} onAnswer={report} />}
           </div>
         ) : (
           <p className={styles.gateNote}>{t('No criteria, so the card will not leave Inbox. Add them with the pencil above.', 'Критериев нет - карточка не уйдёт дальше Inbox. Добавить - карандашом вверху окна.')}</p>
         )}
       </section>
 
-      {meta?.artifacts[card.id] ? <ArtifactsBlock key={`artifacts-${card.id}`} id={card.id} artifacts={meta.artifacts[card.id]} /> : null}
+      {meta?.artifacts[card.id] ? <ArtifactsBlock key={`artifacts-${card.id}`} card={card} artifacts={meta.artifacts[card.id]} /> : null}
 
       <EconomicsBlock data={economics?.cards.find((c) => c.id === card.id) ?? null} config={economics?.config ?? null} error={economicsError} />
 

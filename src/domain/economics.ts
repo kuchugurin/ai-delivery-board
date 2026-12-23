@@ -8,12 +8,13 @@
 //   - PRICES AND BILLING: the board's `config/economics.json`: the price per 1M tokens by model, and the billing rules
 //     (subscription or API). A subscription does not pay per token; for it the board shows the API price for comparison.
 //   - FORECAST: the median of accepted cards on the same track; an estimate can also be set by hand (`estimate_tokens`).
+//     When a card enters Build for the first time, the board writes its forecast on it, to be held against the actual spend.
 //
 // The file formats are snake_case, like the board: they are a contract with the projects (docs/DATA-CONTRACT.md §12).
 
 import { locale, t } from '../i18n/index.ts';
 import { ACCEPTED_STAGES, localIso } from './board.ts';
-import type { Board, Card, ShelvedCard, TrackId } from './board.ts';
+import type { Board, Card, ForecastSpan, SavedForecast, ShelvedCard, TrackId } from './board.ts';
 
 // ---------------------------------------------------------------------------------------------- tokens and prices
 
@@ -346,6 +347,8 @@ export const MIN_HISTORY = 3;
 export const DEFAULT_MIX: Readonly<Tokens> = { input: 0.0001, cache_write_5m: 0, cache_write_1h: 0.0066, cache_read: 0.9902, output: 0.0031 };
 
 export type ForecastBasis =
+  /** What was written on the card when its work started. */
+  | 'saved'
   /** The median of accepted cards on the same track, most of whose tokens are this agent's. */
   | 'agent_track'
   /** The median of accepted cards on the same track, all agents. */
@@ -356,6 +359,7 @@ export type ForecastBasis =
   | 'manual';
 
 export const BASIS_TITLES: Readonly<Record<ForecastBasis, string>> = {
+  get saved() { return t('as it was when the work started', 'каким он был в начале работы'); },
   get agent_track() { return t("from this agent's tasks of the same size", 'по задачам этого агента того же размера'); },
   get track() { return t("from all agents' tasks of the same size", 'по задачам того же размера у всех агентов'); },
   get all() { return t('from tasks of every size', 'по задачам всех размеров'); },
@@ -369,6 +373,9 @@ export interface AgentForecast {
   /** How many accepted cards the median is based on (0 for an estimate set by hand). */
   readonly history: number;
   readonly api_usd: number | null;
+  /** The middle half of the cards behind the median lies between these two; `null` when there are too few of them. */
+  readonly low_usd: number | null;
+  readonly high_usd: number | null;
   readonly paid_usd: number | null;
 }
 
@@ -388,6 +395,23 @@ export function median(xs: number[]): number {
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
+
+/** The value below which this part of the list lies. Never outside the list. */
+function quantile(xs: readonly number[], part: number): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const at = (s.length - 1) * part;
+  const below = s[Math.floor(at)];
+  const above = s[Math.ceil(at)];
+  return below + (above - below) * (at - Math.floor(at));
+}
+
+/** The median and the middle half around it: a quarter of the list is below `low`, a quarter above `high`. */
+function spanOf(xs: number[]): ForecastSpan {
+  const enough = xs.length >= MIN_HISTORY;
+  return { about: median(xs), low: enough ? quantile(xs, 0.25) : null, high: enough ? quantile(xs, 0.75) : null };
+}
+
+const mapSpan = (s: ForecastSpan, f: (n: number) => number): ForecastSpan => ({ about: f(s.about), low: s.low === null ? null : f(s.low), high: s.high === null ? null : f(s.high) });
 
 /** A card in the middle of the list: the median of the totals, split the way the whole list is. A median of each kind on its own could be below every card. */
 const typical = (list: Tokens[]): Tokens => scale(mixOf(list), median(list.map(totalTokens)));
@@ -422,21 +446,53 @@ function didMost(spend: Spend, agent: AgentProfile): boolean {
 function forecastFor(card: Card, agent: AgentProfile, history: HistoryCard[], config: EconomicsConfig): AgentForecast | null {
   const sameTrack = history.filter((h) => h.track === card.track);
   const price = config.models[agent.model];
-  const priced = (tokens: Tokens, basis: ForecastBasis, n: number): AgentForecast => {
+  const priced = (tokens: Tokens, basis: ForecastBasis, n: number, span: Pick<ForecastSpan, 'low' | 'high'>): AgentForecast => {
     const api = priceTokens(tokens, price);
-    return { agent: agent.id, tokens, basis, history: n, api_usd: api, paid_usd: agent.billing === 'subscription' ? 0 : api };
+    const whole = totalTokens(tokens);
+    // The same mix of kinds, so the money grows with the tokens.
+    const usd = (part: number | null) => (api === null || part === null || whole === 0 ? null : (api * part) / whole);
+    return { agent: agent.id, tokens, basis, history: n, api_usd: api, low_usd: usd(span.low), high_usd: usd(span.high), paid_usd: agent.billing === 'subscription' ? 0 : api };
   };
+  // One number for the whole card is split into kinds like the cards of its size.
+  const split = (total: number) => scale(mixOf((sameTrack.length ? sameTrack : history).map((h) => h.spend.tokens)), total);
   const estimate = card.estimate_tokens ?? null;
-  if (estimate !== null && estimate > 0) {
-    const pool = sameTrack.length ? sameTrack : history;
-    return priced(scale(mixOf(pool.map((h) => h.spend.tokens)), estimate), 'manual', 0);
-  }
+  if (estimate !== null && estimate > 0) return priced(split(estimate), 'manual', 0, { low: null, high: null });
+  if (card.forecast) return priced(split(card.forecast.tokens.about), 'saved', card.forecast.cards, card.forecast.tokens);
   const own = sameTrack.filter((h) => didMost(h.spend, agent));
-  const tokens = (list: HistoryCard[]) => typical(list.map((h) => h.spend.tokens));
-  if (own.length >= MIN_HISTORY) return priced(tokens(own), 'agent_track', own.length);
-  if (sameTrack.length >= MIN_HISTORY) return priced(tokens(sameTrack), 'track', sameTrack.length);
-  if (history.length > 0) return priced(tokens(history), 'all', history.length);
+  const from = (list: HistoryCard[], basis: ForecastBasis) => priced(typical(list.map((h) => h.spend.tokens)), basis, list.length, spanOf(list.map((h) => totalTokens(h.spend.tokens))));
+  if (own.length >= MIN_HISTORY) return from(own, 'agent_track');
+  if (sameTrack.length >= MIN_HISTORY) return from(sameTrack, 'track');
+  if (history.length > 0) return from(history, 'all');
   return null;
+}
+
+/**
+ * The forecast the card keeps from the moment its work starts. It names no agent: who finishes the card is not known yet, so it
+ * is what accepted cards of its size took, whoever made them. `null`: neither an estimate nor an accepted card with spend.
+ */
+export function forecastToSave(tenant: string, board: Board, card: Card, ledger: UsageLedger, config: EconomicsConfig, now: string): SavedForecast | null {
+  const history = historyOf(board, spendOf(ledger, config, tenant).byCard);
+  const sameTrack = history.filter((h) => h.track === card.track);
+  const own = sameTrack.length >= MIN_HISTORY;
+  const pool = own ? sameTrack : history;
+  // A card with a model of unknown price costs more than its sum says.
+  const priced = pool.filter((h) => !h.spend.unpriced);
+  const cents = (n: number) => Math.round(n * 100) / 100;
+  const estimate = card.estimate_tokens ?? 0;
+  if (estimate > 0) {
+    const tokens = priced.reduce((n, h) => n + totalTokens(h.spend.tokens), 0);
+    const usd = priced.reduce((n, h) => n + h.spend.api_usd, 0);
+    return { at: now, basis: 'manual', track: card.track, cards: 0, tokens: { about: estimate, low: null, high: null }, usd: tokens === 0 ? null : { about: cents((usd / tokens) * estimate), low: null, high: null } };
+  }
+  if (pool.length === 0) return null;
+  return {
+    at: now,
+    basis: own ? 'track' : 'all',
+    track: card.track,
+    cards: pool.length,
+    tokens: mapSpan(spanOf(pool.map((h) => totalTokens(h.spend.tokens))), Math.round),
+    usd: priced.length === 0 ? null : mapSpan(spanOf(priced.map((h) => h.spend.api_usd)), cents),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------- project report
@@ -454,6 +510,8 @@ export interface CardEconomics {
   readonly estimate_tokens: number | null;
   /** A forecast for every connected agent. Empty when there is neither history nor an estimate. */
   readonly forecast: AgentForecast[];
+  /** The forecast the card has kept since its work started; `null` when there was none to keep. */
+  readonly saved: SavedForecast | null;
 }
 
 export interface TrackStat {
@@ -509,6 +567,13 @@ function weeksOf(ledger: UsageLedger, config: EconomicsConfig): WeekSpend[] {
 /** A card with spend joins the forecast history once it is accepted: Release, Retro or the archive. */
 export const isAccepted = (place: string) => place === 'archive' || ACCEPTED_STAGES.includes(place as Card['stage']);
 
+/** Accepted cards with spend: what forecasts are made from. */
+const historyOf = (board: Board, spend: ReadonlyMap<string, Spend>): HistoryCard[] =>
+  [...board.cards.filter((c) => isAccepted(c.stage)), ...board.archive].flatMap((c) => {
+    const s = spend.get(c.id);
+    return s && totalTokens(s.tokens) > 0 ? [{ track: c.track, spend: s }] : [];
+  });
+
 export function economicsReport(tenant: string, board: Board, ledger: UsageLedger, config: EconomicsConfig): EconomicsReport {
   const { byCard: spend, total } = spendOf(ledger, config, tenant);
   const all: Array<{ card: Card | ShelvedCard; place: string }> = [
@@ -516,9 +581,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     ...board.archive.map((c) => ({ card: c as Card, place: 'archive' })),
     ...board.trash.map((c) => ({ card: c as Card, place: 'trash' })),
   ];
-  const history: HistoryCard[] = all
-    .filter(({ card, place }) => isAccepted(place) && totalTokens(spend.get(card.id)?.tokens ?? zeroTokens()) > 0)
-    .map(({ card }) => ({ track: card.track, spend: spend.get(card.id) as Spend }));
+  const history = historyOf(board, spend);
 
   const cards: CardEconomics[] = all.map(({ card, place }) => ({
     id: card.id,
@@ -531,11 +594,12 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     actual: spend.get(card.id) ?? emptySpend(),
     estimate_tokens: card.estimate_tokens ?? null,
     forecast: isAccepted(place) || place === 'trash' ? [] : config.agents.map((a) => forecastFor(card, a, history, config)).filter((f): f is AgentForecast => f !== null),
+    saved: card.forecast ?? null,
   }));
   // Spend on ids that are no longer on the board (deleted): the money is gone, so it is shown.
   const known = new Set(all.map((x) => x.card.id));
   for (const [id, s] of spend) {
-    if (id !== '' && !known.has(id)) cards.push({ id, title: '', section: '', track: 'small', accepted_at: null, place: null, actual: s, estimate_tokens: null, forecast: [] });
+    if (id !== '' && !known.has(id)) cards.push({ id, title: '', section: '', track: 'small', accepted_at: null, place: null, actual: s, estimate_tokens: null, forecast: [], saved: null });
   }
 
   const tracks: TrackStat[] = (['trivial', 'small', 'full'] as const).map((track) => {
@@ -576,5 +640,38 @@ export function formatUsd(v: number | null): string {
 
 /** For a glance: "$1,137", "$14", "$0.40": cents only where there is nothing else. */
 export const formatUsdShort = (v: number | null): string => (v === null || (v > 0 && v < 1) ? formatUsd(v) : `$${v.toLocaleString(locale(), { maximumFractionDigits: 0 })}`);
+
+/** A forecast is not known to the cent: two digits are all it can promise. "$14", "$1.5", "$0.40", "$1,100". */
+export const formatUsdAbout = (v: number | null): string => (v === null ? formatUsd(v) : roughly(v, v));
+
+/** Rounded the way `scale` would be, so that both ends of a range are equally rough. */
+function roughly(v: number, scale: number): string {
+  if (scale < 1) return formatUsd(v);
+  const step = scale < 3 ? 0.1 : scale < 100 ? 1 : 10 ** (Math.floor(Math.log10(scale)) - 1);
+  return `$${(Math.round(v / step) * step).toLocaleString(locale(), { maximumFractionDigits: 1 })}`;
+}
+
+/** "$8-23"; `null` when there is no range to speak of. */
+export function formatUsdRange(low: number | null, high: number | null): string | null {
+  if (low === null || high === null) return null;
+  const [from, to] = [roughly(low, high), roughly(high, high)];
+  return from === to ? from : `${from}-${to.replace('$', '')}`;
+}
+
+/** What came out against what was usual; `null` when the two cannot be compared. */
+export function againstSaved(f: SavedForecast, actual: Pick<Spend, 'tokens' | 'api_usd' | 'unpriced'>): 'below' | 'usual' | 'above' | null {
+  const money = f.usd !== null && !actual.unpriced;
+  const { low, high } = money && f.usd ? f.usd : f.tokens;
+  const spent = money ? actual.api_usd : totalTokens(actual.tokens);
+  if (low === null || high === null || spent === 0) return null;
+  return spent < low ? 'below' : spent > high ? 'above' : 'usual';
+}
+
+/** "about $14, usually $8-23": a forecast in one phrase, in tokens when it has no price. */
+export function forecastPhrase(f: Pick<SavedForecast, 'tokens' | 'usd'>): string {
+  const about = f.usd ? formatUsdAbout(f.usd.about) : `${formatTokens(f.tokens.about)} ${t('tokens', 'токенов')}`;
+  const range = f.usd ? formatUsdRange(f.usd.low, f.usd.high) : null;
+  return `${t('about', 'около')} ${about}${range ? `, ${t('usually', 'обычно')} ${range}` : ''}`;
+}
 
 export const billingTitle = (b: Billing): string => (b === 'subscription' ? t('subscription', 'подписка') : 'API');

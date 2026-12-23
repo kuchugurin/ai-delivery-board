@@ -2,13 +2,15 @@
 // the rules and the activity log are the same whichever door was used.
 
 import { ACCEPTED_STAGES, Refusal, findCard, isWipStage, localIso } from '../src/domain/board.ts';
-import type { Actor, Board, Card, Gate } from '../src/domain/board.ts';
+import type { Actor, Board, Card, Gate, SavedForecast } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
-import { appendActivity, assertLogWritable } from './activity.ts';
+import { forecastToSave } from '../src/domain/economics.ts';
+import { appendActivity, assertLogWritable, isOtherAgent } from './activity.ts';
 import type { ActivityFacts, AgentIdentity } from './activity.ts';
 import { cleanTakeOver, isWork } from './claims.ts';
 import type { Claimant, Claims } from './claims.ts';
 import { finishedArtifacts, scaffoldArtifacts } from './artifacts.ts';
+import { defaultConfigPath, loadEconomicsConfig } from './economics.ts';
 import type { Store } from './store.ts';
 
 /** Who writes and where. */
@@ -24,6 +26,8 @@ export interface Writer {
   readonly conversation: string | null;
   /** The agent is told its key in every answer, so its first write to a card in Plan or Build may take the card. */
   readonly takes: boolean;
+  /** The file with the prices, for the forecast a card gets when its work starts. By default the one the Costs page uses. */
+  readonly economicsConfig?: string;
 }
 
 export const claimant = (who: Writer): Claimant => ({ by: who.agent?.name ?? null, key: who.claim, conversation: who.conversation });
@@ -31,8 +35,8 @@ export const claimant = (who: Writer): Claimant => ({ by: who.agent?.name ?? nul
 export const now = () => localIso(new Date());
 
 export const CARD_ID = /^K-\d{3,}$/;
-/** Changed by every write, so naming them in the log says nothing. */
-const NOISE = new Set(['updated_at', 'history', 'stage', 'shelf']);
+/** Changed by the board itself along with a write, so naming them in the log says nothing about the writer. */
+const NOISE = new Set(['updated_at', 'history', 'stage', 'shelf', 'forecast']);
 
 export interface Write {
   readonly action: string;
@@ -78,6 +82,15 @@ function settle(who: Writer, dir: string, id: string, from: string | null, to: s
   return mine || ((who.takes || who.conversation !== null) && isWipStage(to)) ? who.claims.take(dir, id, claimant(who)).key : null;
 }
 
+/** Prices or a spend log that cannot be read stop the forecast, not the work: the Costs page says what is wrong with them. */
+function forecastNow(who: Writer, board: Board, card: Card): SavedForecast | null {
+  try {
+    return forecastToSave(who.tenant, board, card, who.store.readUsage(who.tenant), loadEconomicsConfig(who.economicsConfig ?? defaultConfigPath()), now());
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Every write to a board goes through here: the gate is built, the command runs, the outcome lands in the activity log.
  * `claim` is the key of the card, when the writer holds it after the write.
@@ -85,7 +98,15 @@ function settle(who: Writer, dir: string, id: string, from: string | null, to: s
 export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Gate) => R): { board: Board; result: R; claim: string | null } {
   const dir = who.store.projectDir(who.tenant);
   assertLogWritable(dir);
-  const gate: Gate = { actor: who.actor, artifacts: w.card && CARD_ID.test(w.card) ? finishedArtifacts(dir, w.card) : [] };
+  const known = w.card !== undefined && CARD_ID.test(w.card) ? w.card : null;
+  const name = who.agent?.name ?? null;
+  const gate: Gate = {
+    actor: who.actor,
+    artifacts: known === null ? [] : finishedArtifacts(dir, known),
+    name,
+    isOther: () => known !== null && isOtherAgent(dir, known, name),
+    forecast: (board, card) => forecastNow(who, board, card),
+  };
   let before: { card: Card; place: string } | null = null;
   try {
     if (who.actor === 'agent' && w.card) who.claims.check(dir, w.card, claimant(who));

@@ -127,7 +127,7 @@
     --semantic-color-border-subtle: var(--color-neutral-150);
     --semantic-color-border-default: var(--color-neutral-200);
     --semantic-color-border-strong: var(--color-neutral-400);
-    --semantic-color-focus-ring: var(--color-neutral-800);
+    --semantic-color-focus-ring: var(--color-blue-500);
     --semantic-color-selection: var(--color-neutral-200);
     --semantic-color-action-primary-bg: var(--color-neutral-900);
     --semantic-color-action-primary-bg-hover: var(--color-neutral-800);

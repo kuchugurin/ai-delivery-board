@@ -97,6 +97,7 @@ const unsupported = (requested: unknown) => new McpError(CODE.version, 'Unsuppor
 interface Services {
   readonly claims: Claims;
   readonly pulls: Pulls;
+  readonly economicsConfig?: string;
 }
 
 interface Call {
@@ -125,7 +126,8 @@ async function toolCall({ store, services, tenant, req, params }: Call, client: 
   const agent = { name: own.name ?? client.name, model: turn.model ?? (typeof args.model === 'string' ? identity(args.model) : null) ?? own.model, session: conversation ?? client.session };
   // The session of a connection is not a conversation: one opencode window holds several talks over one connection.
   const claim = typeof args.claim === 'string' ? identity(args.claim) : null;
-  const answer = await callTool({ store, tenant, actor: 'agent', agent, claims: services.claims, claim, conversation, takes: true }, services.pulls, String(params.name), args);
+  const prices = services.economicsConfig === undefined ? {} : { economicsConfig: services.economicsConfig };
+  const answer = await callTool({ store, tenant, actor: 'agent', agent, claims: services.claims, claim, conversation, takes: true, ...prices }, services.pulls, String(params.name), args);
   if (!answer) throw new McpError(CODE.params, `Unknown tool: ${String(params.name)}`, 200);
   return { content: [{ type: 'text', text: answer.text }], isError: answer.isError };
 }

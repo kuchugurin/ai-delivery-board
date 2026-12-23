@@ -122,7 +122,7 @@ export interface KanbanContextValue {
 
   readonly reload: () => void;
   /** Only the title is needed; the server fills in the rest. */
-  readonly createCard: (fields: Partial<CardFields> & Pick<CardFields, 'title'>) => Promise<OperationResult>;
+  readonly createCard: (fields: CardPatch & Pick<CardFields, 'title'>) => Promise<OperationResult>;
   /** `reason` is needed when the patch sends the card back (isReturn). */
   readonly updateCard: (id: string, patch: CardPatch, reason?: string) => Promise<OperationResult>;
   /** A return first asks the person for the reason; giving up on it is not a failure. */
@@ -138,8 +138,6 @@ export interface KanbanContextValue {
   /** Commit an accepted card, with the index and HEAD the window showed. */
   readonly commitCard: (id: string) => Promise<OperationResult>;
   readonly push: () => Promise<OperationResult>;
-  /** Put templates in place of the card's missing artifacts. */
-  readonly createArtifacts: (id: string) => Promise<OperationResult>;
   /** Take the card away from the agent that holds it: it crashed, or was told to stop. */
   readonly freeCard: (id: string) => Promise<OperationResult>;
   /** What the rules are checked with on this page: a human, and the card's finished artifacts. The server decides. */
@@ -543,7 +541,6 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       commitCard: (id) => write(() => api.commit(tenant, id, payload?.git.index ?? '', payload?.git.head ?? null)),
       push: () => write(() => api.push(tenant, payload?.git.head ?? null)),
       freeCard: (id) => write(() => api.freeCard(tenant, id)),
-      createArtifacts: (id) => write(() => api.createArtifacts(tenant, id)),
       gateOf: (id) => ({ actor: 'human', artifacts: (payload?.meta.artifacts[id] ?? []).filter((a) => a.state === 'ok').map((a) => a.file) }),
       economics,
       economicsError,

@@ -73,6 +73,8 @@ it('counts what has happened after the last visit: each card once, a refusal is 
 
 it('says a refusal in words, and an unknown one by its code', () => {
   expect(refusalWords('human_only')).toBe('only a human decides this');
+  expect(refusalWords('other_agent_required')).toBe('another agent has to check this criterion');
+  expect(refusalWords('result_required')).toBe('it was not said what the check gave');
   expect(refusalWords('title_too_long')).toBe('too long or too many (title_too_long)');
   expect(refusalWords('brand_new')).toBe('the board did not accept it (brand_new)');
 });

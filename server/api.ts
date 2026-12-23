@@ -114,6 +114,7 @@ const by = (ctx: Ctx): Writer => ({
   conversation: ctx.agent?.session ?? null,
   // A script that does not know about holds would lock itself out of the card it has just moved.
   takes: false,
+  ...(ctx.options.economicsConfig === undefined ? {} : { economicsConfig: ctx.options.economicsConfig }),
 });
 type Action = (ctx: Ctx) => Promise<[number, Json]>;
 
@@ -192,7 +193,7 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     new RegExp(`^${T}/cards$`),
     async (ctx) => {
       const b = await ctx.body();
-      return cardReply(ctx, 201, write(by(ctx), { action: 'create', base: version(b, ctx.query) }, (w) => createCard(w, b.card, now())));
+      return cardReply(ctx, 201, write(by(ctx), { action: 'create', base: version(b, ctx.query) }, (w, gate) => createCard(w, b.card, now(), gate)));
     },
   ],
   [

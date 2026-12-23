@@ -1,12 +1,17 @@
 // Card economics: prices, billing (subscription and API), splitting a session between cards, the forecast, the estimate.
 import { describe, expect, it } from 'vitest';
 import { Refusal, createCard, emptyBoard, moveCard, restoreCard, shelveCard, updateCard, validateBoard } from '../src/domain/board';
-import type { Board } from '../src/domain/board';
+import type { Board, Gate } from '../src/domain/board';
 import {
   MIN_HISTORY,
+  againstSaved,
   economicsReport,
+  forecastPhrase,
+  forecastToSave,
   formatTokens,
   formatUsd,
+  formatUsdAbout,
+  formatUsdRange,
   priceTokens,
   resolveBilling,
   totalTokens,
@@ -153,24 +158,25 @@ describe('splitting a session between cards', () => {
   });
 });
 
+/** A board with accepted small-track cards that have spend, and one open card. */
+function setup(accepted: number[], opts: { model?: string; harness?: UsageSession['harness'] } = {}): { b: Board; l: UsageLedger } {
+  const b = emptyBoard();
+  const sessions: UsageSession[] = [];
+  accepted.forEach((millions, i) => {
+    const c = createCard(b, { title: `done ${i}`, criteria: [{ text: 'ok', done: true }] }, NOW, HUMAN);
+    moveCard(b, c.id, 'verify', null, NOW, HUMAN);
+    moveCard(b, c.id, 'release', null, NOW, HUMAN);
+    sessions.push(
+      session(`s${i}`, [{ card: c.id, model: opts.model ?? 'opus', messages: 1, tokens: tk({ cache_read: millions * 990_000, output: millions * 10_000 }), cost_usd: null }], {
+        harness: opts.harness ?? 'claude-code',
+      }),
+    );
+  });
+  createCard(b, { title: 'open', criteria: ['ok'] }, NOW);
+  return { b, l: ledger(...sessions) };
+}
+
 describe('forecast', () => {
-  /** A board with accepted small-track cards that have spend, and one open card. */
-  function setup(accepted: number[], opts: { model?: string; harness?: UsageSession['harness'] } = {}): { b: Board; l: UsageLedger } {
-    const b = emptyBoard();
-    const sessions: UsageSession[] = [];
-    accepted.forEach((millions, i) => {
-      const c = createCard(b, { title: `done ${i}`, criteria: [{ text: 'ok', done: true }] }, NOW);
-      moveCard(b, c.id, 'verify', null, NOW, HUMAN);
-      moveCard(b, c.id, 'release', null, NOW, HUMAN);
-      sessions.push(
-        session(`s${i}`, [{ card: c.id, model: opts.model ?? 'opus', messages: 1, tokens: tk({ cache_read: millions * 990_000, output: millions * 10_000 }), cost_usd: null }], {
-          harness: opts.harness ?? 'claude-code',
-        }),
-      );
-    });
-    createCard(b, { title: 'open', criteria: ['ok'] }, NOW);
-    return { b, l: ledger(...sessions) };
-  }
   const openCard = (b: Board, l: UsageLedger) => {
     const r = economicsReport('beta', b, l, CONFIG);
     return r.cards.find((c) => c.title === 'open')!;
@@ -190,6 +196,17 @@ describe('forecast', () => {
     const cheap = f.find((x) => x.agent === 'cheap-api')!;
     expect(cheap.basis).toBe('track');
     expect(cheap.api_usd).toBeCloseTo(19.8 * 0.01 + 0.2 * 1, 6);
+  });
+
+  it('says between what the middle half of those cards lies, at the price of each agent', () => {
+    const { b, l } = setup([10, 20, 40]);
+    const per = 0.99 * 0.2 + 0.01 * 20; // dollars per million tokens with opus
+    const sub = openCard(b, l).forecast.find((x) => x.agent === 'opus-sub')!;
+    expect(sub.low_usd).toBeCloseTo(15 * per, 6);
+    expect(sub.high_usd).toBeCloseTo(30 * per, 6);
+    // Two cards show no middle half.
+    const few = setup([10, 20]);
+    expect(openCard(few.b, few.l).forecast[0]).toMatchObject({ basis: 'all', low_usd: null, high_usd: null });
   });
 
   it('a forecast is never below every card it is made from', () => {
@@ -247,6 +264,118 @@ describe('forecast', () => {
     expect(r.cards.find((c) => c.title === 'open')).toMatchObject({ place: 'trash', forecast: [] });
     expect(r.cards.find((c) => c.id === 'K-777')).toMatchObject({ place: null });
     expect(r.tracks.find((t) => t.track === 'small')).toMatchObject({ cards: 3, median_tokens: 20_000_000 });
+  });
+});
+
+describe('the forecast a card keeps', () => {
+  const LATER = '2026-11-25T09:00:00+03:00';
+  /** The gate as the server builds it. */
+  const gate = (l: UsageLedger, over: Partial<Gate> = {}): Gate => ({ ...HUMAN, forecast: (b, c) => forecastToSave('beta', b, c, l, CONFIG, NOW), ...over });
+  const open = (b: Board) => b.cards.find((c) => c.title === 'open')!;
+
+  it('is written at the first entry into Build, whoever moves the card, and says what it is made from', () => {
+    for (const actor of ['human', 'agent'] as const) {
+      const { b, l } = setup([10, 20, 30, 40, 50]);
+      moveCard(b, open(b).id, 'plan', null, NOW, gate(l, { actor }));
+      expect(open(b).forecast).toBeUndefined();
+      moveCard(b, open(b).id, 'build', null, NOW, gate(l, { actor }));
+      expect(open(b).forecast).toEqual({
+        at: NOW, basis: 'track', track: 'small', cards: 5,
+        tokens: { about: 30_000_000, low: 20_000_000, high: 40_000_000 },
+        usd: { about: 11.94, low: 7.96, high: 15.92 },
+      });
+      expect(validateBoard(b)).toEqual([]);
+    }
+  });
+
+  it('an edit that moves the card writes it too, from what the card says after the edit', () => {
+    const { b, l } = setup([10, 20, 40]);
+    updateCard(b, open(b).id, { stage: 'build', estimate_tokens: 100_000_000 }, NOW, gate(l));
+    expect(open(b).forecast).toMatchObject({ basis: 'manual', cards: 0, tokens: { about: 100_000_000, low: null, high: null }, usd: { about: 39.8, low: null, high: null } });
+  });
+
+  it('neither a return, nor new history, nor a new estimate changes it', () => {
+    const { b, l } = setup([10, 20, 40]);
+    const id = open(b).id;
+    moveCard(b, id, 'build', null, NOW, gate(l));
+    const first = structuredClone(open(b).forecast);
+    moveCard(b, id, 'verify', null, LATER, gate(l));
+    const more = ledger(...l.sessions, session('more', [{ card: 'K-001', model: 'opus', messages: 1, tokens: tk({ output: 900_000_000 }), cost_usd: null }]));
+    moveCard(b, id, 'build', null, LATER, gate(more, { reason: 'Found 7 of 287' }));
+    updateCard(b, id, { estimate_tokens: 5_000_000 }, LATER, gate(more));
+    moveCard(b, id, 'plan', null, LATER, gate(more));
+    moveCard(b, id, 'build', null, LATER, gate(more));
+    expect(open(b).forecast).toEqual(first);
+  });
+
+  it('a card that had started before the board kept forecasts stays without one', () => {
+    const { b, l } = setup([10, 20, 40]);
+    const id = open(b).id;
+    moveCard(b, id, 'build', null, NOW, HUMAN);
+    moveCard(b, id, 'plan', null, LATER, gate(l));
+    moveCard(b, id, 'build', null, LATER, gate(l));
+    expect(open(b).forecast).toBeUndefined();
+    // Work that went past Build was done already: a forecast would come after the fact.
+    const past = setup([10, 20, 40]);
+    moveCard(past.b, open(past.b).id, 'verify', null, NOW, gate(past.l));
+    moveCard(past.b, open(past.b).id, 'build', null, LATER, gate(past.l, { reason: 'Redo it' }));
+    expect(open(past.b).forecast).toBeUndefined();
+  });
+
+  it('nothing to make it from: the card starts without one', () => {
+    const { b, l } = setup([]);
+    moveCard(b, open(b).id, 'build', null, NOW, gate(l));
+    expect(open(b)).toMatchObject({ stage: 'build' });
+    expect('forecast' in open(b)).toBe(false);
+  });
+
+  it('nobody writes it by hand, not even a human', () => {
+    const { b } = setup([]);
+    const write = () => updateCard(b, open(b).id, { forecast: null }, NOW, HUMAN);
+    expect(write).toThrow(expect.objectContaining({ code: 'unknown_field' }));
+  });
+
+  it('a model without a price: the tokens are kept, the dollars come only from cards that have them', () => {
+    const { b, l } = setup([10, 20, 40], { model: 'unknown' });
+    expect(forecastToSave('beta', b, open(b), l, CONFIG, NOW)).toMatchObject({ tokens: { about: 20_000_000 }, usd: null });
+  });
+
+  it('the report shows it, also after acceptance, and the open work is counted from it', () => {
+    const { b, l } = setup([10, 20, 40]);
+    const id = open(b).id;
+    moveCard(b, id, 'build', null, NOW, gate(l));
+    const more = ledger(...l.sessions, session('more', [{ card: 'K-001', model: 'opus', messages: 1, tokens: tk({ output: 900_000_000 }), cost_usd: null }]));
+    const now = economicsReport('beta', b, more, CONFIG).cards.find((c) => c.id === id)!;
+    expect(now.saved?.tokens.about).toBe(20_000_000);
+    expect(now.forecast[0]).toMatchObject({ basis: 'saved', history: 3 });
+    expect(totalTokens(now.forecast[0]!.tokens)).toBeCloseTo(20_000_000, -1);
+    updateCard(b, id, { criteria: [{ text: 'ok', done: true }] }, NOW, HUMAN);
+    moveCard(b, id, 'verify', null, NOW, HUMAN);
+    moveCard(b, id, 'release', null, NOW, HUMAN);
+    expect(economicsReport('beta', b, more, CONFIG).cards.find((c) => c.id === id)).toMatchObject({ forecast: [], saved: { cards: 3 } });
+  });
+
+  it('what came out is held against the middle half', () => {
+    const span = (about: number, low: number | null, high: number | null) => ({ about, low, high });
+    const saved = { at: NOW, basis: 'track' as const, track: 'small' as const, cards: 5, tokens: span(20, 10, 40), usd: span(14, 8, 23) };
+    const spent = (api_usd: number, unpriced = false, n = 100) => ({ tokens: tk({ input: n }), api_usd, unpriced });
+    expect([7.9, 8, 23, 23.1].map((n) => againstSaved(saved, spent(n)))).toEqual(['below', 'usual', 'usual', 'above']);
+    // Dollars with a hole in them are not compared; the tokens are.
+    expect(againstSaved(saved, spent(9, true))).toBe('above');
+    expect(againstSaved(saved, spent(0, false, 0))).toBeNull();
+    expect(againstSaved({ ...saved, usd: span(14, null, null) }, spent(9))).toBeNull();
+  });
+
+  it('is written roughly, because it is not known better', () => {
+    expect([0.4, 1.46, 8.3, 14.05, 137, 1137].map(formatUsdAbout)).toEqual(['$0,40', '$1,5', '$8', '$14', '$140', '$1\u00a0100']);
+    expect(formatUsdRange(7.6, 23.4)).toBe('$8-23');
+    expect(formatUsdRange(8.1, 8.3)).toBe('$8');
+    // Both ends are equally rough.
+    expect([formatUsdRange(2.3, 6), formatUsdRange(84, 212), formatUsdRange(0.4, 1.2)]).toEqual(['$2-6', '$80-210', '$0,4-1,2']);
+    expect(formatUsdRange(null, null)).toBeNull();
+    const span = { about: 38_500_000, low: 20_000_000, high: 60_000_000 };
+    expect(forecastPhrase({ tokens: span, usd: { about: 14.05, low: 7.6, high: 23.4 } })).toBe('около $14, обычно $8-23');
+    expect(forecastPhrase({ tokens: span, usd: null })).toBe('около 38,5 млн токенов');
   });
 });
 
@@ -320,7 +449,7 @@ describe('files', () => {
 
 it('counts only what is left of a forecast, and nothing for a card over it', () => {
   const tokens = (n: number) => ({ input: n, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0, output: 0 });
-  const forecast = { agent: 'a', tokens: tokens(100), basis: 'track' as const, history: 3, api_usd: 10, paid_usd: 0 };
+  const forecast = { agent: 'a', tokens: tokens(100), basis: 'track' as const, history: 3, api_usd: 10, low_usd: 5, high_usd: 20, paid_usd: 0 };
   const spent = (n: number) => ({ actual: { tokens: tokens(n), sessions: 1, api_usd: 1, paid_usd: 0, unpriced: false, lines: [] } });
   expect(remainingOf(spent(0), forecast)).toEqual({ tokens: 100, api_usd: 10 });
   expect(remainingOf(spent(25), forecast)).toEqual({ tokens: 75, api_usd: 7.5 });

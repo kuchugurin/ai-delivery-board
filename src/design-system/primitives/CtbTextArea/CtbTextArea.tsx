@@ -16,6 +16,10 @@ import styles from './CtbTextArea.module.css';
 
 export interface CtbTextAreaProps {
   label: string;
+  /** The label is read aloud but not painted: the row says what the field is. */
+  labelHidden?: boolean;
+  /** One line of text that wraps: as high as the text, and Enter sends the form as in a text field. */
+  isLine?: boolean;
   /** Optional `(i)` explanation affordance rendered beside the label (e.g. a CtbFieldInfo). */
   info?: ReactNode;
   description?: string;
@@ -35,6 +39,8 @@ export interface CtbTextAreaProps {
 
 export function CtbTextArea({
   label,
+  labelHidden,
+  isLine,
   info,
   description,
   errorMessage,
@@ -63,11 +69,21 @@ export function CtbTextArea({
       isReadOnly={isReadOnly}
       isInvalid={isInvalid}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={labelHidden ? styles.srOnlyLabel : styles.label}>{label}</Label>
       <TextArea
         placeholder={placeholder}
-        rows={rows}
+        rows={isLine ? 1 : rows}
         className={styles.textarea}
+        data-line={isLine ? '' : undefined}
+        onKeyDown={
+          isLine
+            ? (e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            : undefined
+        }
       />
       {description ? (
         <Text slot="description" className={styles.description}>
@@ -77,5 +93,5 @@ export function CtbTextArea({
       <FieldError className={styles.error}>{errorMessage}</FieldError>
     </AriaTextField>
   );
-  return withFieldInfo(control, info);
+  return withFieldInfo(control, info, labelHidden);
 }

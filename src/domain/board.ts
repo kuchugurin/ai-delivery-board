@@ -104,6 +104,8 @@ export type ArtifactState = 'ok' | 'draft' | 'missing';
 export const LIMITS = {
   title: 200,
   criterion: 300,
+  /** What was got on a criterion: "287 of 287". The rest belongs to the record and the documents. */
+  result: 300,
   criteria: 50,
   owner: 100,
   line: 500,
@@ -122,9 +124,26 @@ export const LIMITS = {
   pulls: 20,
 } as const;
 
+/** Who checks a criterion, from the least strict: an agent may raise it but not lower it. Absent: whoever does the work. */
+export const CHECKERS = [
+  { id: 'other_agent', get title() { return t('Another agent', 'Другой агент'); } },
+  { id: 'human', get title() { return t('A human', 'Человек'); } },
+] as const;
+export type CheckerId = (typeof CHECKERS)[number]['id'];
+export const checkerTitle = (id: CheckerId): string => CHECKERS.find((c) => c.id === id)?.title ?? id;
+
+/** Only `text` and `done` are always there: cards older than the rest stay as they are. The gates read `done` and nothing else. */
 export interface Criterion {
   text: string;
+  /** Checked, and it holds. */
   done: boolean;
+  /** Checked, and it does not hold. An open criterion without this mark has not been checked. */
+  failed?: true;
+  /** What was got, in one line: "287 of 287", "7 of 287"; for one that is not checked, why. */
+  result?: string;
+  check_by?: CheckerId;
+  /** Who gave the mark and the result: the name of the agent, empty if it gave none; `null` is a human. Set by the board. */
+  checked_by?: string | null;
 }
 
 /** Where a card was or went: a stage or a place off the board. */
@@ -177,9 +196,36 @@ export interface Card {
    * is found without it (see server/pulls.ts).
    */
   pull_requests?: number[];
+  /** The card whose defect this one repairs, on the same board. Optional. */
+  fixes?: string | null;
+  /** What the work was expected to take when it started. Only the board writes it, once (see firstForecast). */
+  forecast?: SavedForecast;
   created_at: string;
   updated_at: string;
   history: StageMove[];
+}
+
+/** About how much, and between what the middle half of such cards lies; `null` where there are too few of them to say. */
+export interface ForecastSpan {
+  about: number;
+  low: number | null;
+  high: number | null;
+}
+
+export const SAVED_BASES = ['track', 'all', 'manual'] as const;
+
+/** A forecast that can be held against what came out: made before the work, and nothing changes it afterwards. */
+export interface SavedForecast {
+  at: string;
+  /** Accepted cards of the same size, accepted cards of every size, or the estimate on the card. */
+  basis: (typeof SAVED_BASES)[number];
+  /** The size the card had then. */
+  track: TrackId;
+  /** How many accepted cards it is made from; 0 for an estimate. */
+  cards: number;
+  tokens: ForecastSpan;
+  /** At API prices of that day; `null` when none of those cards has a price. */
+  usd: ForecastSpan | null;
 }
 
 export interface ShelfInfo {
@@ -241,8 +287,17 @@ export interface CardFields {
   record: string;
   estimate_tokens?: number | null;
   pull_requests?: number[];
+  fixes?: string | null;
 }
-export type CardPatch = Partial<CardFields> & { stage?: StageId };
+/** A criterion as it is sent: what is left out stays as it is, `false`, an empty string and `null` take it away. */
+export interface CriterionPatch {
+  text: string;
+  done: boolean;
+  failed?: boolean;
+  result?: string;
+  check_by?: CheckerId | null;
+}
+export type CardPatch = Partial<Omit<CardFields, 'criteria'>> & { criteria?: readonly CriterionPatch[]; stage?: StageId };
 export type CardInput = Partial<CardFields> & { stage?: StageId; source?: CardSource | null };
 
 /** Who writes: a human signed in on the board page, or an agent (any script) through the API. */
@@ -256,6 +311,12 @@ export interface Gate {
   readonly word?: unknown;
   /** Why the card goes back, one line. Asked for by a return and by nothing else. */
   readonly reason?: unknown;
+  /** What the agent calls itself. */
+  readonly name?: string | null;
+  /** Whether the agent is another one than those who did the work on this card. Asked only when a criterion wants to know. */
+  readonly isOther?: () => boolean;
+  /** What the card is expected to take. Asked once, when it enters Build for the first time. */
+  readonly forecast?: (board: Board, card: Card) => SavedForecast | null;
 }
 /** The default of every command. It is the strictest one, so a forgotten argument closes a gate rather than opens it. */
 export const AGENT_GATE: Gate = { actor: 'agent', artifacts: [] };
@@ -346,6 +407,27 @@ export function upgradeBoard(raw: unknown): unknown {
   };
 }
 
+const isAmount = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+const isSpan = (x: unknown): boolean => isObj(x) && isAmount(x.about) && ((x.low === null && x.high === null) || (isAmount(x.low) && isAmount(x.high) && x.low <= x.high));
+const isForecast = (x: unknown): boolean =>
+  isObj(x) &&
+  typeof x.at === 'string' &&
+  SAVED_BASES.includes(x.basis as SavedForecast['basis']) &&
+  oneOf(TRACKS, x.track) &&
+  isInt(x.cards) &&
+  x.cards >= 0 &&
+  isSpan(x.tokens) &&
+  (x.usd === null || isSpan(x.usd));
+
+const isCriterion = (x: unknown): boolean =>
+  isObj(x) &&
+  typeof x.text === 'string' &&
+  typeof x.done === 'boolean' &&
+  (x.failed === undefined || (x.failed === true && !x.done)) &&
+  (x.result === undefined || typeof x.result === 'string') &&
+  (x.check_by === undefined || oneOf(CHECKERS, x.check_by)) &&
+  (x.checked_by === undefined || x.checked_by === null || typeof x.checked_by === 'string');
+
 function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (!isObj(c)) {
     p.push(`${at} is not an object`);
@@ -357,8 +439,8 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (!STAGE_IDS.includes(c.stage as StageId)) p.push(`${at}.stage must be one of ${STAGE_IDS.join(', ')}`);
   if (!oneOf(TRACKS, c.track)) p.push(`${at}.track must be one of ${TRACKS.map((t) => t.id).join(', ')}`);
   if (!oneOf(DATA_CLASSES, c.data_class)) p.push(`${at}.data_class must be one of ${DATA_CLASSES.map((d) => d.id).join(', ')}`);
-  if (!Array.isArray(c.criteria) || c.criteria.some((x) => !isObj(x) || typeof x.text !== 'string' || typeof x.done !== 'boolean')) {
-    p.push(`${at}.criteria must be a list of {text, done}`);
+  if (!Array.isArray(c.criteria) || !c.criteria.every(isCriterion)) {
+    p.push(`${at}.criteria must be a list of {text, done} with optional failed: true, result, check_by and checked_by`);
   }
   for (const key of ['ok_owner', 'docs', 'state', 'next', 'section', 'record', 'created_at', 'updated_at'] as const) {
     if (typeof c[key] !== 'string') p.push(`${at}.${key} must be a string`);
@@ -369,6 +451,12 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   }
   if (c.pull_requests !== undefined && !(Array.isArray(c.pull_requests) && c.pull_requests.every((n) => isInt(n) && n >= 1))) {
     p.push(`${at}.pull_requests must be a list of integers >= 1`);
+  }
+  if (c.fixes !== undefined && c.fixes !== null && !(typeof c.fixes === 'string' && CARD_ID_RE.test(c.fixes))) {
+    p.push(`${at}.fixes must look like K-001, or be null`);
+  }
+  if (c.forecast !== undefined && !isForecast(c.forecast)) {
+    p.push(`${at}.forecast must be {at, basis, track, cards, tokens, usd} as the board wrote it, or absent`);
   }
   if (c.source !== null && !(isObj(c.source) && typeof c.source.system === 'string' && typeof c.source.ref === 'string')) {
     p.push(`${at}.source must be null or {system, ref}`);
@@ -446,7 +534,7 @@ export function validateBoard(raw: unknown): string[] {
 // ---------------------------------------------------------------------------------------------- card fields
 
 const squash = (s: string) => s.split(/\s+/).filter(Boolean).join(' ');
-const FIELD_KEYS = new Set(['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'record', 'source', 'estimate_tokens', 'pull_requests']);
+const FIELD_KEYS = new Set(['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'record', 'source', 'estimate_tokens', 'pull_requests', 'fixes']);
 
 function line(data: Record<string, unknown>, key: string, max: number, label: string): string {
   const v = data[key];
@@ -457,11 +545,11 @@ function line(data: Record<string, unknown>, key: string, max: number, label: st
 }
 
 /** Check and normalise card fields. Empty criteria are dropped. */
-export function cleanFields(data: unknown, partial: boolean): CardInput {
+function cleanFields(data: unknown, partial: boolean): SentFields {
   if (!isObj(data)) throw new Refusal('invalid_body', t('Expected an object with card fields.', 'Ожидается объект с полями карточки.'), 400);
   const unknown = Object.keys(data).filter((k) => !FIELD_KEYS.has(k));
   if (unknown.length) throw new Refusal('unknown_field', t(`Unknown fields: ${unknown.sort().join(', ')}.`, `Неизвестные поля: ${unknown.sort().join(', ')}.`), 400);
-  const out: CardInput = {};
+  const out: SentFields = {};
   if ('title' in data || !partial) {
     if (typeof data.title !== 'string' || data.title.trim() === '') throw new Refusal('title_required', t('The card needs a title.', 'Нужно название карточки.'));
     out.title = line(data, 'title', LIMITS.title, t('Title', 'Название'));
@@ -500,6 +588,11 @@ export function cleanFields(data: unknown, partial: boolean): CardInput {
     }
     out.pull_requests = [...new Set(list as number[])];
   }
+  if ('fixes' in data) {
+    const id = data.fixes === '' ? null : data.fixes;
+    if (id !== null && !(typeof id === 'string' && CARD_ID_RE.test(id))) throw new Refusal('invalid_fixes', t('fixes is the id of a card, such as K-012, or null.', 'fixes - номер карточки, например K-012, или null.'));
+    out.fixes = id;
+  }
   if ('date' in data) {
     if (typeof data.date !== 'string' || !isValidDate(data.date)) throw new Refusal('invalid_date', t('The date must look like YYYY-MM-DD.', 'Дата - в виде ГГГГ-ММ-ДД.'));
     out.date = data.date;
@@ -521,19 +614,108 @@ export function cleanFields(data: unknown, partial: boolean): CardInput {
   return out;
 }
 
-function cleanCriteria(raw: unknown): Criterion[] {
+/**
+ * The criteria as they were sent. A key that was left out is `undefined` here and keeps what the card says (see settleCriteria): a
+ * client that knows only {text, done} must not wipe the results. `checked_by` is not taken from anybody.
+ */
+function cleanCriteria(raw: unknown): SentCriterion[] {
   if (!Array.isArray(raw)) throw new Refusal('invalid_criteria', t('Acceptance criteria must be a list.', 'Критерии приёмки - список.'));
-  const out: Criterion[] = [];
+  const out: SentCriterion[] = [];
   for (const item of raw) {
-    const c = typeof item === 'string' ? { text: item, done: false } : item;
+    const c = typeof item === 'string' ? { text: item } : item;
     if (!isObj(c) || typeof c.text !== 'string') throw new Refusal('invalid_criteria', t('A criterion must be a string or {text, done}.', 'Критерий приёмки - строка или {text, done}.'));
     const text = squash(c.text);
     if (!visible(text)) continue;
     if (text.length > LIMITS.criterion) throw new Refusal('criterion_too_long', t(`A criterion is longer than ${LIMITS.criterion} characters.`, `Критерий длиннее ${LIMITS.criterion} знаков.`));
-    out.push({ text, done: c.done === true });
+    if (c.check_by !== undefined && c.check_by !== null && !oneOf(CHECKERS, c.check_by)) {
+      throw new Refusal('invalid_check_by', t('check_by is other_agent, human or null.', 'check_by - other_agent, human или null.'));
+    }
+    const done = c.done === true;
+    out.push({
+      text,
+      done,
+      failed: done ? false : c.failed === undefined ? undefined : c.failed === true,
+      result: c.result === undefined ? undefined : c.result === null ? '' : line(c, 'result', LIMITS.result, t('Result', 'Результат')),
+      check_by: c.check_by as CheckerId | null | undefined,
+    });
   }
   if (out.length > LIMITS.criteria) throw new Refusal('too_many_criteria', t(`No more than ${LIMITS.criteria} criteria per card.`, `Не больше ${LIMITS.criteria} критериев на карточку.`));
   return out;
+}
+
+type SentFields = Omit<CardInput, 'criteria'> & { criteria?: SentCriterion[] };
+interface SentCriterion {
+  readonly text: string;
+  readonly done: boolean;
+  readonly failed: boolean | undefined;
+  readonly result: string | undefined;
+  readonly check_by: CheckerId | null | undefined;
+}
+
+const strictness = (by: CheckerId | null | undefined) => CHECKERS.findIndex((c) => c.id === by);
+
+/** Why this agent may not say that the criterion holds; `null` means it may. */
+function checkRefusal(by: CheckerId | undefined, text: string, gate: Gate): Refusal | null {
+  if (by === undefined) return null;
+  if (by === 'human') return humanOnly(`Only a human checks this criterion: "${text}".`, `Этот критерий проверяет только человек: "${text}".`);
+  if (gate.isOther?.() === true) return null;
+  return new Refusal(
+    'other_agent_required',
+    t(
+      `Another agent checks this criterion, not the one that did the work: "${text}". The board has to know both by name. A human may check it too.`,
+      `Этот критерий проверяет другой агент, а не тот, кто делал работу: "${text}". Доска должна знать обоих по имени. Может проверить и человек.`,
+    ),
+    403,
+  );
+}
+
+/**
+ * What the criteria become. The old ones are found by their text. A mark and its result belong together: a new mark does not keep the
+ * old words, and an agent that checks a criterion says what it got.
+ */
+function settleCriteria(was: readonly Criterion[], sent: readonly SentCriterion[], gate: Gate): Criterion[] {
+  const left = [...was];
+  return sent.map((sentAs) => {
+    let c = sentAs;
+    const at = left.findIndex((x) => x.text === c.text);
+    const old = at === -1 ? undefined : left.splice(at, 1)[0];
+    if (gate.actor !== 'human' && old !== undefined && c.check_by !== undefined && strictness(c.check_by) < strictness(old.check_by)) {
+      throw humanOnly('Only a human lets somebody less strict check a criterion.', 'Смягчить, кто проверяет критерий, может только человек.');
+    }
+    const by = (c.check_by === undefined ? old?.check_by : c.check_by) ?? undefined;
+    // A stricter checker has not looked yet: the mark somebody else gave before does not count for it.
+    if (c.done && old?.done === true && old.checked_by !== null && strictness(by) > strictness(old.check_by)) {
+      // Its words stay under its name: whoever checks next sees what was got.
+      if (c.result === undefined || c.result === (old.result ?? '')) {
+        const { check_by: _was, ...rest } = old;
+        return { ...rest, done: false, ...(by === undefined ? {} : { check_by: by }) };
+      }
+      c = { ...c, done: false };
+    }
+    const failed = c.failed ?? (old?.failed === true && !c.done);
+    const marked = c.done !== (old?.done ?? false) || failed !== (old?.failed ?? false);
+    const result = c.result ?? (marked ? '' : (old?.result ?? ''));
+    const said = marked || result !== (old?.result ?? '');
+    // Anyone may say that it does not hold or why it is not checked. That it holds, only whoever may check it.
+    if (said && c.done && gate.actor !== 'human') {
+      const refusal = checkRefusal(by, c.text, gate);
+      if (refusal) throw refusal;
+      // What an agent wrote when the criterion was open cannot say now that it holds. Another agent may well get the same.
+      if (result === '' || (old?.done !== true && result === old?.result && old.checked_by === (gate.name ?? ''))) throw new Refusal(
+        'result_required',
+        t(`Say in one line what you got when you checked "${c.text}": for example "287 of 287".`, `Скажите одной строкой, что получили, когда проверяли "${c.text}": например "287 из 287".`),
+      );
+    }
+    const checkedBy = said ? (gate.actor === 'human' ? null : (gate.name ?? '')) : old?.checked_by;
+    return {
+      text: c.text,
+      done: c.done,
+      ...(failed ? { failed: true as const } : {}),
+      ...(result === '' ? {} : { result }),
+      ...(by === undefined ? {} : { check_by: by }),
+      ...(checkedBy === undefined || (!c.done && !failed && result === '') ? {} : { checked_by: checkedBy }),
+    };
+  });
 }
 
 const trashNeedsReason = () => new Refusal('reason_required', t('The trash needs a one-line reason: why this is not being done.', 'В корзину - с причиной одной строкой: почему не делаем.'));
@@ -674,7 +856,7 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
 }
 
 /** What an agent may still write on an accepted card. The rest, the commit message included, is what was accepted. */
-const OPEN_AFTER_ACCEPT = new Set(['state', 'next', 'section', 'estimate_tokens', 'pull_requests']);
+const OPEN_AFTER_ACCEPT = new Set(['state', 'next', 'section', 'estimate_tokens', 'pull_requests', 'fixes']);
 
 /**
  * Taking the card back to Plan does not undo it, or an agent would step back, ease the criteria and return. Both ends of a move
@@ -736,6 +918,16 @@ function place(board: Board, card: Card, stage: StageId, beforeId: string | null
   else cards.splice(cards.findIndex((c) => c.id === beforeId), 0, card);
 }
 
+/**
+ * The first entry into Build is the last moment when a forecast is a forecast. A return does not write a new one, and a card that
+ * started before the board kept forecasts stays without: made afterwards, it would say nothing.
+ */
+function firstForecast(board: Board, card: Card, to: StageId, gate: Gate): void {
+  if (to !== 'build' || buildStarted(card)) return;
+  const forecast = gate.forecast?.(board, card) ?? null;
+  if (forecast) card.forecast = forecast;
+}
+
 const orderKey = (board: Board) => board.cards.map((c) => `${c.id}:${c.stage}`).join(',');
 
 function journal(board: Board, actor: Actor, entry: Omit<JournalEntry, 'id' | 'text'>, card: Card): void {
@@ -777,9 +969,19 @@ function checkSection(board: Board, name: string | undefined): void {
   );
 }
 
-export function createCard(board: Board, data: unknown, now: string): Card {
+/** The card that is repaired has to be there: on the board, in the archive or in the trash. */
+function checkFixes(board: Board, id: string | null | undefined, own: string | null): void {
+  if (id === undefined || id === null) return;
+  if (id === own) throw new Refusal('invalid_fixes', t('A card does not fix itself.', 'Карточка не исправляет саму себя.'));
+  if (![...board.cards, ...board.archive, ...board.trash].some((c) => c.id === id)) {
+    throw new Refusal('invalid_fixes', t(`There is no card ${id} in this project.`, `Карточки ${id} в этом проекте нет.`));
+  }
+}
+
+export function createCard(board: Board, data: unknown, now: string, gate: Gate = AGENT_GATE): Card {
   const fields = cleanFields(data, false);
   checkSection(board, fields.section);
+  checkFixes(board, fields.fixes, null);
   if (fields.stage !== undefined && fields.stage !== 'inbox') {
     throw new Refusal('create_in_inbox', t('A new card starts in Inbox.', 'Новая карточка заводится в Inbox.'));
   }
@@ -789,7 +991,7 @@ export function createCard(board: Board, data: unknown, now: string): Card {
     title: fields.title as string,
     track: fields.track ?? 'small',
     data_class: fields.data_class ?? 'internal',
-    criteria: fields.criteria ?? [],
+    criteria: settleCriteria([], fields.criteria ?? [], gate),
     docs: docsLink(id),
     ok_owner: fields.ok_owner ?? '',
     date: fields.date ?? now.slice(0, 10),
@@ -801,6 +1003,7 @@ export function createCard(board: Board, data: unknown, now: string): Card {
     source: fields.source ?? null,
     ...(fields.estimate_tokens ? { estimate_tokens: fields.estimate_tokens } : {}),
     ...(fields.pull_requests?.length ? { pull_requests: fields.pull_requests } : {}),
+    ...(fields.fixes ? { fixes: fields.fixes } : {}),
     created_at: now,
     updated_at: now,
     history: [],
@@ -812,13 +1015,17 @@ export function createCard(board: Board, data: unknown, now: string): Card {
 
 export function updateCard(board: Board, id: string, patch: unknown, now: string, gate: Gate = AGENT_GATE): Card {
   const card = findCard(board, id);
-  const { stage = card.stage, source, ...fields } = cleanFields(patch, true);
-  checkSection(board, fields.section);
+  const { stage = card.stage, source, criteria, ...rest } = cleanFields(patch, true);
+  checkSection(board, rest.section);
+  if (rest.fixes !== card.fixes) checkFixes(board, rest.fixes, card.id);
   if (source !== undefined) throw new Refusal('source_immutable', t('The source is set when the card is created and does not change.', 'Источник карточки задаётся при заведении и не меняется.'));
+  const fields: Partial<CardFields> = rest;
   if (gate.actor !== 'human') {
-    const refusal = agentEditRefusal(card, fields);
+    // First what the edit would do to the card, whoever made it: a list that drops a criterion is refused for that, not for a result.
+    const refusal = agentEditRefusal(card, criteria === undefined ? rest : { ...rest, criteria: settleCriteria(card.criteria, criteria, { ...gate, actor: 'human' }) });
     if (refusal) throw refusal;
   }
+  if (criteria !== undefined) fields.criteria = settleCriteria(card.criteria, criteria, gate);
   const candidate = { ...card, ...fields };
   if (stage !== card.stage) {
     const refusal = moveRefusal(board, candidate, stage, gate);
@@ -834,6 +1041,7 @@ export function updateCard(board: Board, id: string, patch: unknown, now: string
   const why = returnReason(from, stage, gate);
   Object.assign(card, fields, { updated_at: now });
   if (stage !== from) {
+    firstForecast(board, card, stage, gate);
     place(board, card, stage, null);
     card.history.push({ at: now, from, to: stage, ...(why ? { reason: why } : {}) });
     journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to: stage, before: null, reason: why || null }, card);
@@ -857,6 +1065,7 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
   const from = card.stage;
   const why = returnReason(from, to, gate);
   const was = orderKey(board);
+  firstForecast(board, card, to, gate);
   place(board, card, to, before as string | null);
   if (orderKey(board) === was) return card; // an empty move leaves neither history nor a journal line
   // The quote is kept only where it opened the gate: an agent took the card into Release.

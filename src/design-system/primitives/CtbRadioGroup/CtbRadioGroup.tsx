@@ -35,6 +35,8 @@ export interface CtbRadioGroupProps {
    * arrows move between options, one choice. Always horizontal.
    */
   variant?: 'radio' | 'segmented';
+  /** A segmented strip as wide and as high as the fields beside it, its options of one width. */
+  isFilled?: boolean;
   /** The label is not painted but remains the accessible name of the group, as in `CtbSelect`. */
   labelHidden?: boolean;
   /** The field's `(i)` - the canonical `CtbFieldInfo`, in the same slot as in the other fields. */
@@ -52,6 +54,7 @@ export function CtbRadioGroup({
   onChange,
   orientation = 'vertical',
   variant = 'radio',
+  isFilled,
   labelHidden,
   info,
   isDisabled,
@@ -68,6 +71,7 @@ export function CtbRadioGroup({
       isDisabled={isDisabled}
       data-ctb="radio-group"
       data-variant={variant}
+      data-filled={segmented && isFilled ? '' : undefined}
       className={[styles.group, className].filter(Boolean).join(' ')}
     >
       <Label className={labelHidden ? styles.srOnlyLabel : styles.label}>{label}</Label>

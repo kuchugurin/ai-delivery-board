@@ -35,7 +35,18 @@ export function ViewBar({ zoom }: { readonly zoom: Zoom }) {
       {tab === 'board' ? (
         <>
           <ColoursPopover />
-          <ViewPopover zoom={zoom} />
+          <ViewPopover />
+          <span className={styles.viewLine} aria-hidden="true" />
+          <CanvasViewControls
+            label={t('Zoom', 'Масштаб')}
+            zoom={zoom.value}
+            onZoomOut={() => zoom.set(zoom.value - 0.1)}
+            onZoomIn={() => zoom.set(zoom.value + 0.1)}
+            onFit={zoom.fit}
+            zoomOutDisabled={zoom.value <= ZOOM_MIN}
+            zoomInDisabled={zoom.value >= ZOOM_MAX}
+            hooks={{ zoom: 'data-kanban-zoom' }}
+          />
         </>
       ) : null}
       {tab === 'register' ? <GroupsPopover /> : null}
@@ -69,10 +80,10 @@ function GroupsPopover() {
   );
 }
 
-function ViewPopover({ zoom }: { readonly zoom: Zoom }) {
+function ViewPopover() {
   const { view, setView } = useKanban();
   return (
-    <CtbPopover placement="bottom end" triggerVariant="icon" triggerLabel={t('Rows, card faces, zoom', 'Строки, вид карточек, масштаб')} trigger={<CtbIcon name="view" size="sm" />}>
+    <CtbPopover placement="bottom end" triggerVariant="icon" triggerLabel={t('Rows, card faces', 'Строки, вид карточек')} trigger={<CtbIcon name="view" size="sm" />}>
       <div className={styles.viewPopover} data-kanban-view="">
         <CtbRadioGroup label={t('Rows of the board', 'Строки доски')} items={GROUPS.map((g) => ({ value: g.id, label: g.title }))} value={view.group} onChange={(v) => setView({ ...view, group: v as GroupBy })} />
         <fieldset className={styles.filterGroup}>
@@ -83,18 +94,6 @@ function ViewPopover({ zoom }: { readonly zoom: Zoom }) {
             </CtbCheckbox>
           ))}
         </fieldset>
-        <div className={styles.viewZoom}>
-          <span className={styles.filterLegend}>{t('Zoom', 'Масштаб')}</span>
-          <CanvasViewControls
-            label={t('Zoom', 'Масштаб')}
-            zoom={zoom.value}
-            onZoomOut={() => zoom.set(zoom.value - 0.1)}
-            onZoomIn={() => zoom.set(zoom.value + 0.1)}
-            onFit={zoom.fit}
-            zoomOutDisabled={zoom.value <= ZOOM_MIN}
-            zoomInDisabled={zoom.value >= ZOOM_MAX}
-          />
-        </div>
       </div>
     </CtbPopover>
   );

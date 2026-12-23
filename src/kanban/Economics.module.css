@@ -352,7 +352,6 @@
 
   button.agent[aria-pressed='true'] {
     background: var(--semantic-color-surface-selected);
-    box-shadow: inset 3px 0 0 var(--semantic-color-accent-strong);
     font-weight: var(--font-weight-medium);
   }
 

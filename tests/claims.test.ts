@@ -257,3 +257,38 @@ describe('the others', () => {
     expect((await http(port, 'POST', '/api/tenants/same-shop/cards/K-001/claim', {})).data.error.code).toBe('card_taken');
   });
 });
+
+describe('a criterion for another agent', () => {
+  const check = async (who: string) => tool('update_card', { card: 'K-001', check: [1], results: [{ n: 1, got: '287 of 287' }], rev: (await tool('get_card', { card: 'K-001' })).rev }, who);
+
+  it('the author does not check it under any version of its name; another agent does, without taking the card', async () => {
+    const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' }, 'claude-code 2.1');
+    const { rev } = await tool('get_card', { card: 'K-001' });
+    await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev, claim }, 'claude-code 2.1');
+    await tool('move_card', { card: 'K-001', stage: 'verify', claim }, 'claude-code 2.1');
+    for (const who of ['claude-code 2.1', 'claude-code 2.2', 'Claude Code']) expect((await check(who)).refused).toMatch(/^other_agent_required/);
+    expect((await check('codex-mcp-client 0.9')).updated.id).toBe('K-001');
+    expect((await tool('get_card', { card: 'K-001' })).criteria).toEqual([{ n: 1, text: 'a', done: true, result: '287 of 287', check_by: 'other_agent', checked_by: 'codex-mcp-client 0.9' }]);
+    expect(await held()).toEqual([]);
+  });
+
+  it('a check that fails sends the card back, and that does not make the checker an author', async () => {
+    const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
+    await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });
+    await tool('move_card', { card: 'K-001', stage: 'verify', claim });
+    const { rev } = await tool('get_card', { card: 'K-001' });
+    await tool('update_card', { card: 'K-001', fail: [1], results: [{ n: 1, got: '7 of 287' }], rev }, 'codex');
+    expect((await tool('list_cards', { query: 'one' })).cards[0].criteria).toBe('0/1 done, 1 failed');
+    await human('POST', '/cards/K-001/move', { stage: 'build', before_id: null, reason: 'Search works in 7 places of 287' });
+    const again = await tool('take_card', { card: 'K-001' });
+    await tool('move_card', { card: 'K-001', stage: 'verify', claim: again.claim });
+    expect((await check('claude-code')).refused).toMatch(/^other_agent_required/);
+    expect((await check('codex')).updated.id).toBe('K-001');
+  });
+
+  it('nobody is another agent when the work left no author', async () => {
+    await human('POST', '/cards/K-001/move', { stage: 'verify', before_id: null });
+    await human('PATCH', '/cards/K-001', { patch: { criteria: [{ text: 'a', done: false, check_by: 'other_agent' }] } });
+    expect((await check('codex')).refused).toMatch(/^other_agent_required/);
+  });
+});

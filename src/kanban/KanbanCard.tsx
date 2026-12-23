@@ -58,6 +58,7 @@ export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = fals
   const committed = commit?.kind === 'done' && ACCEPTED_STAGES.includes(card.stage) ? commit : null;
   const done = card.criteria.filter((c) => c.done).length;
   const total = card.criteria.length;
+  const failed = card.criteria.filter((c) => c.failed).length;
   // Accepted work has nowhere to go, so there the lock would only frighten.
   const gated = !hasCriteria(card);
   const locked = gated && !ACCEPTED_STAGES.includes(card.stage);
@@ -147,7 +148,11 @@ export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = fals
               <CtbIcon name="lock" size="sm" />
             </span>
           ) : gated ? null : (
-            <span className={styles.cardChecklist} title={t(`Acceptance criteria: ${done} of ${total} checked`, `Критерии приёмки: отмечено ${done} из ${total}`)}>
+            <span
+              className={styles.cardChecklist}
+              data-failed={failed > 0 ? '' : undefined}
+              title={t(`Acceptance criteria: ${done} of ${total} checked`, `Критерии приёмки: отмечено ${done} из ${total}`) + (failed > 0 ? t(`, ${failed} not met`, `, не выполнено ${failed}`) : '')}
+            >
               {done}/{total}
             </span>
           )}

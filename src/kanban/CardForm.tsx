@@ -9,6 +9,7 @@ import {
   CtbButton,
   CtbCheckbox,
   CtbDatePicker,
+  CtbFieldInfo,
   CtbIcon,
   CtbIconButton,
   CtbRadioGroup,
@@ -16,10 +17,10 @@ import {
   CtbTextArea,
   CtbTextField,
 } from '../design-system';
-import { DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isReturn, isValidDate, moveRefusal } from '../domain/board';
+import { CHECKERS, DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isReturn, isValidDate, moveRefusal } from '../domain/board';
 import { t } from '../i18n';
-import type { Board, Card, CardFields, Criterion, DataClassId, StageId, TrackId } from '../domain/board';
-import { changed, cleanCriteria, emptyRow, fieldName, follow, formOf, newForm, parseEstimate, parsePulls, patchOf } from './form';
+import type { Board, Card, CardFields, CheckerId, Criterion, DataClassId, StageId, TrackId } from '../domain/board';
+import { changed, cleanCriteria, emptyRow, fieldName, follow, formOf, marked, newForm, parseEstimate, parsePulls, patchOf } from './form';
 import type { FormKey, FormState } from './form';
 import { useKanban } from './KanbanProvider';
 import styles from './Kanban.module.css';
@@ -55,6 +56,8 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
   const [titleError, setTitleError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [why, setWhy] = useState('');
+  /** Rows whose result and checker the person has unfolded. A row with a result is open by itself. */
+  const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
   const goesBack = card !== null && isReturn(card.stage, form.stage);
 
   const dirty = edited.length > 0;
@@ -68,6 +71,8 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
     setError(null);
   };
   const setRow = (i: number, patch: Partial<Criterion>) => set('criteria', form.criteria.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const mark = (i: number, as: 'done' | 'failed' | null) => set('criteria', form.criteria.map((c, j) => (j === i ? marked(c, card?.criteria.find((x) => x.text === c.text), as) : c)));
+  const isOpen = (c: Criterion, i: number) => unfolded.has(i) || c.failed === true || c.result !== undefined;
 
   /* Where the card can go WITH WHAT IS IN THE FORM NOW: the same rule as on the server. */
   const stageItems = useMemo(() => {
@@ -161,54 +166,105 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
         ) : null}
       </div>
 
-      <CtbTextField
-        label={t('Title', 'Название')}
-        isRequired
-        autoFocus={card === null}
-        value={form.title}
-        onChange={(v) => {
-          set('title', v);
-          setTitleError(null);
-        }}
-        isInvalid={titleError !== null}
-        errorMessage={titleError ?? undefined}
-      />
-      <CtbRadioGroup
-        label={t('Task size', 'Размер задачи')}
-        variant="segmented"
-        orientation="horizontal"
-        items={TRACKS.map((x) => ({ value: x.id, label: x.title }))}
-        value={form.track}
-        onChange={(v) => set('track', v as TrackId)}
-      />
-      <CtbSelect
-        label={t('Data class', 'Класс данных')}
-        items={DATA_CLASSES.map((d) => ({ id: d.id, label: d.title }))}
-        selectedKey={form.data_class}
-        onSelectionChange={(v) => set('data_class', v as DataClassId)}
-      />
+      {/* The fields stand by the question they answer: what the task is, how it will be accepted, how the work goes, what it is
+          linked to and costs. The card itself shows them in the same order. */}
+      <div className={styles.formGroup}>
+        <CtbTextField
+          label={t('Title', 'Название')}
+          isRequired
+          autoFocus={card === null}
+          value={form.title}
+          onChange={(v) => {
+            set('title', v);
+            setTitleError(null);
+          }}
+          isInvalid={titleError !== null}
+          errorMessage={titleError ?? undefined}
+        />
+        <div className={styles.formRow}>
+          <CtbRadioGroup
+            label={t('Task size', 'Размер задачи')}
+            variant="segmented"
+            isFilled
+            items={TRACKS.map((x) => ({ value: x.id, label: x.title }))}
+            value={form.track}
+            onChange={(v) => set('track', v as TrackId)}
+          />
+          <CtbSelect
+            label={t('Data class', 'Класс данных')}
+            items={DATA_CLASSES.map((d) => ({ id: d.id, label: d.title }))}
+            selectedKey={form.data_class}
+            onSelectionChange={(v) => set('data_class', v as DataClassId)}
+          />
+        </div>
+        <div className={styles.formRow}>
+          <CtbTextField
+            label={t('Section', 'Раздел')}
+            info={<CtbFieldInfo label={t('Section', 'Раздел')} meaning={t(`The backlog topic this card belongs to. A new one: up to ${LIMITS.newSection} characters.`, `Тема бэклога, к которой относится карточка. Новая - до ${LIMITS.newSection} знаков.`)} />}
+            value={form.section}
+            onChange={(v) => set('section', v)}
+          />
+          <CtbDatePicker
+            label={t('Date', 'Дата')}
+            value={isValidDate(form.date) ? parseDate(form.date) : null}
+            onChange={(v) => set('date', v === null ? '' : v.toString())}
+          />
+        </div>
+      </div>
 
-      <fieldset className={styles.criteria} data-kanban-criteria="">
-        <legend className={styles.criteriaLegend}>{t('Acceptance criteria', 'Критерии приёмки')}</legend>
-        <p className={styles.criteriaNote}>{t('Without them the card does not leave Inbox. A check mark means the criterion was verified.', 'Без них карточка не уходит дальше Inbox. Отметка - критерий проверен.')}</p>
+      <fieldset className={`${styles.formGroup} ${styles.criteria}`} data-kanban-criteria="">
+        <legend className={styles.formHead}>{t('Acceptance criteria', 'Критерии приёмки')}</legend>
+        <p className={styles.criteriaNote}>
+          {t('Without them the card does not leave Inbox. A check mark means the criterion was verified.', 'Без них карточка не уходит дальше Inbox. Отметка - критерий проверен.')}{' '}
+          <CtbIcon name="list-checks" size="sm" /> {t('- the result and who checks.', '- результат и кто проверяет.')}
+        </p>
         {form.criteria.map((row, i) => (
           <div key={i} className={styles.criterionRow}>
-            <CtbCheckbox labelHidden isSelected={row.done} onChange={(done) => setRow(i, { done })}>
+            <CtbCheckbox labelHidden isSelected={row.done} onChange={(done) => mark(i, done ? 'done' : null)}>
               {t(`Criterion ${i + 1} is verified`, `Критерий ${i + 1} проверен`)}
             </CtbCheckbox>
-            <CtbTextField
+            <CtbTextArea
               label={t(`Criterion ${i + 1}`, `Критерий ${i + 1}`)}
               labelHidden
+              isLine
               placeholder={t('What must be true to say OK', 'Что должно быть правдой, чтобы сказать "ок"')}
               value={row.text}
               onChange={(text) => setRow(i, { text })}
             />
+            {isOpen(row, i) ? null : (
+              <CtbIconButton icon="list-checks" label={t(`Result and who checks criterion ${i + 1}`, `Результат и кто проверяет критерий ${i + 1}`)} onPress={() => setUnfolded(new Set([...unfolded, i]))} />
+            )}
             <CtbIconButton
               icon="delete"
               tone="destructive"
+              className={styles.criterionRemove}
               label={t(`Remove criterion ${i + 1}`, `Убрать критерий ${i + 1}`)}
-              onPress={() => set('criteria', form.criteria.length > 1 ? form.criteria.filter((_, j) => j !== i) : [emptyRow()])}
+              onPress={() => {
+                setUnfolded(new Set());
+                set('criteria', form.criteria.length > 1 ? form.criteria.filter((_, j) => j !== i) : [emptyRow()]);
+              }}
             />
+            {isOpen(row, i) ? (
+              <div className={styles.criterionDetails}>
+                <CtbTextField
+                  label={t(`Result of criterion ${i + 1}`, `Результат по критерию ${i + 1}`)}
+                  labelHidden
+                  placeholder={t('What came out: 287 of 287', 'Что получилось: 287 из 287')}
+                  value={row.result ?? ''}
+                  onChange={(result) => setRow(i, { result })}
+                />
+                <CtbSelect
+                  label={t(`Who checks criterion ${i + 1}`, `Кто проверяет критерий ${i + 1}`)}
+                  labelHidden
+                  items={[{ id: 'anyone', label: t('Whoever did the work', 'Кто делал работу') }, ...CHECKERS.map((c) => ({ id: c.id, label: c.title }))]}
+                  selectedKey={row.check_by ?? 'anyone'}
+                  onSelectionChange={(v) => setRow(i, { check_by: v === 'anyone' ? undefined : (v as CheckerId) })}
+                />
+                <CtbCheckbox isSelected={row.failed === true} onChange={(failed) => mark(i, failed ? 'failed' : null)}>
+                  {t('Does not hold', 'Не выполнен')}
+                </CtbCheckbox>
+              </div>
+            ) : null}
           </div>
         ))}
         <CtbButton
@@ -223,61 +279,98 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
         </CtbButton>
       </fieldset>
 
-      <div className={styles.formRow}>
-        <CtbTextField label={t('Who says OK', 'Владелец слова "ок"')} description={t('Who accepts the work.', 'Кто принимает работу.')} value={form.ok_owner} onChange={(v) => set('ok_owner', v)} />
-        <CtbDatePicker
-          label={t('Date', 'Дата')}
-          value={isValidDate(form.date) ? parseDate(form.date) : null}
-          onChange={(v) => set('date', v === null ? '' : v.toString())}
-        />
-      </div>
+      <fieldset className={styles.formGroup}>
+        <legend className={styles.formHead}>{t('Work', 'Ход работы')}</legend>
+        <div className={styles.formRow}>
+          {card !== null ? (
+            <CtbSelect
+              label={t('Stage', 'Стадия')}
+              items={stageItems}
+              selectedKey={form.stage}
+              onSelectionChange={(v) => set('stage', v as StageId)}
+              isInvalid={gated}
+              errorMessage={gated ? t('A card without acceptance criteria does not leave Inbox.', 'Без критериев приёмки карточка не уходит дальше Inbox.') : undefined}
+            />
+          ) : null}
+          <CtbTextField
+            label={t('Who says OK', 'Владелец слова "ок"')}
+            info={<CtbFieldInfo label={t('Who says OK', 'Владелец слова "ок"')} meaning={t('Who accepts the work.', 'Кто принимает работу.')} />}
+            value={form.ok_owner}
+            onChange={(v) => set('ok_owner', v)}
+          />
+        </div>
+        {goesBack ? (
+          <CtbTextField
+            label={t('What has to be redone', 'Что переделать')}
+            description={t('One line. It stays in the history of the card, and the agent reads it.', 'Одной строкой. Она останется в истории карточки, и агент её прочтёт.')}
+            value={why}
+            onChange={(v) => {
+              setWhy(v);
+              setError(null);
+            }}
+          />
+        ) : null}
+        <CtbTextArea isLine label={t('State', 'Состояние')} placeholder={t('What is true about the work right now, in one line', 'Что сейчас правда о работе, одной строкой')} value={form.state} onChange={(v) => set('state', v)} />
+        <CtbTextArea isLine label={t('Next', 'Что дальше')} placeholder={t('The next step', 'Следующий шаг')} value={form.next} onChange={(v) => set('next', v)} />
+      </fieldset>
 
-      {card !== null ? (
-        <CtbSelect
-          label={t('Stage', 'Стадия')}
-          items={stageItems}
-          selectedKey={form.stage}
-          onSelectionChange={(v) => set('stage', v as StageId)}
-          isInvalid={gated}
-          errorMessage={gated ? t('A card without acceptance criteria does not leave Inbox.', 'Без критериев приёмки карточка не уходит дальше Inbox.') : undefined}
-        />
-      ) : null}
-      {goesBack ? (
-        <CtbTextField
-          label={t('What has to be redone', 'Что переделать')}
-          description={t('One line. It stays in the history of the card, and the agent reads it.', 'Одной строкой. Она останется в истории карточки, и агент её прочтёт.')}
-          value={why}
-          onChange={(v) => {
-            setWhy(v);
-            setError(null);
-          }}
-        />
-      ) : null}
+      <fieldset className={styles.formGroup}>
+        <legend className={styles.formHead}>{t('Links and spend', 'Связи и расход')}</legend>
+        <div className={styles.formRow}>
+          <CtbTextField
+            label={t('Fixes', 'Что исправляет')}
+            info={<CtbFieldInfo label={t('Fixes', 'Что исправляет')} meaning={t('The number of the card whose defect this one repairs.', 'Номер карточки, чей дефект она исправляет.')} />}
+            placeholder="K-012"
+            value={form.fixes}
+            onChange={(v) => set('fixes', v)}
+          />
+          <CtbTextField
+            label="Pull request"
+            info={
+              <CtbFieldInfo
+                label="Pull request"
+                meaning={t('Its number on GitHub. Not needed when the card id is in the title or the branch: it is found by itself.', 'Номер на GitHub. Не нужен, если номер карточки есть в заголовке или в названии ветки: тогда он найдётся сам.')}
+              />
+            }
+            placeholder="14, 15"
+            value={form.pulls}
+            onChange={(v) => set('pulls', v)}
+          />
+          <CtbTextField
+            label={t('Million tokens', 'Млн токенов')}
+            numeric
+            info={
+              <CtbFieldInfo
+                label={t('Estimated spend', 'Оценка расхода')}
+                parts={[
+                  { term: t('What', 'Что'), text: t('All tokens an agent will use on the task, in millions. Most of them are cache reads.', 'Сколько токенов уйдёт на задачу у агента, всего, в миллионах. Большая часть - чтение из кэша.') },
+                  { term: t('Empty', 'Пусто'), text: t('A forecast from accepted cards of the same size.', 'Прогноз по принятым карточкам того же размера.') },
+                ]}
+              />
+            }
+            placeholder={t('by history', 'по истории')}
+            value={form.estimate}
+            onChange={(v) => set('estimate', v)}
+          />
+        </div>
+      </fieldset>
 
-      <CtbTextField label={t('State', 'Состояние')} description={t('What is true about the work right now, in one line.', 'Что сейчас правда о работе - одной строкой.')} value={form.state} onChange={(v) => set('state', v)} />
-      <CtbTextField label={t('Next', 'Что дальше')} value={form.next} onChange={(v) => set('next', v)} />
-      <CtbTextField label={t('Section', 'Раздел')} description={t(`The backlog topic this card belongs to. A new one: up to ${LIMITS.newSection} characters.`, `Тема бэклога, к которой относится карточка. Новая - до ${LIMITS.newSection} знаков.`)} value={form.section} onChange={(v) => set('section', v)} />
-      <CtbTextField
-        label="Pull request"
-        description={t('Its number on GitHub. Not needed when the card id is in the title or the branch: it is found by itself.', 'Номер на GitHub. Не нужен, если номер карточки есть в заголовке или в названии ветки: тогда он найдётся сам.')}
-        value={form.pulls}
-        onChange={(v) => set('pulls', v)}
-      />
-      <CtbTextField
-        label={t('Estimated spend, million tokens', 'Оценка расхода, млн токенов')}
-        numeric
-        description={t('All tokens an agent will use on the task; most of them are cache reads. Empty means a forecast from accepted cards of the same size.', 'Сколько токенов уйдёт на задачу у агента, всего (чтение из кэша - большая часть). Пусто - прогноз по принятым карточкам того же размера.')}
-        value={form.estimate}
-        onChange={(v) => set('estimate', v)}
-      />
-      <CtbTextArea
-        label={t('Description', 'Описание')}
-        description={t('Sections: **What it is.** text; steps "1. do this" with "→ what you see" under them; check marks "- [ ]"; the commit message in a ```commit block.', 'Разделы: **Что это.** текст; шаги "1. сделать" и под ними "→ что увидите"; отметки "- [ ]"; сообщение коммита - блоком ```commit.')}
-        rows={10}
-        value={form.record}
-        onChange={(v) => set('record', v)}
-        className={styles.recordInput}
-      />
+      <fieldset className={styles.formGroup}>
+        <legend className={styles.formHead}>
+          {t('Description', 'Описание')}
+          <CtbFieldInfo
+            label={t('How to write it', 'Как писать')}
+            placement="bottom start"
+            parts={[
+              { term: t('Section', 'Раздел'), text: t('**What it is.** and the text after it', '**Что это.** и дальше текст') },
+              { term: t('Step', 'Шаг'), text: t('"1. do this", and under it "→ what you see"', '"1. сделать", под ним "→ что увидите"') },
+              { term: t('Check mark', 'Отметка'), text: '"- [ ]"' },
+              { term: t('Commit', 'Коммит'), text: t('its message in a ```commit block', 'его сообщение - блоком ```commit') },
+            ]}
+          />
+        </legend>
+        <CtbTextArea label={t('Description', 'Описание')} labelHidden rows={10} value={form.record} onChange={(v) => set('record', v)} className={styles.recordInput} />
+      </fieldset>
       <button type="submit" hidden />
     </form>
   );

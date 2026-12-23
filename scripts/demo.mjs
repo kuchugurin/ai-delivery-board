@@ -1,12 +1,13 @@
 // A demo board with made-up data: `npm run demo`. It creates .cache/demo/{shop,billing} and starts the board on it, so you
 // can look around without pointing the board at your own projects. Delete .cache/demo to start over.
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { runnerImport } from 'vite';
 
 const { localIso } = (await runnerImport(resolve('src/domain/board.ts'))).module;
 const { appendActivity } = (await runnerImport(resolve('server/activity.ts'))).module;
+const { forecastToSave } = (await runnerImport(resolve('src/domain/economics.ts'))).module;
 
 const root = resolve('.cache/demo');
 /** The demo is always about the last days: `days` ago at `time`. */
@@ -60,7 +61,7 @@ const boards = {
       ],
       track: 'full',
       criteria: [
-        { text: 'An order goes through without an account', done: true },
+        { text: 'An order goes through without an account', done: true, result: '12 of 12 test orders', checked_by: 'Claude Code' },
         { text: 'The email is not stored after delivery', done: false },
       ],
       next: 'Check the second criterion',
@@ -70,10 +71,33 @@ const boards = {
     card(7, 'Delivery', 'Pick-up points on the map', 'inbox'),
     card(8, 'Catalog', 'Compare two products', 'inbox'),
     card(9, 'Storefront', 'Dark theme', 'design', { track: 'full' }),
-    card(10, 'Delivery', 'Delivery date before payment', 'verify', { next: 'Your check' }),
+    // The one to try: the tests are green, and what was asked for is not there. Open it, read the results, send it back with a reason.
+    card(10, 'Catalog', 'Search in every product list', 'verify', {
+      state: 'All 412 tests pass',
+      next: 'Your decision: the check of the other agent has failed',
+      history: [
+        { at: ago(2, '09:40'), from: 'plan', to: 'build' },
+        { at: ago(1, '17:15'), from: 'build', to: 'verify' },
+      ],
+      criteria: [
+        { text: 'A product is found by a part of its name', done: true, result: '20 of 20 queries', checked_by: 'Claude Code' },
+        { text: 'Search works in every list of the shop', done: false, failed: true, result: 'Works in 7 lists of 287', check_by: 'other_agent', checked_by: 'Codex' },
+      ],
+      record: '**What it is.** The search field of the main list, in every list of the shop.\n\n**How to check** · http://127.0.0.1:3000/lists\n1. Open any list and type a part of a name\n   → only the matching products stay\n\n```commit\nfeat(catalog): K-010 search in every product list\n```',
+    }),
     card(11, 'Account', 'Sign in with a passkey', 'release', { track: 'full', history: accepted(6) }),
     card(12, 'Checkout', 'Promo code field', 'release', { history: accepted(1) }),
-    card(13, 'Catalog', 'Filter by size', 'release', { history: accepted(2) }),
+    // The same way to its end: sent back once, checked again, accepted, and dearer than usual because of that.
+    card(13, 'Catalog', 'Filter by size', 'release', {
+      criteria: [{ text: 'The filter works in every category', done: true, result: '14 of 14', check_by: 'other_agent', checked_by: 'Codex' }],
+      history: [
+        { at: ago(5, '10:00'), from: 'plan', to: 'build' },
+        { at: ago(4, '15:20'), from: 'build', to: 'verify' },
+        { at: ago(4, '16:10'), from: 'verify', to: 'build', reason: 'Works in 3 categories of 14' },
+        { at: ago(3, '17:30'), from: 'build', to: 'verify' },
+        { at: ago(2, '16:00'), from: 'verify', to: 'release' },
+      ],
+    }),
   ],
   billing: [card(1, 'Documents', 'Invoices in PDF', 'design'), card(2, 'Payments', 'Refund by one button', 'inbox')],
 };
@@ -83,8 +107,8 @@ const spent = [
   ['K-011', 'claude-opus-5-6', 42],
   ['K-005', 'claude-opus-5-6', 35],
   ['K-012', 'claude-sonnet-5-6', 11],
-  ['K-013', 'claude-opus-5-6', 9],
-  ['K-010', 'claude-sonnet-5-6', 8],
+  ['K-013', 'claude-opus-5-6', 26],
+  ['K-010', 'claude-opus-5-6', 8],
   ['K-004', 'claude-sonnet-5-6', 5],
   ['K-006', 'claude-haiku-5-5', 2],
   [null, 'claude-opus-5-6', 6],
@@ -114,7 +138,17 @@ const done = [
   [1, '15:30', claude, 'take', 'K-004', { refused: 'card_taken' }],
   [1, '16:00', null, 'move', 'K-012', { from: 'verify', to: 'release' }],
   [1, '17:15', claude, 'move', 'K-010', { from: 'build', to: 'verify' }],
+  [1, '17:16', claude, 'update', 'K-010', { refused: 'other_agent_required' }],
+  [1, '17:40', codex, 'update', 'K-010', { fields: ['criteria'] }],
 ];
+
+const ledger = { schema: 1, updated_at: ago(1, '18:00'), sessions: spent.map(session) };
+const prices = JSON.parse(readFileSync(resolve('config/economics.example.json'), 'utf8'));
+// Work that has started keeps the forecast of its first day, made from the other cards.
+for (const c of boards.shop) {
+  if (!['build', 'verify', 'release'].includes(c.stage)) continue;
+  c.forecast = forecastToSave('shop', { cards: boards.shop.filter((x) => x !== c), archive: [] }, c, ledger, prices, at) ?? undefined;
+}
 
 for (const [name, cards] of Object.entries(boards)) {
   const file = join(root, name, 'board', 'tasks.json');
@@ -128,7 +162,7 @@ for (const [name, cards] of Object.entries(boards)) {
     continue;
   }
   if (name !== 'shop') continue;
-  writeFileSync(join(root, name, 'board', 'usage.json'), `${JSON.stringify({ schema: 1, updated_at: ago(1, '18:00'), sessions: spent.map(session) }, null, 2)}\n`);
+  writeFileSync(join(root, name, 'board', 'usage.json'), `${JSON.stringify(ledger, null, 2)}\n`);
   for (const [days, time, agent, action, id, more] of done) {
     appendActivity(join(root, name), { at: ago(days, time), actor: agent ? 'agent' : 'human', agent, action, card: id, from: null, to: null, fields: [], refused: null, board_version: 1, ...more });
   }

@@ -10,6 +10,31 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
 
 ## Unreleased
 
+**What you need to do**
+
+- If an agent of yours checks criteria through the API without the connector, it has to send `result` with `done: true`: what it got,
+  in one line. Without it the answer is `result_required`. Agents on the connector learn this by themselves.
+
+**What is new**
+
+- **A criterion says what came out of the check**: "287 of 287" or "7 of 287", and who checked. "Does not hold" and "not
+  checked yet" are different now, and neither lets the card into Release.
+- **You choose who checks a criterion**: whoever did the work, another agent, or only a human. An agent can ask for a stricter check
+  but not for a milder one.
+- **A card keeps the forecast of its first day**: when it enters Build for the first time, the board writes down what such cards
+  usually take, and nothing changes it afterwards. The card shows it next to what was spent, and after acceptance says whether that
+  was less than usual, as usual or more. Cards that were already in work stay without one.
+- **A forecast no longer looks exact**: "about $14, usually $8-23" in place of "$14.05".
+- **Artifacts explain themselves**: what they are for, who writes them, and a request to copy into the chat of your agent. It takes the
+  place of the button that made empty templates; the agent makes them by itself.
+- **Agents keep the list of criteria short**, usually 3 to 7, and propose to split the card when it grows. Nothing is refused.
+- **A card can name the card it fixes**, and that one shows where its defects were repaired.
+- **The card window opens in the middle**, as wide as its content. Its fields stand in groups: the task, its acceptance, the work, its
+  links and spend. In the form a long criterion is shown whole.
+- **The zoom of the board is in the row of icons again**, after a line, and not inside **View**. In a narrow window the icons stand
+  above the tabs and are no longer cut off.
+- **Quieter**: explanations are in short points and no longer in one block, and there are no black frames; the focus of the keyboard is blue.
+
 ## 0.2.0
 
 **What you need to do**

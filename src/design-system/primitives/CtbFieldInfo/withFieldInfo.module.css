@@ -49,7 +49,9 @@
         calc(anchor(end) + var(--space-50)),
         calc(100% - var(--size-control-sm))
       );
-      inset-block-start: anchor(start);
+      /* On the line of the label, in the middle of it: the icon is higher than the text. */
+      inset-block: anchor(start) anchor(end);
+      align-items: center;
     }
   }
 }

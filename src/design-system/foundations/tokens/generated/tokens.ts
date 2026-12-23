@@ -126,7 +126,7 @@ export const tokens = {
   "semantic-color-border-subtle": "#e3e6e7",
   "semantic-color-border-default": "#ced3d6",
   "semantic-color-border-strong": "#a1a9af",
-  "semantic-color-focus-ring": "#262b2e",
+  "semantic-color-focus-ring": "#1f6fd6",
   "semantic-color-selection": "#ced3d6",
   "semantic-color-action-primary-bg": "#1f2528",
   "semantic-color-action-primary-bg-hover": "#262b2e",

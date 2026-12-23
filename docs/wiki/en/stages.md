@@ -17,7 +17,9 @@ Cards may skip stages up to Verify. A trivial card can go from Inbox to Build at
 
 ## Artifacts
 
-They are files in `docs/pdlc/<card>/`. **Create templates** in the card window makes the missing ones.
+They are files in `docs/pdlc/<card>/`. Your agent writes them and you read them: they let you accept a big task without reading the
+code. The card window has the request ready: press **Copy** and paste it into the chat where your agent works. The board itself does
+not call AI, so the spend is that of the agent, by your subscription or API.
 
 | File | Answers | Needed |
 |---|---|---|

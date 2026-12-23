@@ -19,6 +19,27 @@
     margin: 0;
     color: var(--semantic-color-text-secondary);
   }
+  /* Several points stand as a small table: the word on the left, what to know about it on the right. Twice the class: the
+     width of the shell is set by CtbFieldHelp. */
+  .wide.wide {
+    max-inline-size: min(30rem, 86vw);
+  }
+  .parts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-75) var(--space-150);
+    margin: 0;
+  }
+  .parts > div {
+    display: contents;
+  }
+  .parts dt {
+    color: var(--semantic-color-text-primary);
+  }
+  .parts dd {
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+  }
   .value {
     margin: 0;
     color: var(--semantic-color-text-secondary);

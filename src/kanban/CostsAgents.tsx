@@ -1,7 +1,7 @@
 // Who spends, on what, and what the open work would cost with another agent. The choice made here counts in the other views too.
 import { useMemo, useState } from 'react';
 import { CtbButton, CtbIcon } from '../design-system';
-import { formatTokens, formatUsd, formatUsdShort, totalTokens } from '../domain/economics';
+import { formatTokens, formatUsd, formatUsdAbout, formatUsdShort, totalTokens } from '../domain/economics';
 import type { AgentProfile, EconomicsReport } from '../domain/economics';
 import { insightsOf } from '../domain/insights';
 import { t } from '../i18n';
@@ -61,7 +61,7 @@ export function CostsAgents({ report, agent, onPick }: { readonly report: Econom
                 <button type="button" className={styles.agent} aria-pressed={a.id === agent?.id} title={formatTokens(tokens)} onClick={() => onPick(a.id)} data-kanban-costs-agent={a.id}>
                   <span className={styles.agentName}>{a.title}</span>
                   <Bar value={usd ?? 0} max={dearest} />
-                  <span className={styles.agentUsd}>{usd === null ? noPrice : known === 0 ? '' : formatUsd(usd)}</span>
+                  <span className={styles.agentUsd}>{usd === null ? noPrice : known === 0 ? '' : formatUsdAbout(usd)}</span>
                 </button>
               </li>
             ))}

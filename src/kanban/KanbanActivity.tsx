@@ -143,10 +143,11 @@ export function KanbanActivity() {
           )}
           <CtbFieldInfo
             label={t('What this is for', 'Зачем это')}
-            meaning={t(
-              'Agents work while you do something else. Here you see what they did, what waits for your check, and where a rule stopped them: repeated refusals mean an agent has misunderstood the process. The full log shows who changed what and proves that nobody edited it afterwards.',
-              'Агенты работают, пока вы заняты другим. Здесь видно, что они сделали, что ждёт вашей проверки и где их остановило правило: если отказы повторяются, агент не понял порядок. Полный журнал показывает, кто что менял, и доказывает, что его никто потом не правил.',
-            )}
+            parts={[
+              { term: t('By card', 'По карточкам'), text: t('What the agents did while you were busy, and what waits for your check.', 'Что агенты сделали, пока вы были заняты, и что ждёт вашей проверки.') },
+              { term: t('Refusals', 'Отказы'), text: t('Where a rule stopped them. If they repeat, an agent has misunderstood the process.', 'Где их остановило правило. Если отказы повторяются, агент не понял порядок.') },
+              { term: t('Full log', 'Весь журнал'), text: t('Who changed what. It proves that nobody edited it afterwards.', 'Кто что менял. Он доказывает, что его никто потом не правил.') },
+            ]}
           />
         </p>
         <CtbRadioGroup

@@ -8,6 +8,16 @@ npm run dev
 npm run verify     # lint, tokens, types, build, tests, private-data check: the same as CI
 ```
 
+Two principles decide what goes into the board:
+
+- **Agents populate. Systems collect. Humans decide.** What an agent can fill in, the agent fills in. What git, CI and the logs
+  know, the board collects by itself. The human keeps the task, the judgement and the decision.
+  *Агенты заполняют. Система собирает. Решает человек.*
+- **Every new feature must justify the human attention it consumes.** A field, a mark or a warning that changes no decision stays out.
+  *Каждая новая функция должна оправдывать внимание человека, которое она забирает.*
+
+And the rules of the code:
+
 - **The rules of the board live in `src/domain/board.ts`.** The server decides by them and the page warns by them. Do not
   copy a rule anywhere else. A changed rule needs a test and a line in both language versions of the data contract.
 - **Every text has two languages**: `t('English', 'Русский')`, called when the text is shown, not when the module loads. If

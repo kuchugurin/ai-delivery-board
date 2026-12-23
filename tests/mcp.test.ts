@@ -172,9 +172,9 @@ describe('the tools', () => {
     const { claim } = moved;
     expect(moved).toMatchObject({ moved: { stage: 'build' }, wip: '1 of 3' });
     const { rev } = await tool('get_card', { card: 'K-001' });
-    await tool('update_card', { card: 'K-001', claim, rev, state: 'The form works', check: [1], append_to_record: '**How to check** · /checkout', model: 'claude-opus-5-6' });
+    await tool('update_card', { card: 'K-001', claim, rev, state: 'The form works', check: [1], results: [{ n: 1, got: 'Order 1001 went through' }], append_to_record: '**How to check** · /checkout', model: 'claude-opus-5-6' });
     const card = await tool('get_card', { card: 'K-001' });
-    expect(card.criteria).toEqual([{ n: 1, text: 'An order goes through', done: true }, { n: 2, text: 'The email is not stored', done: false }]);
+    expect(card.criteria).toEqual([{ n: 1, text: 'An order goes through', done: true, result: 'Order 1001 went through', checked_by: expect.any(String) }, { n: 2, text: 'The email is not stored', done: false }]);
     expect(card.next_stage).toEqual({ stage: 'verify' });
     await tool('move_card', { card: 'K-001', stage: 'verify', claim });
     expect((await tool('get_card', { card: 'K-001' })).next_stage.refused).toMatch(/^human_only/);
@@ -313,6 +313,28 @@ describe('the tools', () => {
     expect((await tool('get_card', { card: 'K-001' })).documents[0].state).toBe('ok');
   });
 
+  it('many criteria on one card: nothing is refused, the agent is told to propose a split', async () => {
+    const list = (n: number) => Array.from({ length: n }, (_, i) => `criterion ${i + 1}`);
+    expect((await tool('create_card', { title: 'x', criteria: list(7) })).advice).toBeUndefined();
+    const { created, advice } = await tool('create_card', { title: 'y', criteria: list(11) });
+    expect(created.id).toBe('K-002');
+    expect(advice).toMatch(/^11 criteria .* propose to the human/);
+    expect((await tool('update_card', { card: 'K-001', add_criteria: ['criterion 8'] })).advice).toMatch(/^8 criteria/);
+    // Said when the list is written, not with every later word about the card.
+    expect((await tool('update_card', { card: 'K-002', state: 'going' })).advice).toBeUndefined();
+    expect((await tool('start')).how_to_work.join(' ')).toMatch(/usually 3 to 7/);
+  });
+
+  it('a card tells the agent what it was expected to cost, and prices that cannot be read do not stop the work', async () => {
+    await tool('create_card', { title: 'x', criteria: ['a'], estimate_tokens: 40_000_000 });
+    await tool('move_card', { card: 'K-001', stage: 'build' });
+    expect((await tool('get_card', { card: 'K-001' })).forecast).toBe('about 40M tokens');
+    writeFileSync(join(root, 'shop', 'board', 'usage.json'), '{');
+    await tool('create_card', { title: 'y', criteria: ['a'], estimate_tokens: 40_000_000 });
+    expect((await tool('move_card', { card: 'K-002', stage: 'build' })).moved.stage).toBe('build');
+    expect((await tool('get_card', { card: 'K-002' })).forecast).toBeUndefined();
+  });
+
   it('one address, one project', async () => {
     await tool('create_card', { title: 'x' });
     expect((await tool('start', {}, 'billing')).inbox_total).toBe(0);
@@ -322,7 +344,7 @@ describe('the tools', () => {
 describe('acceptance on the word of a human', () => {
   beforeEach(async () => {
     const { rev } = await tool('create_card', { title: 'x', criteria: ['a'] });
-    await tool('update_card', { card: 'K-001', check: [1], rev });
+    await tool('update_card', { card: 'K-001', check: [1], results: [{ n: 1, got: 'It works' }], rev });
     await tool('move_card', { card: 'K-001', stage: 'verify' });
   });
 

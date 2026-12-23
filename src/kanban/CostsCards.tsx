@@ -4,7 +4,7 @@ import { CTB_REGISTER_WINDOW_ROWS, CTB_TABLE_ROW_HEIGHT, CtbEmptyState, CtbTable
 import type { CtbTableColumn, CtbTableRowData, CtbTableSort } from '../design-system';
 import { placeTitle } from '../domain/board';
 import type { Place } from '../domain/board';
-import { BASIS_TITLES, formatTokens, formatUsd, totalTokens } from '../domain/economics';
+import { BASIS_TITLES, formatTokens, formatUsd, formatUsdAbout, totalTokens } from '../domain/economics';
 import type { AgentProfile, CardEconomics, EconomicsReport } from '../domain/economics';
 import { ABOVE, aheadOf, usualOf } from '../domain/insights';
 import { locale, t } from '../i18n';
@@ -71,7 +71,7 @@ export function CostsCards({ report, agent }: { readonly report: EconomicsReport
         ),
       times: times === null ? null : <span className={`${styles.num} ${times >= ABOVE ? styles.high : ''}`}>× {times.toLocaleString(locale(), { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</span>,
       // Nothing is left of the forecast: the card has already cost more.
-      ahead: !ahead ? null : <span className={styles.num} title={forecast ? BASIS_TITLES[forecast.basis] : undefined}>{formatUsd(ahead)}</span>,
+      ahead: !ahead ? null : <span className={styles.num} title={forecast ? BASIS_TITLES[forecast.basis] : undefined}>{formatUsdAbout(ahead)}</span>,
     };
   });
   return (

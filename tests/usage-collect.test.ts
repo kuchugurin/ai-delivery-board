@@ -401,6 +401,11 @@ describe('the economics API', () => {
     expect(k1.forecast.length).toBe(after.data.report.config.agents.length);
     expect(k1.forecast.every((f: { basis: string }) => f.basis === 'manual')).toBe(true);
 
+    // The server gives the card its forecast when the work starts.
+    await call('PATCH', '/api/tenants/alpha/cards/K-001', { patch: { criteria: ['ok'] } });
+    const moved = await call('POST', '/api/tenants/alpha/cards/K-001/move', { stage: 'build', before_id: null });
+    expect(moved.data.card.forecast).toMatchObject({ basis: 'manual', tokens: { about: 40_000_000 } });
+
     const bad = await call('PATCH', '/api/tenants/alpha/cards/K-001', { patch: { estimate_tokens: 'a lot' } });
     expect(bad.status).toBe(422);
     expect(bad.data.error.code).toBe('invalid_estimate');

@@ -35,7 +35,8 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | Edit, move or put away | <!--more--> The three dots on the card, or the right mouse button |
 | See only some of the cards | <!--filter--> Filter |
 | Switch the colours off | <!--palette--> Colours of the cards |
-| Rows, groups, zoom, what the cards say | <!--view--> View |
+| Rows, groups, what the cards say | <!--view--> View |
+| See the whole board at once | <!--fit--> Fit, after the line next to the search |
 | Bring a card back | <!--archive--> Archive and Trash at the top |
 | Change a limit, let agents accept | <!--edit--> The pencil at Plan, Build and Release; it comes with the mouse |
 | Learn what was done without you | The tab What's new |
@@ -52,7 +53,7 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | 1/2 | One criterion of two is ticked |
 | #12 | A pull request on GitHub. A triangle next to it: something is wrong there |
 | Trivial, Small, Large | Task size: a typo, an ordinary change, anything risky. Large needs documents |
-| Documents | Design, threat model, verification results, review. The button Create templates in the card window makes the drafts |
+| Documents | Design, threat model, verification results, review. Your agent writes them: the request to copy is in the card window |
 | Data class | Confidential and personal data does not go to a public repository, and needs a threat model before Build |
 | WIP limit | How many cards may be in Plan, and how many in Build, at once |
 

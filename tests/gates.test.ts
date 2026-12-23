@@ -1,7 +1,7 @@
 // What an agent cannot do, and what a card must have on its way. These rules are the reason the board exists.
 import { describe, expect, it } from 'vitest';
 import { ARTIFACTS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, moveCard, moveRefusal, restoreCard, setAcceptMode, setWip, shelveCard, updateCard, validateBoard } from '../src/domain/board';
-import type { Board, Card, StageId } from '../src/domain/board';
+import type { Board, Card, Gate, StageId } from '../src/domain/board';
 import { AGENT, HUMAN } from './helpers';
 
 const NOW = '2026-10-20T12:00:00+03:00';
@@ -19,7 +19,7 @@ const code = (fn: () => unknown): string => {
 
 function card(stage: StageId, extra: Partial<Card> = {}): Board {
   const b = emptyBoard();
-  const c = createCard(b, { title: 'x', criteria: DONE }, NOW);
+  const c = createCard(b, { title: 'x', criteria: DONE }, NOW, HUMAN);
   Object.assign(c, { stage }, extra);
   return b;
 }
@@ -216,5 +216,101 @@ describe('artifacts', () => {
     updateCard(b, 'K-001', { track: 'full' }, NOW, AGENT);
     moveCard(b, 'K-001', 'verify', null, NOW, AGENT);
     expect(code(() => moveCard(b, 'K-001', 'release', null, NOW, { actor: 'human', artifacts: [] }))).toBe('artifacts_required');
+  });
+});
+
+describe('the result of a check', () => {
+  const agent = (name: string | null, isOther = false) => ({ ...AGENT, name, isOther: () => isOther });
+  const open = (extra: object = {}) => card('verify', { criteria: [{ text: 'works', done: false, ...extra }] });
+  const set = (b: Board, criterion: object, gate: Gate = agent('Codex')) => updateCard(b, 'K-001', { criteria: [{ text: 'works', ...criterion }] }, NOW, gate).criteria[0];
+
+  it('an agent that checks a criterion says what it got; a human may leave it out', () => {
+    expect(code(() => set(open(), { done: true }))).toBe('result_required');
+    expect(code(() => set(open(), { done: true, result: ' ' }))).toBe('result_required');
+    expect(set(open(), { done: true, result: '287 of 287' })).toEqual({ text: 'works', done: true, result: '287 of 287', checked_by: 'Codex' });
+    expect(set(open(), { done: true, result: 'ok' }, agent(null)).checked_by).toBe('');
+    expect(set(open(), { done: true }, HUMAN)).toEqual({ text: 'works', done: true, checked_by: null });
+    expect(code(() => createCard(emptyBoard(), { title: 'x', criteria: DONE }, NOW))).toBe('result_required');
+  });
+
+  it('failed and not checked are different, and neither lets the card into Release', () => {
+    const failed = open();
+    expect(set(failed, { done: false, failed: true, result: '7 of 287' })).toEqual({ text: 'works', done: false, failed: true, result: '7 of 287', checked_by: 'Codex' });
+    const unchecked = open();
+    expect(set(unchecked, { done: false, result: 'No access to the test environment' }).failed).toBeUndefined();
+    for (const b of [failed, unchecked]) {
+      expect(validateBoard(b)).toEqual([]);
+      expect(code(() => moveCard(b, 'K-001', 'release', null, NOW, HUMAN))).toBe('criteria_open');
+    }
+    // The words that said why it is open cannot say that it holds.
+    expect(code(() => set(failed, { done: true, result: '7 of 287' }))).toBe('result_required');
+    expect(set(failed, { done: true, result: '287 of 287' })).toEqual({ text: 'works', done: true, result: '287 of 287', checked_by: 'Codex' });
+  });
+
+  it('a client that knows only {text, done} keeps the results, and a new mark drops the old words', () => {
+    const b = open({ failed: true, result: '7 of 287', check_by: 'human', checked_by: 'Codex' });
+    expect(set(b, { done: false })).toEqual({ text: 'works', done: false, failed: true, result: '7 of 287', check_by: 'human', checked_by: 'Codex' });
+    expect(set(b, { done: true }, HUMAN)).toEqual({ text: 'works', done: true, check_by: 'human', checked_by: null });
+    expect(set(b, { done: false })).toEqual({ text: 'works', done: false, check_by: 'human' });
+  });
+
+  it('nobody writes who has checked: the board does', () => {
+    expect(set(open(), { done: true, result: 'ok', checked_by: null }).checked_by).toBe('Codex');
+  });
+
+  it('for another agent: not the one that did the work; it may still say that it fails', () => {
+    const b = open({ check_by: 'other_agent' });
+    expect(code(() => set(b, { done: true, result: 'ok' }))).toBe('other_agent_required');
+    expect(set(b, { done: false, failed: true, result: '7 of 287' }).failed).toBe(true);
+    expect(set(b, { done: true, result: 'ok' }, agent('Claude Code', true)).checked_by).toBe('Claude Code');
+    expect(set(open({ check_by: 'other_agent' }), { done: true }, HUMAN).done).toBe(true);
+  });
+
+  it('for a human: no agent, also another one', () => {
+    expect(code(() => set(open({ check_by: 'human' }), { done: true, result: 'ok' }, agent('Claude Code', true)))).toBe('human_only');
+  });
+
+  it('an agent makes the checker stricter but not less strict, and a mark given before does not count for the new one', () => {
+    const b = open();
+    set(b, { done: true, result: 'ok' });
+    // The words stay under the name of who said them, also when the page sends them along.
+    expect(set(structuredClone(b), { done: true, result: 'ok', check_by: 'human' }, HUMAN)).toEqual({ text: 'works', done: false, result: 'ok', check_by: 'human', checked_by: 'Codex' });
+    expect(set(b, { done: true, check_by: 'other_agent' })).toEqual({ text: 'works', done: false, result: 'ok', check_by: 'other_agent', checked_by: 'Codex' });
+    // Another agent may get the very same, but has to say it.
+    expect(code(() => set(structuredClone(b), { done: true }, agent('Claude Code', true)))).toBe('result_required');
+    expect(set(structuredClone(b), { done: true, result: 'ok' }, agent('Claude Code', true)).checked_by).toBe('Claude Code');
+    expect(set(b, { done: false, check_by: 'human' }).check_by).toBe('human');
+    for (const check_by of ['other_agent', null]) expect(code(() => set(b, { done: false, check_by }))).toBe('human_only');
+    expect(set(b, { done: false, check_by: null }, HUMAN).check_by).toBeUndefined();
+    // What a human has checked stays checked.
+    const own = open();
+    set(own, { done: true }, HUMAN);
+    expect(set(own, { done: true, check_by: 'human' }).done).toBe(true);
+  });
+
+  it('is one line, and the values are known ones', () => {
+    expect(code(() => set(open(), { done: true, result: 'x'.repeat(301) }))).toBe('result_too_long');
+    expect(code(() => set(open(), { done: false, check_by: 'nobody' }))).toBe('invalid_check_by');
+    for (const extra of [{ failed: true, done: true }, { failed: false }, { result: 7 }, { check_by: 'nobody' }, { checked_by: 7 }]) {
+      expect(validateBoard(open(extra))).toHaveLength(1);
+    }
+  });
+});
+
+describe('a card that repairs another', () => {
+  it('names a card of the same board, not itself; null removes it', () => {
+    const b = card('verify');
+    const c = createCard(b, { title: 'y', fixes: 'K-001' }, NOW, AGENT);
+    expect(c.fixes).toBe('K-001');
+    expect(validateBoard(b)).toEqual([]);
+    for (const fixes of ['K-999', 'K-002', 'seven', 7]) expect(code(() => updateCard(b, 'K-002', { fixes }, NOW, AGENT))).toBe('invalid_fixes');
+    expect(updateCard(b, 'K-002', { fixes: null }, NOW, AGENT).fixes).toBeNull();
+  });
+
+  it('stays when the other one is deleted, and the card can still be edited', () => {
+    const b = card('inbox');
+    createCard(b, { title: 'y', fixes: 'K-001' }, NOW, AGENT);
+    deleteCard(b, 'K-001', HUMAN);
+    expect(updateCard(b, 'K-002', { title: 'z', fixes: 'K-001' }, NOW, HUMAN).title).toBe('z');
   });
 });

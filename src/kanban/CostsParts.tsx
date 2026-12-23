@@ -1,6 +1,7 @@
 // Parts shared by the three views of the Costs tab.
 import type { ReactNode } from 'react';
 import { CtbFieldInfo } from '../design-system';
+import type { CtbFieldInfoText } from '../design-system';
 import styles from './Economics.module.css';
 
 /** A length next to its number: the eye compares lengths faster than digits. `more` is not spent yet, so it is an outline. */
@@ -14,11 +15,16 @@ export function Bar({ value, more = 0, max }: { readonly value: number; readonly
   );
 }
 
-export function Block({ id, title, info, note, children }: { readonly id: string; readonly title: string; readonly info?: string; readonly note?: ReactNode; readonly children: ReactNode }) {
+/** The "i" after a title. It opens to the right of it: the titles stand at the left edge. */
+export const Info = ({ title, info }: { readonly title: string; readonly info: CtbFieldInfoText }) => (
+  <CtbFieldInfo label={title} placement="bottom start" {...(typeof info === 'string' ? { meaning: info } : { parts: info })} />
+);
+
+export function Block({ id, title, info, note, children }: { readonly id: string; readonly title: string; readonly info?: CtbFieldInfoText; readonly note?: ReactNode; readonly children: ReactNode }) {
   return (
     <section className={styles.block} aria-label={title} data-kanban-costs={id}>
       <h2 className={styles.blockTitle}>
-        {title} {info ? <CtbFieldInfo label={title} meaning={info} /> : null}
+        {title} {info ? <Info title={title} info={info} /> : null}
         {note ? <span className={styles.blockNote}>{note}</span> : null}
       </h2>
       {children}

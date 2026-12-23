@@ -16,7 +16,7 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
    yourself; do not accept from the description. A number with a warning sign means that its pull request has failed checks or
    that reviewers asked for changes.
 2. **Artifacts.** Read `verification.md`: is every criterion there with a result? Read `review.md`: are the findings closed?
-3. **Accept.** Check the criteria and drag the card to Release. If agents accept on your word here, open the released cards and
+3. **Accept.** Under each criterion stands what the check showed and who made it; red means it does not hold. Check the criteria and drag the card to Release. If agents accept on your word here, open the released cards and
    look at the quotes: did you say that, and about this card?
 4. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
@@ -33,13 +33,14 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
 - **Filter** (the funnel): task size, data class, section, who says OK, cards an agent is at work on, cards without criteria.
 - **Colours** (the palette): the switch, what a colour stands for (section, size or data class) and the list of the values. A
   press on a value leaves only its cards, one more brings the rest back.
-- **View** (the sliders): the rows of the board, the zoom, and what the cards say. Without any setting that is the title, the
+- **Zoom**, after the line: smaller, larger, and the whole board at once.
+- **View** (the sliders): the rows of the board and what the cards say. Without any setting that is the title, the
   number, the size and how many criteria are checked; the section, data class, owner and date can be switched on.
 - **The icons of a card**: a lock means no criteria, a shield confidential or personal data, an arrow out of a square what to
   open for the check. Point at an icon and it explains itself. The note and the setting of a column appear the same way.
 - **The menu of a card**: the right mouse button or its three dots. A stage that is closed says why. The menu also moves a card up and
   down in its column.
-- **The card window** opens at the right edge. Drag its left edge for another width; the board remembers it.
+- **The card window** opens in the middle. Drag its edge for another width; the board remembers it.
   Enter on a card opens it too, and Escape closes it.
 - **An agent at the same card**: what it writes appears while you look. If you and the agent change the same field, the form says so
   before it saves.

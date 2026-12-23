@@ -49,7 +49,15 @@
           "items": {
             "type": "object",
             "required": ["text", "done"],
-            "properties": { "text": { "type": "string", "maxLength": 300 }, "done": { "type": "boolean" } }
+            "properties": {
+              "text": { "type": "string", "maxLength": 300 },
+              "done": { "type": "boolean", "description": "Checked, and it holds." },
+              "failed": { "const": true, "description": "Optional. Checked, and it does not hold; never together with done. An open criterion without it has not been checked." },
+              "result": { "type": "string", "maxLength": 300, "description": "Optional. What was got, in one line, such as 287 of 287; for a criterion that is not checked, why." },
+              "check_by": { "enum": ["other_agent", "human"], "description": "Optional. Who has to check it: an agent other than the author of the work, or a human." },
+              "checked_by": { "type": ["string", "null"], "description": "Optional, set by the board. The name of the agent that gave the mark, empty if it gave none; null is a human." }
+            },
+            "not": { "required": ["failed"], "properties": { "done": { "const": true } } }
           },
           "description": "Acceptance criteria. Without them a card does not leave Inbox."
         },
@@ -83,6 +91,8 @@
           "items": { "type": "integer", "minimum": 1 },
           "description": "Optional. Numbers of the card's pull requests on GitHub. One that names the card is found without it (§9)."
         },
+        "fixes": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/cardId" }], "description": "Optional. The card of the same board whose defect this one repairs." },
+        "forecast": { "$ref": "#/$defs/forecast", "description": "Optional. What the work was expected to take when the card entered Build for the first time. Only the board writes it, once (§12)." },
         "created_at": { "type": "string" },
         "updated_at": { "type": "string" },
         "history": {
@@ -93,6 +103,27 @@
             "properties": { "at": { "type": "string" }, "from": { "$ref": "#/$defs/place" }, "to": { "$ref": "#/$defs/place" }, "word": { "type": "string", "minLength": 1, "maxLength": 500, "description": "What the human said, quoted by the agent that moved the card to Release on their word." }, "reason": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Why the card was sent back from Verify or from accepted work." } }
           }
         }
+      }
+    },
+    "forecast": {
+      "type": "object",
+      "required": ["at", "basis", "track", "cards", "tokens", "usd"],
+      "properties": {
+        "at": { "type": "string" },
+        "basis": { "enum": ["track", "all", "manual"], "description": "Accepted cards of the same size, of every size, or the estimate on the card." },
+        "track": { "enum": ["trivial", "small", "full"], "description": "The size the card had then." },
+        "cards": { "type": "integer", "minimum": 0, "description": "How many accepted cards it is made from; 0 for an estimate." },
+        "tokens": { "$ref": "#/$defs/span" },
+        "usd": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/span" }], "description": "At API prices of that day; null when none of those cards has a price." }
+      }
+    },
+    "span": {
+      "type": "object",
+      "required": ["about", "low", "high"],
+      "properties": {
+        "about": { "type": "number", "minimum": 0 },
+        "low": { "type": ["number", "null"], "minimum": 0, "description": "A quarter of those cards took less; null when there are fewer than 3." },
+        "high": { "type": ["number", "null"], "minimum": 0, "description": "A quarter of those cards took more; null when there are fewer than 3." }
       }
     },
     "shelfInfo": {

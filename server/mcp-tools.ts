@@ -28,7 +28,8 @@ import {
   stageCards,
   updateCard,
 } from '../src/domain/board.ts';
-import type { AcceptMode, Board, Card, Criterion, ShelvedCard, StageId } from '../src/domain/board.ts';
+import { forecastPhrase } from '../src/domain/economics.ts';
+import type { AcceptMode, Board, Card, CheckerId, Criterion, ShelvedCard, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import { artifactsOf, finishedArtifacts } from './artifacts.ts';
 import type { Json } from './http.ts';
@@ -40,7 +41,15 @@ import type { Writer } from './write.ts';
 type Prop =
   | { readonly type: 'string'; readonly description: string; readonly enum?: readonly string[] }
   | { readonly type: 'integer'; readonly description: string; readonly minimum: number; readonly maximum: number }
-  | { readonly type: 'array'; readonly description: string; readonly items: { readonly type: 'string' | 'integer' } };
+  | { readonly type: 'array'; readonly description: string; readonly items: { readonly type: 'string' | 'integer' } }
+  | { readonly type: 'array'; readonly description: string; readonly items: Row };
+/** A list item with several values, all of them required. */
+interface Row {
+  readonly type: 'object';
+  readonly properties: Readonly<Record<string, { readonly type: 'string' | 'integer' }>>;
+  readonly required: readonly string[];
+  readonly additionalProperties: false;
+}
 
 export interface Tool {
   readonly name: string;
@@ -82,6 +91,11 @@ function heldNow(who: Writer): Around {
 
 const pullLine = (p: PullRef): string => [`#${p.number} ${p.state}`, p.checks === null || p.state === 'merged' ? '' : `checks ${p.checks}`, p.review === 'changes' ? 'changes requested' : ''].filter(Boolean).join(', ');
 
+const failedOf = (card: Card): string[] => {
+  const n = card.criteria.filter((c) => c.failed).length;
+  return n === 0 ? [] : [`${n} failed`];
+};
+
 function row(card: Card, { held, pulls }: Around = {}): Json {
   const h = held?.[card.id];
   const pull = pulls?.get(card.id)?.[0];
@@ -92,7 +106,7 @@ function row(card: Card, { held, pulls }: Around = {}): Json {
     section: card.section,
     state: cut(card.state),
     next: cut(card.next),
-    criteria: hasCriteria(card) ? `${card.criteria.filter((c) => c.done).length}/${card.criteria.length} done` : 'none',
+    criteria: hasCriteria(card) ? [`${card.criteria.filter((c) => c.done).length}/${card.criteria.length} done`, ...failedOf(card)].join(', ') : 'none',
     taken: h?.yours ? 'by you' : h ? `by ${h.by ?? 'an unnamed agent'}, last write ${minutes(h.last_write)} min ago` : null,
     pull_request: pull ? pullLine(pull) : null,
     updated_at: card.updated_at,
@@ -104,13 +118,18 @@ const ACCEPTANCE: Record<AcceptMode, string> = {
   word: 'A human moves the card to release on the board page, or tells you that they accept it. In that case move it to release yourself and quote their words in `word`, exactly as said. Their word covers the card it was said about and no other. "Continue", silence or your own check is not acceptance: leave the card in verify and ask.',
 };
 
+/** More criteria than this on one card, and the agent is told to propose a split. Nothing is refused. */
+const MANY_CRITERIA = 7;
+
 const HOW = [
   'One piece of work is one card. Look for it with list_cards; if there is none, create it. Work starts with acceptance criteria.',
+  `Criteria are results the human can check without reading the code, usually 3 to ${MANY_CRITERIA}; one is enough for a trivial card. More than ${MANY_CRITERIA} is mostly two or three cards in one: propose the split and let the human decide. What holds for every task (security rules, linters, docs up to date) is not a criterion: it belongs in the instructions of the project and in its automatic checks.`,
   'Take a card into work: move_card to build, or take_card if it already stands where you need it. You get a claim: pass it in every write to this card. While you hold a card, other agents cannot change it, and it frees itself in verify. A card marked `taken` belongs to another agent, so choose another one; unless you took it earlier in this conversation: then go on with your claim.',
   'Other agents may work in the same folder. Stage only your own files, by name; do not use `git add -A`, stash, reset or switch the branch under them. If start shows cards taken by others, work in a git worktree of your own: this board is reached by its address from any folder.',
   'Keep `state` (what is true now) and `next` (what comes next) current with update_card.',
   'If get_card lists documents, call prepare_artifacts and fill the files in before build or release. Write what is true, no filler; ask what you do not know.',
-  'Check a criterion only after you verified it.',
+  'Check a criterion only after you verified it, and say in `results` what you got: "287 of 287", not "done". If it does not hold, mark it with `fail`. If you could not check it, leave it open and say why in `results`: "not checked" is an honest answer.',
+  'If your own check is not enough for a criterion, mark it with needs_other_agent (tests, code) or needs_human (looks, meaning). Whoever did the work does not check it then. If the human asks you to check the work of another agent, do it while the card stands in verify and do not take the card: check or fail its criteria, and send it back with a reason if something has to be redone.',
   'When finished, put "How to check" and a ```commit block with the commit message into the record, move the card to verify, and stop.',
   'A card in work may have come back from verify: the reason stands at that move in its history. Deal with it first.',
   'If the work goes through a pull request, put the card id into its title. If you cannot, pass its number to update_card in pull_requests. Failed checks are yours to fix: do not hand the card over with them.',
@@ -196,7 +215,9 @@ async function get(who: Writer, a: Args, pulls: Pulls): Promise<Json> {
     state: card.state,
     next: card.next,
     // Numbered the way update_card takes them back.
-    criteria: card.criteria.map((c, i) => ({ n: i + 1, text: c.text, done: c.done })),
+    criteria: card.criteria.map((c, i) => compact({ n: i + 1, ...c, checked_by: c.checked_by === null ? 'a human' : c.checked_by })),
+    fixes: card.fixes,
+    fixed_by: [...board.cards, ...board.archive].filter((c) => c.fixes === card.id).map((c) => c.id),
     documents: artifactsOf(dir, card).map((x) => ({ file: `${card.docs}${x.file}`, state: x.state })),
     next_stage: next ? compact({ stage: next, refused: refusal ? `${refusal.code}: ${refusal.message}` : null }) : null,
     taken: held?.yours ? { by: 'you' } : held ? compact({ by: held.by ?? 'an unnamed agent', since: held.since, last_write_min_ago: minutes(held.last_write), taken_over_because: held.reason }) : null,
@@ -205,6 +226,8 @@ async function get(who: Writer, a: Args, pulls: Pulls): Promise<Json> {
     pull_requests_note: known.length || card.pull_requests?.length ? note : null,
     source: card.source ? `${card.source.system} ${card.source.ref}` : null,
     estimate_tokens: card.estimate_tokens,
+    // What it was expected to cost at API prices when the work started.
+    forecast: card.forecast ? forecastPhrase(card.forecast) : null,
     history: card.history.slice(-5).map((h) => compact({ ...h })),
     updated_at: card.updated_at,
     rev: revOf(card),
@@ -213,13 +236,13 @@ async function get(who: Writer, a: Args, pulls: Pulls): Promise<Json> {
 }
 
 /** Card fields that go to the commands as they are. */
-const FIELDS = ['title', 'track', 'data_class', 'ok_owner', 'section', 'state', 'next', 'estimate_tokens', 'pull_requests'] as const;
+const FIELDS = ['title', 'track', 'data_class', 'ok_owner', 'section', 'state', 'next', 'estimate_tokens', 'pull_requests', 'fixes'] as const;
 const picked = (a: Args): Json => Object.fromEntries(FIELDS.filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
 
 const create: Run = (who, a) => {
   const card = { ...picked(a), criteria: a.criteria ?? [], ...(a.record === undefined ? {} : { record: a.record }) };
-  const { result } = write(who, { action: 'create', base: undefined }, (board) => createCard(board, card, now()));
-  return { created: row(result), rev: revOf(result), documents: artifactsOf(who.store.projectDir(who.tenant), result).map((x) => `${result.docs}${x.file}`) };
+  const { result } = write(who, { action: 'create', base: undefined }, (board, gate) => createCard(board, card, now(), gate));
+  return { created: row(result), rev: revOf(result), ...tooMany(result), documents: artifactsOf(who.store.projectDir(who.tenant), result).map((x) => `${result.docs}${x.file}`) };
 };
 
 /**
@@ -229,7 +252,7 @@ const create: Run = (who, a) => {
 const revOf = (card: Card) => createHash('sha256').update(JSON.stringify([card.criteria, card.record])).digest('hex').slice(0, 12);
 
 function seen(card: Card, a: Args): void {
-  const replaces = (a.record !== undefined && card.record !== '') || (a.criteria !== undefined && hasCriteria(card)) || a.check !== undefined || a.uncheck !== undefined;
+  const replaces = (a.record !== undefined && card.record !== '') || (a.criteria !== undefined && hasCriteria(card)) || CRITERIA_ARGS.some((k) => k !== 'criteria' && k !== 'add_criteria' && a[k] !== undefined);
   if (a.rev === undefined && replaces) {
     throw new Refusal('stale_card', t(`Read ${card.id} first and pass its rev: this change relies on what the card says now.`, `Сначала прочитайте ${card.id} и передайте её rev: эта правка опирается на то, что написано в карточке сейчас.`), 409);
   }
@@ -238,20 +261,35 @@ function seen(card: Card, a: Args): void {
   }
 }
 
-function criteriaOf(card: Card, a: Args): Criterion[] | undefined {
-  if (a.criteria === undefined && a.add_criteria === undefined && a.check === undefined && a.uncheck === undefined) return undefined;
+/** Only what the agent said about each criterion: the board keeps the rest. */
+type Said = Pick<Criterion, 'text' | 'done'> & { failed?: boolean; result?: string; check_by?: CheckerId };
+const CRITERIA_ARGS = ['criteria', 'add_criteria', 'check', 'uncheck', 'fail', 'results', 'needs_other_agent', 'needs_human'] as const;
+
+function criteriaOf(card: Pick<Card, 'id' | 'criteria'>, a: Args): Said[] | undefined {
+  if (CRITERIA_ARGS.every((k) => a[k] === undefined)) return undefined;
   const texts = a.criteria as string[] | undefined;
-  const base = texts?.map((text) => ({ text, done: card.criteria.find((c) => c.text === text)?.done ?? false })) ?? structuredClone(card.criteria);
-  const all = [...base, ...((a.add_criteria as string[] | undefined) ?? []).map((text) => ({ text, done: false }))];
-  for (const [numbers, done] of [[a.check, true], [a.uncheck, false]] as const) {
-    for (const n of (numbers as number[] | undefined) ?? []) {
-      const c = all[n - 1];
-      if (!c) throw new Refusal('no_such_criterion', t(`${card.id} has no criterion number ${n}: it has ${all.length}.`, `У ${card.id} нет критерия номер ${n}: всего их ${all.length}.`));
-      c.done = done;
-    }
-  }
+  const base = texts?.map((text) => ({ text, done: card.criteria.find((c) => c.text === text)?.done ?? false })) ?? card.criteria.map(({ text, done }) => ({ text, done }));
+  const all: Said[] = [...base, ...((a.add_criteria as string[] | undefined) ?? []).map((text) => ({ text, done: false }))];
+  const at = (n: number): Said => {
+    const c = all[n - 1];
+    if (!c) throw new Refusal('no_such_criterion', t(`${card.id} has no criterion number ${n}: it has ${all.length}.`, `У ${card.id} нет критерия номер ${n}: всего их ${all.length}.`));
+    return c;
+  };
+  const each = (key: (typeof CRITERIA_ARGS)[number], says: Partial<Said>) => ((a[key] as number[] | undefined) ?? []).forEach((n) => Object.assign(at(n), says));
+  each('check', { done: true });
+  each('uncheck', { done: false, failed: false });
+  each('fail', { done: false, failed: true });
+  each('needs_other_agent', { check_by: 'other_agent' });
+  each('needs_human', { check_by: 'human' });
+  for (const { n, got } of (a.results as { n: number; got: string }[] | undefined) ?? []) at(n).result = got;
   return all;
 }
+
+/** Said when the list is written, not later: a card in work is not split because it is long. */
+const tooMany = (card: Card): Json =>
+  card.criteria.length > MANY_CRITERIA
+    ? { advice: `${card.criteria.length} criteria are a lot for one card. Take out what holds for every task, and if there are still more than ${MANY_CRITERIA}, propose to the human how to split the card. The human decides.` }
+    : {};
 
 /** The key goes back with every write: after a long talk it is easier to find near the end. */
 const claimed = (claim: string | null): Json => (claim === null ? {} : { claim });
@@ -269,7 +307,7 @@ const update: Run = (who, a) => {
     if (Object.keys(patch).length === 0) throw new Refusal('nothing_to_change', t('Name at least one field to change.', 'Назовите хотя бы одно поле, которое меняете.'), 400);
     return updateCard(board, id, patch, now(), gate);
   });
-  return { updated: row(result), rev: revOf(result), ...claimed(claim) };
+  return { updated: row(result), rev: revOf(result), ...(a.criteria === undefined && a.add_criteria === undefined ? {} : tooMany(result)), ...claimed(claim) };
 };
 
 const move: Run = (who, a) => {
@@ -311,6 +349,11 @@ const ack: Run = (who, a) => {
 
 const str = (description: string, values?: readonly string[]): Prop => ({ type: 'string', description, ...(values ? { enum: values } : {}) });
 const strings = (description: string): Prop => ({ type: 'array', description, items: { type: 'string' } });
+const results: Prop = {
+  type: 'array',
+  description: 'What you got on criteria, one line each: [{"n": 1, "got": "287 of 287"}]. Always with check. With fail: what is wrong. For a criterion you could not check: why. Needs rev',
+  items: { type: 'object', properties: { n: { type: 'integer' }, got: { type: 'string' } }, required: ['n', 'got'], additionalProperties: false },
+};
 const numbers = (description: string): Prop => ({ type: 'array', description, items: { type: 'integer' } });
 const int = (description: string, minimum: number, maximum: number): Prop => ({ type: 'integer', description, minimum, maximum });
 
@@ -327,6 +370,7 @@ const CARD_FIELDS = {
   next: str('What comes next, one line'),
   estimate_tokens: int('Expected spend in tokens. 0 removes the estimate', 0, 1_000_000_000_000),
   pull_requests: numbers('Numbers of the pull requests of this card on GitHub, the whole list. Not needed when the card id is in the title or the branch'),
+  fixes: str('Id of the card whose defect this one repairs, such as K-012. An empty string removes it'),
 };
 
 const TOOLS: ReadonlyArray<{ readonly tool: Tool; readonly run: Run }> = [
@@ -352,7 +396,7 @@ const TOOLS: ReadonlyArray<{ readonly tool: Tool; readonly run: Run }> = [
     'create_card',
     'Create a card',
     'Create a card in the inbox. Without acceptance criteria it cannot leave the inbox.',
-    { title: str('What will be different when it is done'), criteria: strings('Acceptance criteria, each one checkable'), ...CARD_FIELDS, record: str('Description in Markdown'), ...MODEL },
+    { title: str('What will be different when it is done'), criteria: strings(`Acceptance criteria, each one checkable, usually 3 to ${MANY_CRITERIA}`), ...CARD_FIELDS, record: str('Description in Markdown'), ...MODEL },
     ['title'],
     create,
   ),
@@ -364,8 +408,12 @@ const TOOLS: ReadonlyArray<{ readonly tool: Tool; readonly run: Run }> = [
       ...CARD,
       state: CARD_FIELDS.state,
       next: CARD_FIELDS.next,
-      check: numbers('Numbers of criteria you verified, as in get_card. Needs rev'),
-      uncheck: numbers('Numbers of criteria that turned out not to hold. Needs rev'),
+      check: numbers('Numbers of criteria you verified, as in get_card, with what you got in results. Needs rev'),
+      fail: numbers('Numbers of criteria that do not hold. Needs rev'),
+      results,
+      uncheck: numbers('Numbers of criteria to be checked again. Needs rev'),
+      needs_other_agent: numbers('Numbers of criteria that an agent other than the author of the work has to check. Needs rev'),
+      needs_human: numbers('Numbers of criteria that only a human can check. Needs rev'),
       add_criteria: strings('New criteria, added at the end'),
       append_to_record: str('Markdown added to the end of the record'),
       record: str('The whole new record. Needs rev when the card already has one'),
@@ -378,6 +426,7 @@ const TOOLS: ReadonlyArray<{ readonly tool: Tool; readonly run: Run }> = [
       section: CARD_FIELDS.section,
       estimate_tokens: CARD_FIELDS.estimate_tokens,
       pull_requests: CARD_FIELDS.pull_requests,
+      fixes: CARD_FIELDS.fixes,
       ...CLAIM,
       ...MODEL,
     },
@@ -429,7 +478,11 @@ function problem(schema: Tool['inputSchema'], args: Args): string | null {
   for (const [k, v] of Object.entries(args)) {
     const p = schema.properties[k] as Prop;
     if (p.type === 'array') {
-      if (!Array.isArray(v) || !v.every((x) => is(p.items.type, x))) return `${k} must be a list of ${p.items.type}s.`;
+      const { items } = p;
+      if (items.type === 'object') {
+        const fits = (x: unknown) => typeof x === 'object' && x !== null && Object.keys(x).length === items.required.length && Object.entries(items.properties).every(([key, { type }]) => is(type, (x as Json)[key]));
+        if (!Array.isArray(v) || !v.every(fits)) return `${k} must be a list of {${items.required.join(', ')}}.`;
+      } else if (!Array.isArray(v) || !v.every((x) => is(items.type as 'string' | 'integer', x))) return `${k} must be a list of ${items.type}s.`;
     } else if (!is(p.type, v)) return `${k} must be a ${p.type}.`;
     else if (p.type === 'string' && p.enum && !p.enum.includes(v as string)) return `${k} must be one of: ${p.enum.join(', ')}.`;
     else if (p.type === 'integer' && ((v as number) < p.minimum || (v as number) > p.maximum)) return `${k} must be from ${p.minimum} to ${p.maximum}.`;

@@ -1,13 +1,14 @@
 // The answers first: what is spent, what a task usually costs, what is ahead; then where the money went and what stands out.
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { CtbEmptyState, CtbFieldInfo } from '../design-system';
-import { MIN_HISTORY, formatUsd, formatUsdShort, totalTokens } from '../domain/economics';
+import { CtbEmptyState } from '../design-system';
+import type { CtbFieldInfoText } from '../design-system';
+import { MIN_HISTORY, formatUsd, formatUsdAbout, formatUsdShort, totalTokens } from '../domain/economics';
 import type { AgentProfile, EconomicsReport } from '../domain/economics';
 import { insightsOf } from '../domain/insights';
 import type { Fate, Insights } from '../domain/insights';
 import { count, lang, locale, t } from '../i18n';
-import { Bar, Block, Parts } from './CostsParts';
+import { Bar, Block, Info, Parts } from './CostsParts';
 import { trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import styles from './Economics.module.css';
@@ -16,28 +17,32 @@ const TOP = 8;
 const cards = (n: number) => count(n, ['card', 'cards'], ['карточка', 'карточки', 'карточек']);
 const times = (x: number) => x.toLocaleString(locale(), { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 
-const howSpent = () =>
-  t(
-    'Session tokens go to the card the agent touched next on the board; the tail of a session goes to the last one. A subscription does ' +
-      'not pay per token: its number is the price of the same usage through the API, so that everything can be compared.',
-    'Токены сессии отходят карточке, которую агент тронул на доске следующей, хвост сессии - последней. Подписка за токены не платит: её ' +
-      'цифра - цена того же расхода по API, чтобы всё можно было сравнить.',
-  );
+const howSpent = () => [
+  {
+    term: t('Whose tokens', 'Чьи токены'),
+    text: t('They go to the card the agent touched next on the board, the tail of a session to the last one.', 'Отходят карточке, которую агент тронул на доске следующей, хвост сессии - последней.'),
+  },
+  {
+    term: t('Subscription', 'Подписка'),
+    text: t('It does not pay per token. Its number is the price of the same usage through the API, for comparison.', 'За токены не платит. Её цифра - цена того же расхода по API, для сравнения.'),
+  },
+];
 const howUsual = () =>
   t('The median of accepted cards with spend: half of them cost less, half cost more.', 'Медиана принятых карточек с расходом: половина обошлась дешевле, половина дороже.');
-const howAhead = () =>
-  t(
-    'The estimate of a card, and without one the usual cost of its size, less what it has already spent. Added up for the open cards, from ' +
-      'Inbox to Verify. Choose another agent under "Agents".',
-    'Оценка карточки, а без неё обычная цена её размера, за вычетом уже потраченного. Сумма по открытым карточкам, от Inbox до Verify. ' +
-      'Другого агента можно выбрать в "Агентах".',
-  );
+const howAhead = () => [
+  {
+    term: t('One card', 'Одна карточка'),
+    text: t('Its estimate, and without one the usual cost of its size, less what it has already spent.', 'Её оценка, а без неё обычная цена её размера, за вычетом уже потраченного.'),
+  },
+  { term: t('The sum', 'Сумма'), text: t('All open cards, from Inbox to Verify.', 'Все открытые карточки, от Inbox до Verify.') },
+  { term: t('The agent', 'Агент'), text: t('Choose another one under "Agents".', 'Другого можно выбрать в "Агентах".') },
+];
 
-function Figure({ id, title, info, value, note }: { readonly id: string; readonly title: string; readonly info: string; readonly value: string; readonly note: ReactNode }) {
+function Figure({ id, title, info, value, note }: { readonly id: string; readonly title: string; readonly info: CtbFieldInfoText; readonly value: string; readonly note: ReactNode }) {
   return (
     <div className={styles.figure} data-kanban-costs-figure={id}>
       <dt>
-        {title} <CtbFieldInfo label={title} meaning={info} />
+        {title} <Info title={title} info={info} />
       </dt>
       <dd>
         <span className={styles.figureValue}>{value}</span>
@@ -66,7 +71,7 @@ function Sections({ sections }: { readonly sections: Insights['sections'] }) {
   return (
     <ul className={styles.rows}>
       {rows.map((r) => (
-        <li key={r.section} className={styles.row} title={t(`${r.name}: spent ${formatUsd(r.spent)}, ahead ${formatUsd(r.ahead)}, ${cards(r.cards)}`, `${r.name}: потрачено ${formatUsd(r.spent)}, впереди ${formatUsd(r.ahead)}, ${cards(r.cards)}`)}>
+        <li key={r.section} className={styles.row} title={t(`${r.name}: spent ${formatUsd(r.spent)}, ahead ${formatUsdAbout(r.ahead)}, ${cards(r.cards)}`, `${r.name}: потрачено ${formatUsd(r.spent)}, впереди ${formatUsdAbout(r.ahead)}, ${cards(r.cards)}`)}>
           <span className={styles.rowName} data-rest={r.section === '\n' ? '' : undefined}>{r.name}</span>
           <Bar value={r.spent} more={r.ahead} max={max} />
           <span className={styles.rowValue}>{formatUsdShort(r.spent)}</span>
@@ -179,7 +184,7 @@ export function CostsOverview({ report, agent }: { readonly report: EconomicsRep
           id="ahead"
           title={t('Ahead', 'Осталось сделать')}
           info={howAhead()}
-          value={i.ahead.known === 0 ? '-' : formatUsdShort(i.ahead.usd)}
+          value={i.ahead.known === 0 ? '-' : formatUsdAbout(i.ahead.usd)}
           note={
             i.ahead.known === 0
               ? t('no forecast yet', 'прогноза пока нет')

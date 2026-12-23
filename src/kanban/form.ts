@@ -2,16 +2,18 @@
 // So the form follows the card in everything the person has not touched, sends only what they have, and says when both
 // changed the same field.
 
-import { localIso } from '../domain/board';
+import { cardId, localIso } from '../domain/board';
 import type { Card, CardFields, CardPatch, Criterion, StageId } from '../domain/board';
 import { lang, t } from '../i18n';
 
-export interface FormState extends Omit<CardFields, 'estimate_tokens' | 'pull_requests'> {
+export interface FormState extends Omit<CardFields, 'estimate_tokens' | 'pull_requests' | 'fixes'> {
   stage: StageId;
   /** The estimate as typed: millions of tokens, a comma or a point. Empty means a forecast from history. */
   estimate: string;
   /** Pull requests as typed: "14, 15". */
   pulls: string;
+  /** The card this one repairs, as typed: "K-012" or "12". */
+  fixes: string;
 }
 export type FormKey = keyof FormState;
 
@@ -30,15 +32,31 @@ export function parsePulls(text: string): number[] | undefined {
   return typed.every((n) => /^[1-9]\d{0,8}$/.test(n)) ? [...new Set(typed.map(Number))] : undefined;
 }
 
+/** "k-12" or "12" to "K-012"; anything else goes to the server as it is, and it says what is wrong. */
+export function parseFixes(text: string): string | null {
+  const typed = text.trim();
+  const n = /^(?:k-?)?0*(\d{1,9})$/i.exec(typed)?.[1];
+  return typed === '' ? null : n === undefined ? typed : cardId(Number(n));
+}
+
 const estimateText = (tokens: number | null | undefined) => (tokens ? String(tokens / 1_000_000).replace('.', lang() === 'ru' ? ',' : '.') : '');
 
 export const emptyRow = (): Criterion => ({ text: '', done: false });
+
+/** A row as it is sent: every key is there, so that what was emptied in the form is emptied on the card. */
+const sentRow = (c: Criterion) => ({ text: c.text, done: c.done, failed: c.failed === true && !c.done, result: c.result ?? '', check_by: c.check_by ?? null });
+
+/** A new mark in the form. The words that came with the last mark go; the ones typed just now stay. */
+export function marked(row: Criterion, saved: Criterion | undefined, mark: 'done' | 'failed' | null): Criterion {
+  const { failed: _failed, result, ...rest } = row;
+  return { ...rest, done: mark === 'done', ...(mark === 'failed' ? { failed: true as const } : {}), ...(result === undefined || result === saved?.result ? {} : { result }) };
+}
 
 /** Empty rows are not criteria. */
 export const cleanCriteria = (rows: readonly Criterion[]) => rows.filter((c) => c.text.trim() !== '');
 
 export function newForm(fields: Partial<CardFields> = {}): FormState {
-  const { estimate_tokens, pull_requests, ...known } = fields;
+  const { estimate_tokens, pull_requests, fixes, ...known } = fields;
   return {
     title: '',
     track: 'small',
@@ -54,6 +72,7 @@ export function newForm(fields: Partial<CardFields> = {}): FormState {
     ...known,
     estimate: estimateText(estimate_tokens),
     pulls: (pull_requests ?? []).join(', '),
+    fixes: fixes ?? '',
   };
 }
 
@@ -72,10 +91,11 @@ export function formOf(card: Card): FormState {
     stage: card.stage,
     estimate: estimateText(card.estimate_tokens),
     pulls: (card.pull_requests ?? []).join(', '),
+    fixes: card.fixes ?? '',
   };
 }
 
-const KEYS = ['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'pulls', 'estimate', 'record'] as const satisfies readonly FormKey[];
+const KEYS = ['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'fixes', 'pulls', 'estimate', 'record'] as const satisfies readonly FormKey[];
 
 /** The fields that say something else in the two forms. */
 export function changed(a: FormState, b: FormState): FormKey[] {
@@ -98,12 +118,13 @@ export function follow(form: FormState, was: FormState, now: FormState): { reado
 
 /** Only what the person changed: the rest of the card belongs to whoever has written it meanwhile. */
 export function patchOf(form: FormState, card: FormState): CardPatch {
-  const { estimate, pulls, ...fields } = form;
-  const all = { ...fields, criteria: cleanCriteria(form.criteria) };
+  const { estimate, pulls, fixes, ...fields } = form;
+  const all = { ...fields, criteria: cleanCriteria(form.criteria).map(sentRow) };
   const patch: Record<string, unknown> = {};
   for (const key of changed(form, card)) {
     if (key === 'estimate') patch.estimate_tokens = parseEstimate(estimate) ?? null;
     else if (key === 'pulls') patch.pull_requests = parsePulls(pulls) ?? [];
+    else if (key === 'fixes') patch.fixes = parseFixes(fixes);
     else patch[key] = all[key];
   }
   return patch as CardPatch;
@@ -122,6 +143,7 @@ export const fieldName = (key: FormKey): string =>
     state: t('State', 'Состояние'),
     next: t('Next', 'Что дальше'),
     section: t('Section', 'Раздел'),
+    fixes: t('Fixes', 'Что исправляет'),
     pulls: 'Pull request',
     estimate: t('Estimated spend', 'Оценка расхода'),
     record: t('Description', 'Описание'),

@@ -116,6 +116,8 @@ export function refusalWords(code: string): string {
     archive_only_accepted: t('only accepted work goes to the archive', 'в архив уходит только принятое'),
     git_refused: t('git did not do it', 'git этого не сделал'),
     git_changed: t('the files had been changed meanwhile', 'файлы тем временем изменили'),
+    other_agent_required: t('another agent has to check this criterion', 'этот критерий проверяет другой агент'),
+    result_required: t('it was not said what the check gave', 'не сказано, что дала проверка'),
     reason_required: t('no reason was given', 'не названа причина'),
     return_reason_required: t('it was not said what has to be redone', 'не сказано, что переделать'),
     title_required: t('the card had no title', 'у карточки нет названия'),

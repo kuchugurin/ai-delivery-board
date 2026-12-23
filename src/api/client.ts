@@ -1,6 +1,6 @@
 // The board API client, the only way to the network in the app. The answer is either data or an `ApiError` with a sentence
 // for the screen and, when a write is refused, the fresh board from the file. Writes carry the session of the signed-in human.
-import type { AcceptMode, Board, Card, CardFields, CardPatch, ShelfId, StageId, WipStage } from '../domain/board';
+import type { AcceptMode, Board, Card, CardPatch, ShelfId, StageId, WipStage } from '../domain/board';
 import { lang, t } from '../i18n';
 import type { DeviceAnswer, NewDevice } from './device';
 import { askToSignIn, keepSession, sessionToken } from './session';
@@ -92,11 +92,10 @@ export const api = {
   dropDevice: (id: string) => request<SignInWays>('DELETE', `/api/sign-in/devices/${id}`),
   signOut: () => request<{ signed_in: boolean }>('DELETE', '/api/session'),
   activity: (tenant: string) => request<{ activity: ActivityReport }>('GET', `${tenantPath(tenant)}/activity`),
-  createArtifacts: (tenant: string, id: string) => request<BoardPayload>('POST', `${cardPath(tenant, id)}/artifacts`, {}),
   tenants: () => request<TenantsPayload>('GET', '/api/tenants'),
   setListed: (tenant: string, listed: boolean) => request<TenantsPayload>('PATCH', tenantPath(tenant), { listed }),
   board: (tenant: string) => request<BoardPayload>('GET', `${tenantPath(tenant)}/board`),
-  createCard: (tenant: string, version: number, card: Partial<CardFields>) =>
+  createCard: (tenant: string, version: number, card: CardPatch) =>
     request<BoardPayload & { readonly card: Card }>('POST', `${tenantPath(tenant)}/cards`, { base_version: version, card }),
   updateCard: (tenant: string, version: number, id: string, patch: CardPatch, reason?: string) =>
     request<BoardPayload>('PATCH', cardPath(tenant, id), { base_version: version, patch, reason }),

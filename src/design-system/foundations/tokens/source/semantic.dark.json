@@ -21,7 +21,7 @@
       "border-subtle":       { "value": "{color.neutral.800}" },
       "border-default":      { "value": "{color.neutral.700}" },
       "border-strong":       { "value": "{color.neutral.600}" },
-      "focus-ring":          { "value": "{color.neutral.100}" },
+      "focus-ring":          { "value": "{color.blue.300}" },
       "selection":           { "value": "{color.neutral.700}" },
       "action-primary-bg":       { "value": "{color.neutral.100}" },
       "action-primary-bg-hover": { "value": "{color.neutral.0}" },

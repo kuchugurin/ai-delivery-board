@@ -10,11 +10,21 @@ import type { Placement } from 'react-aria-components';
 import { CtbFieldHelp } from '../CtbFieldHelp';
 import styles from './CtbFieldInfo.module.css';
 
+/** One point of an explanation: what it is about, in a word or two, and what to know about it. */
+export interface CtbFieldInfoPart {
+  readonly term: string;
+  readonly text: string;
+}
+/** One thought is a string; several are parts, so that nobody has to read them as one block. */
+export type CtbFieldInfoText = string | readonly CtbFieldInfoPart[];
+
 export interface CtbFieldInfoProps {
   /** Field name - the popover heading and the trigger's accessible name. */
   label: string;
   /** Compact part 1 - what the field means. */
   meaning?: ReactNode;
+  /** Several points, each under its own word, in place of `meaning`. */
+  parts?: readonly CtbFieldInfoPart[];
   /** Compact part 2 - what it gives the tool / management decision. */
   value?: ReactNode;
   /** Rich structured content, rendered in the SAME popover shell; when given it replaces meaning/value. */
@@ -24,17 +34,17 @@ export interface CtbFieldInfoProps {
   className?: string;
 }
 
-export function CtbFieldInfo({ label, meaning, value, children, placement, className }: CtbFieldInfoProps) {
+export function CtbFieldInfo({ label, meaning, parts, value, children, placement, className }: CtbFieldInfoProps) {
   return (
     <CtbFieldHelp
       label={label}
       placement={placement}
-      className={className}
+      className={parts ? [styles.wide, className].filter(Boolean).join(' ') : className}
       triggerData={{ 'data-ctb-field-info': '' }}
       // Tab goes from field to field; from the keyboard the explanation opens with F1 in the field (withFieldInfo).
       excludeFromTabOrder
     >
-      {children ?? <FieldInfoBody label={label} meaning={meaning} value={value} />}
+      {children ?? <FieldInfoBody label={label} meaning={meaning} parts={parts} value={value} />}
     </CtbFieldHelp>
   );
 }
@@ -44,7 +54,7 @@ export function CtbFieldInfo({ label, meaning, value, children, placement, class
 // heading (or a line already shown) is dropped, so a surface that has no distinct "meaning" for a field
 // collapses cleanly to "heading + explanation" instead of "heading + heading + explanation". Rich `children`
 // bypass this entirely (see CtbFieldInfo), so genuinely different structured content is always preserved.
-function FieldInfoBody({ label, meaning, value }: { label: string; meaning?: ReactNode; value?: ReactNode }) {
+function FieldInfoBody({ label, meaning, parts, value }: Pick<CtbFieldInfoProps, 'label' | 'meaning' | 'parts' | 'value'>) {
   const seen = new Set([label.trim()]);
   const keep = (node: ReactNode) => {
     if (node == null || node === false) return false;
@@ -60,6 +70,16 @@ function FieldInfoBody({ label, meaning, value }: { label: string; meaning?: Rea
     <div className={styles.body} data-ctb="field-info-body">
       <p className={styles.heading}>{label}</p>
       {showMeaning ? <p className={styles.meaning}>{meaning}</p> : null}
+      {parts ? (
+        <dl className={styles.parts}>
+          {parts.map((p) => (
+            <div key={p.term}>
+              <dt>{p.term}</dt>
+              <dd>{p.text}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       {showValue ? <p className={styles.value}>{value}</p> : null}
     </div>
   );

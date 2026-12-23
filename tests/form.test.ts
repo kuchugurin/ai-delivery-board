@@ -4,6 +4,7 @@ import { createCard, emptyBoard, updateCard } from '../src/domain/board';
 import type { Card, CardPatch } from '../src/domain/board';
 import { changed, follow, formOf, newForm, parseEstimate, parsePulls, patchOf } from '../src/kanban/form';
 import type { FormState } from '../src/kanban/form';
+import { marked, parseFixes } from '../src/kanban/form';
 import { reuse, sameFields } from '../src/kanban/reuse';
 import { HUMAN } from './helpers';
 
@@ -104,4 +105,15 @@ it('a save may be sent again when the other write was about something else', () 
   const now = agent({ state: 'theirs' });
   expect([sameFields(opened, now, { title: 'x', criteria: [] }), sameFields(opened, now, { title: 'x', state: 'mine' })]).toEqual([true, false]);
   expect(sameFields(opened, now, { estimate_tokens: 5 })).toBe(true);
+});
+
+it('a new mark drops the words of the last one and keeps the ones typed just now', () => {
+  const saved = { text: 'a', done: false, failed: true as const, result: '7 of 287', check_by: 'human' as const };
+  expect(marked(saved, saved, 'done')).toEqual({ text: 'a', done: true, check_by: 'human' });
+  expect(marked({ ...saved, result: '287 of 287' }, saved, 'done')).toEqual({ text: 'a', done: true, check_by: 'human', result: '287 of 287' });
+  expect(marked({ text: 'a', done: true }, undefined, 'failed')).toEqual({ text: 'a', done: false, failed: true });
+});
+
+it('the number of the repaired card is read in any spelling', () => {
+  expect(['K-012', 'k12', ' 12 ', '', 'the cart'].map(parseFixes)).toEqual(['K-012', 'K-012', 'K-012', null, 'the cart']);
 });

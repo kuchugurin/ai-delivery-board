@@ -1,22 +1,29 @@
-// The Economics section of the card panel: two tables in the same grid as the card fields (Kanban.module.css, .grid).
+// The Economics section of the card panel: tables in the same grid as the card fields (Kanban.module.css, .grid).
+//   - forecast and actual: what the card was expected to cost when its work started, and what it has cost;
 //   - by agent: the agent with its model, and the billing; merged cells group the numbers under "Actual" (tokens, API
-//     price, paid) and "Forecast" (tokens, API price). When the token forecast is the same for all agents, it is one cell;
+//     price, paid) and "Forecast" (about how much, and what is usual). Once the work has started there is a forecast to
+//     compare with, so the columns of the agents give way to the first table, unless the estimate was changed since;
 //   - by token kind: how many, what share and what each kind cost at the model's price, with a total at the bottom.
 // One number per cell; an empty group is not drawn; explanations are behind the "i" icon. The server does the arithmetic.
 
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { CtbFieldInfo } from '../design-system';
-import { TRACKS } from '../domain/board';
+import { TRACKS, stamp } from '../domain/board';
+import type { SavedForecast } from '../domain/board';
 import {
   BASIS_TITLES,
   MIN_HISTORY,
   TOKEN_KINDS,
   TOKEN_TITLES,
+  againstSaved,
   billingTitle,
   formatTokens,
   formatUsd,
+  formatUsdAbout,
+  formatUsdRange,
   harnessTitle,
+  isAccepted,
   totalTokens,
 } from '../domain/economics';
 import type { AgentForecast, Billing, CardEconomics, EconomicsConfig, HarnessId, Spend, SpendLine, TokenKind } from '../domain/economics';
@@ -44,16 +51,33 @@ export function lineTitle(config: EconomicsConfig | null, l: Pick<SpendLine, 'ha
 
 const trackOf = (data: CardEconomics) => TRACKS.find((x) => x.id === data.track)?.title ?? data.track;
 
+/** The estimate was set or changed after the work had started: a second opinion next to the forecast that is kept. */
+const newEstimate = (data: CardEconomics): boolean => data.forecast.some((f) => f.basis === 'manual') && !(data.saved?.basis === 'manual' && data.saved.tokens.about === data.estimate_tokens);
+
+function savedBasis(s: SavedForecast): string {
+  const when = t(`Written on ${stamp(s.at)}, when the card entered Build for the first time, and not changed since.`, `Записан ${stamp(s.at)}, когда карточка впервые вошла в Build, и с тех пор не меняется.`);
+  const size = TRACKS.find((x) => x.id === s.track)?.title ?? s.track;
+  const from =
+    s.basis === 'manual'
+      ? t('It is the estimate on the card.', 'Это оценка из карточки.')
+      : s.basis === 'track'
+        ? t(`The median of accepted cards of size ${size}: ${s.cards}.`, `Медиана принятых карточек размера ${size}, их было ${s.cards}.`)
+        : t(`The median of all accepted cards: ${s.cards}.`, `Медиана всех принятых карточек, их было ${s.cards}.`);
+  return `${when} ${from}`;
+}
+
 function forecastBasis(data: CardEconomics): string {
   const bases = new Set(data.forecast.map((f) => f.basis));
   const tokens = formatTokens(data.estimate_tokens ?? 0);
   const track = trackOf(data);
-  if (bases.has('manual')) return `${BASIS_TITLES.manual}: ${tokens} ${t('tokens', 'токенов')}.`;
+  const volumes = new Set(data.forecast.map((f) => formatTokens(totalTokens(f.tokens))));
+  const volume = volumes.size === 1 ? t(` That is about ${[...volumes][0]} tokens.`, ` Это около ${[...volumes][0]} токенов.`) : '';
+  if (bases.has('manual')) return `${BASIS_TITLES.manual[0]?.toUpperCase()}${BASIS_TITLES.manual.slice(1)}: ${tokens} ${t('tokens', 'токенов')}.`;
   if (bases.has('all')) {
-    return t(`median of all accepted cards: there are fewer than ${MIN_HISTORY} of size ${track}.`, `медиана всех принятых карточек: размера ${track} среди них меньше ${MIN_HISTORY}.`);
+    return `${t(`The median of all accepted cards: there are fewer than ${MIN_HISTORY} of size ${track}.`, `Медиана всех принятых карточек: размера ${track} среди них меньше ${MIN_HISTORY}.`)}${volume}`;
   }
-  const own = bases.has('agent_track') ? t('; an agent with enough such tasks of its own uses those', '; у агента, у которого таких задач достаточно, - по ним') : '';
-  return `${t(`median of accepted cards of size ${track}`, `медиана принятых карточек размера ${track}`)}${own}.`;
+  const own = bases.has('agent_track') ? t(' An agent with enough such tasks has a median of its own.', ' У агента, у которого таких задач достаточно, медиана своя.') : '';
+  return `${t(`The median of accepted cards of size ${track}.`, `Медиана принятых карточек размера ${track}.`)}${own}${volume}`;
 }
 
 /** A table row is one agent: what it has already spent on the card and what the task will cost with it. */
@@ -66,7 +90,7 @@ interface AgentRow {
   forecast?: AgentForecast;
 }
 
-/** Agents with a forecast come first (in config order), so that their shared forecast cell has no gaps; then the others. */
+/** Agents with a forecast come first (in config order), then the others. */
 function agentRows(data: CardEconomics, config: EconomicsConfig | null): AgentRow[] {
   const rows = new Map<string, AgentRow>();
   const key = (h: string, m: string, b: string) => `${h}|${m}|${b}`;
@@ -113,6 +137,8 @@ const keepParts = (text: string) =>
 const Num = ({ children }: { readonly children?: ReactNode }) => <td className={kanban.gridNum}>{children}</td>;
 const usd = (v: number | null) => (v === null ? <span className={styles.muted}>{t('no price', 'нет цены')}</span> : formatUsd(v));
 
+const about = (v: number | null) => (v === null ? usd(v) : formatUsdAbout(v));
+
 export interface EconomicsBlockProps {
   readonly data: CardEconomics | null;
   readonly config: EconomicsConfig | null;
@@ -122,25 +148,32 @@ export interface EconomicsBlockProps {
 export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
   if (error === null && data === null) return null;
   const spent = data !== null && totalTokens(data.actual.tokens) > 0;
-  const forecast = data !== null && data.forecast.length > 0;
-  const how =
-    t(
-      'Actual comes from the agent logs: session tokens go to the card the agent touched next through the board API. ',
-      'Факт - из логов агентов: токены сессии отходят карточке, которую агент тронул через API доски следующей. ',
-    ) +
-    (forecast && data ? `${t('Forecast:', 'Прогноз -')} ${forecastBasis(data)} ` : '') +
-    t(
-      'Amounts are at API prices; a subscription does not pay per token, so its number is for comparison.',
-      'Суммы - по цене API; у подписки за токены не платим, её цифра - для сравнения.',
-    );
+  const saved = data?.saved ?? null;
+  // One card, one forecast to look at: the kept one, and before the work starts those of the agents.
+  const choice = data !== null && data.forecast.length > 0 && (saved === null || newEstimate(data));
+  const how = [
+    {
+      term: t('Actual', 'Факт'),
+      text: t('Tokens from the agent logs. They go to the card the agent touched next on the board.', 'Токены из логов агентов. Они отходят карточке, которую агент тронул на доске следующей.'),
+    },
+    ...(saved ? [{ term: t('Forecast', 'Прогноз'), text: savedBasis(saved) }] : []),
+    ...(choice && data ? [{ term: saved ? t('New estimate', 'Новая оценка') : t('Forecast', 'Прогноз'), text: forecastBasis(data) }] : []),
+    ...((saved && saved.tokens.low !== null) || (choice && data?.forecast.some((f) => f.low_usd !== null))
+      ? [{ term: t('Usually', 'Обычно'), text: t('The middle half of those cards: a quarter cost less, a quarter more.', 'Половина этих карточек, что посередине: четверть обошлась дешевле, четверть дороже.') }]
+      : []),
+    {
+      term: t('Amounts', 'Суммы'),
+      text: t('At API prices. A subscription does not pay per token, so its number is only for comparison.', 'По цене API. По подписке за токены не платят, поэтому её цифра - только для сравнения.'),
+    },
+  ];
   return (
     <section className={kanban.viewSection} aria-label={t('Economics', 'Экономика')} data-kanban-economics={data?.id}>
       <h3 className={kanban.recordHead}>
-        <span className={kanban.recordHeadMain}>{t('Economics', 'Экономика')}</span> <CtbFieldInfo label={t('How it is counted', 'Как считается')} meaning={how} />
+        <span className={kanban.recordHeadMain}>{t('Economics', 'Экономика')}</span> <CtbFieldInfo label={t('How it is counted', 'Как считается')} parts={how} placement="bottom start" />
       </h3>
       {error ? (
         <p className={styles.error}>{error}</p>
-      ) : data === null ? null : !spent && !forecast ? (
+      ) : data === null ? null : !spent && !choice && !saved ? (
         <p className={kanban.panelNote}>
           {t(
             'No spend in the agent logs and no forecast: there are no accepted cards with spend and no estimate.',
@@ -149,7 +182,8 @@ export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
         </p>
       ) : (
         <>
-          <AgentsTable data={data} config={config} />
+          {saved ? <SavedTable saved={saved} data={data} /> : null}
+          {spent || choice ? <AgentsTable data={data} config={config} forecast={choice} /> : null}
           {spent ? <KindsTable data={data} config={config} /> : null}
         </>
       )}
@@ -157,15 +191,54 @@ export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
   );
 }
 
-function AgentsTable({ data, config }: { readonly data: CardEconomics; readonly config: EconomicsConfig | null }) {
+const OUTCOME = {
+  below: () => t('less than usual', 'дешевле обычного'),
+  usual: () => t('as usual', 'как обычно'),
+  above: () => t('more than usual', 'дороже обычного'),
+};
+
+/** What was expected when the work started, and what it has cost. In tokens when one of the two has no price. */
+function SavedTable({ saved, data }: { readonly saved: SavedForecast; readonly data: CardEconomics }) {
+  const money = saved.usd !== null && !data.actual.unpriced;
+  const spent = totalTokens(data.actual.tokens);
+  const range = saved.usd && money ? formatUsdRange(saved.usd.low, saved.usd.high) : saved.tokens.low !== null && saved.tokens.high !== null ? `${formatTokens(saved.tokens.low)} - ${formatTokens(saved.tokens.high)}` : null;
+  const against = againstSaved(saved, data.actual);
+  // Work that goes on may still catch up with the forecast, but it cannot come back under it.
+  const outcome = against !== null && (against === 'above' || (data.place !== null && isAccepted(data.place))) ? against : null;
+  return (
+    <div className={kanban.gridScroll}>
+      <table className={kanban.grid} data-kanban-forecast="">
+        <caption>{t('Forecast and actual', 'Прогноз и факт')}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t('Forecast', 'Прогноз')}</th>
+            {range ? <th scope="col">{t('Usually', 'Обычно')}</th> : null}
+            {spent > 0 ? <th scope="col">{t('Spent', 'Потрачено')}</th> : null}
+            {outcome ? <th scope="col">{t('Outcome', 'Итог')}</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              {t('about', 'около')} {saved.usd && money ? formatUsdAbout(saved.usd.about) : formatTokens(saved.tokens.about)}
+            </td>
+            {range ? <td>{range}</td> : null}
+            {spent > 0 ? <td>{money ? formatUsd(data.actual.api_usd) : formatTokens(spent)}</td> : null}
+            {outcome ? <td>{outcome === 'above' ? <span className={styles.high}>{OUTCOME.above()}</span> : OUTCOME[outcome]()}</td> : null}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AgentsTable({ data, config, forecast }: { readonly data: CardEconomics; readonly config: EconomicsConfig | null; readonly forecast: boolean }) {
   const spent = totalTokens(data.actual.tokens) > 0;
   const paid = data.actual.paid_usd > 0;
-  const forecast = data.forecast.length > 0;
-  const forecastTokens = data.forecast.map((f) => totalTokens(f.tokens));
-  const same = forecast && forecastTokens.every((n) => n === forecastTokens[0]);
+  const range = forecast && data.forecast.some((f) => f.low_usd !== null);
   const manual = data.forecast.some((f) => f.basis === 'manual');
-  const rows = agentRows(data, config);
-  const forecastRows = rows.filter((r) => r.forecast).length;
+  // Without the forecast a row of an agent that has spent nothing is empty.
+  const rows = agentRows(data, config).filter((r) => forecast || r.fact);
   const factCols = 2 + (paid ? 1 : 0);
   return (
     <div className={kanban.gridScroll}>
@@ -185,7 +258,7 @@ function AgentsTable({ data, config }: { readonly data: CardEconomics; readonly 
               </th>
             ) : null}
             {forecast ? (
-              <th scope="colgroup" colSpan={2} className={kanban.gridGroup}>
+              <th scope="colgroup" colSpan={range ? 2 : 1} className={kanban.gridGroup}>
                 {t('Forecast', 'Прогноз')}{manual ? t(' · estimate', ' · оценка') : ''}
               </th>
             ) : null}
@@ -209,17 +282,19 @@ function AgentsTable({ data, config }: { readonly data: CardEconomics; readonly 
             {forecast ? (
               <>
                 <th scope="col" className={kanban.gridNum}>
-                  {t('Tokens', 'Токенов')}
+                  {t('About', 'Около')}
                 </th>
-                <th scope="col" className={kanban.gridNum}>
-                  {t('API price', 'По API')}
-                </th>
+                {range ? (
+                  <th scope="col" className={kanban.gridNum}>
+                    {t('Usually', 'Обычно')}
+                  </th>
+                ) : null}
               </>
             ) : null}
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
+          {rows.map((r) => (
             <tr key={r.key}>
               {/* A narrow panel wraps the line only at " · ": "Claude Code" and "Opus 5.5" are not split. */}
               <th scope="row">
@@ -235,19 +310,8 @@ function AgentsTable({ data, config }: { readonly data: CardEconomics; readonly 
               ) : null}
               {forecast ? (
                 <>
-                  {/* One token forecast for all is one cell over the rows of the agents with a forecast (they come first). */}
-                  {same && forecastRows > 0 ? (
-                    i === 0 ? (
-                      <td className={kanban.gridNum} rowSpan={forecastRows} data-merged="">
-                        {formatTokens(forecastTokens[0])}
-                      </td>
-                    ) : i >= forecastRows ? (
-                      <Num />
-                    ) : null
-                  ) : (
-                    <Num>{r.forecast ? formatTokens(totalTokens(r.forecast.tokens)) : null}</Num>
-                  )}
-                  <Num>{r.forecast ? usd(r.forecast.api_usd) : null}</Num>
+                  <Num>{r.forecast ? about(r.forecast.api_usd) : null}</Num>
+                  {range ? <Num>{r.forecast ? formatUsdRange(r.forecast.low_usd, r.forecast.high_usd) : null}</Num> : null}
                 </>
               ) : null}
             </tr>
@@ -262,7 +326,7 @@ function AgentsTable({ data, config }: { readonly data: CardEconomics; readonly 
               <Num>{formatTokens(totalTokens(data.actual.tokens))}</Num>
               <Num>{formatUsd(data.actual.api_usd)}</Num>
               {paid ? <Num>{formatUsd(data.actual.paid_usd)}</Num> : null}
-              {forecast ? <td colSpan={2} /> : null}
+              {forecast ? <td colSpan={range ? 2 : 1} /> : null}
             </tr>
           </tfoot>
         ) : null}

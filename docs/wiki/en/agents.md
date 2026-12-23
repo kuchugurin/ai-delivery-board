@@ -92,6 +92,21 @@ The pencil in the header of the Release column decides, for each project:
 In the second mode the board trusts the agent to quote you honestly. It cannot check that; it can only show you the quote.
 For work with a high price of error keep the first mode.
 
+## Who checks the work
+
+An agent that ticks a criterion says what it got: "287 of 287". One that does not hold is marked as failed, "7 of 287", and one
+that could not be checked stays open and says why. All of it stands under the criterion in the card, with the name of whoever checked.
+
+When the author's own check is not enough, open the card and choose **Who checks** under its criteria. A single criterion can be set
+apart in the card form.
+
+- **Another agent**: one that did not do the work. In Verify the card shows the words for it: copy them into the chat of that agent.
+  It does not take the card, and a human may check instead.
+- **A human**: only you.
+
+An agent can ask for a stricter check itself, but cannot make one milder. Agents name themselves, so the board cannot prove that the
+second one is another. This guards against haste and mistakes, not against intent. Accepting the card is still up to you.
+
 ## Refusals an agent will meet
 
 | `code` | What to do |
@@ -100,6 +115,8 @@ For work with a high price of error keep the first mode.
 | `word_required` | Ask the human whether they accept the work; quote the answer |
 | `return_reason_required` | Say in `reason` what has to be redone |
 | `criteria_required` | Propose criteria and add them |
+| `result_required` | Say in `results` what came out of the check |
+| `other_agent_required` | Leave the criterion open: another agent or a human checks it |
 | `artifacts_required` | Finish the files named in the message |
 | `wip_limit` | Finish something first, or ask the human what to put off |
 | `card_taken` | Take another card. Take this one over only on your word, or if it is its own work and the key was lost |

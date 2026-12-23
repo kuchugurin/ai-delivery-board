@@ -14,6 +14,15 @@
     padding-inline: var(--component-shell-workspace-inset-x);
   }
 
+  /* Narrow window: the tools go above the tabs, the tabs stay on the surface they open. */
+  @media (max-width: 720px) {
+    .tabs > [data-ctb-tabs-head] {
+      flex-wrap: wrap-reverse;
+      align-items: flex-start;
+      row-gap: 0;
+    }
+  }
+
   .tabs > [role='tabpanel'] {
     position: relative;
     display: flex;
@@ -474,6 +483,10 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .cardChecklist[data-failed] {
+    color: var(--semantic-color-status-critical-fg);
+  }
+
   .cardWarn {
     color: var(--semantic-color-status-warning-fg);
   }
@@ -585,6 +598,15 @@
     background: transparent;
   }
 
+  /* Between what the board shows and how large it is. */
+  .viewLine {
+    flex: none;
+    inline-size: var(--border-width-hair);
+    block-size: var(--space-200);
+    margin-inline: var(--space-50);
+    background: var(--semantic-color-border-strong);
+  }
+
   .viewSearch {
     flex: 0 1 auto;
     inline-size: 16rem;
@@ -608,19 +630,6 @@
     grid-template-columns: auto auto;
     align-items: start;
     gap: var(--space-300);
-  }
-
-  .viewZoom {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    grid-column: 1 / -1;
-    padding-block-start: var(--space-150);
-    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-subtle);
-  }
-
-  .viewZoom > .filterLegend {
-    margin: 0;
   }
 
   .colours {
@@ -758,8 +767,10 @@
 
   /* --- card panel --------------------------------------------------------------------------------------- */
 
+  /* The card whose window is open. The colour of its section at the left edge stays. */
   .card[data-selected='true'] {
-    border-color: var(--semantic-color-accent-strong);
+    border-block-color: var(--semantic-color-focus-ring);
+    border-inline-end-color: var(--semantic-color-focus-ring);
   }
 
   .cardHash {
@@ -776,12 +787,38 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-300);
+    container: kanban-card / inline-size;
   }
 
   .form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-200);
+    gap: var(--space-300);
+  }
+
+  /* Fields that answer one question stand together; the space between groups is twice the space inside one. */
+  .formGroup {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-150);
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /* The heading of a group looks like the heading of a section in the card. */
+  .formHead {
+    display: flex;
+    align-items: center;
+    gap: var(--space-50);
+    margin-block-end: var(--space-100);
+    padding: 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
 
   .viewHead {
@@ -844,11 +881,6 @@
     white-space: nowrap;
   }
 
-  /* One number for several rows sits in the middle of its cell. */
-  .grid td[data-merged] {
-    vertical-align: middle;
-  }
-
   /* Narrow panel: the table scrolls sideways inside itself instead of widening the panel. */
   .gridScroll {
     overflow-x: auto;
@@ -867,6 +899,39 @@
 
   .sheet td {
     overflow-wrap: anywhere;
+  }
+
+  /* Two short facts share a row, and both pairs have the same width whatever is in them. */
+  .sheet {
+    table-layout: fixed;
+  }
+
+  .sheetLabel {
+    inline-size: 8rem;
+  }
+
+  /* A narrow window puts the second fact of a row under the first. The cells are laid over each other by a hairline: borders
+     collapse only in a table. */
+  @container kanban-card (max-width: 32rem) {
+    .sheet,
+    .sheet tbody {
+      display: block;
+    }
+
+    .sheet tr {
+      display: grid;
+      grid-template-columns: 8rem minmax(0, 1fr);
+    }
+
+    .sheet th,
+    .sheet td {
+      inline-size: auto;
+      margin-block-end: calc(-1 * var(--border-width-hair));
+    }
+
+    .sheet td {
+      margin-inline-start: calc(-1 * var(--border-width-hair));
+    }
   }
 
   .sheet tr[data-prose] td {
@@ -899,24 +964,27 @@
   }
 
   .viewSection > .recordHead {
+    display: flex;
+    align-items: center;
+    gap: var(--space-50);
     margin-block-start: 0;
   }
 
+  /* The "i" is higher than a heading and does not make its line higher. */
+  :is(.recordHead, .formHead) [data-ctb='field-help-trigger'] {
+    margin-block: calc(-1 * var(--space-75));
+  }
+
   /* Acceptance criteria are a highlighted block: they decide whether the card moves on and is accepted. A background and
-     a border, with an accent bar on the left that turns green when all are checked. */
+     a hairline; the count turns green when all are checked. */
   .criteriaBlock {
     display: flex;
     flex-direction: column;
     gap: var(--space-100);
     padding: var(--space-150) var(--space-200);
     border: var(--border-width-hair) solid var(--semantic-color-border-default);
-    border-inline-start: var(--border-width-thick) solid var(--semantic-color-accent);
     border-radius: var(--radius-md);
     background: var(--semantic-color-surface-secondary);
-  }
-
-  .criteriaBlock[data-complete] {
-    border-inline-start-color: var(--semantic-color-status-success-border);
   }
 
   .criteriaHead {
@@ -930,6 +998,12 @@
     font-weight: var(--font-weight-semibold);
     letter-spacing: 0.04em;
     text-transform: uppercase;
+  }
+
+  .criteriaHeadMain {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-75);
   }
 
   .criteriaCount {
@@ -950,6 +1024,47 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-75);
+  }
+
+  /* The result stands under the text of its criterion, not under the box. */
+  .criterionNote {
+    margin: var(--space-25) 0 0;
+    padding-inline-start: var(--space-300);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+    overflow-wrap: anywhere;
+  }
+
+  /* Who checks the criteria, and what to say to another agent. */
+  .checker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-50) var(--space-100);
+    padding-block-start: var(--space-100);
+    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-subtle);
+    font-size: var(--font-size-200);
+  }
+
+  .checkerAsk {
+    flex-basis: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-75);
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .checkerWords {
+    margin: 0;
+    color: var(--semantic-color-text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .criterionView[data-failed] .criterionNote {
+    color: var(--semantic-color-status-critical-fg);
   }
 
   /* Card panel: the full title is here, because the panel header holds only the id. */
@@ -1052,23 +1167,12 @@
   .formRow {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-    gap: var(--space-200);
+    gap: var(--space-150);
     align-items: start;
   }
 
   .criteria {
-    display: flex;
-    flex-direction: column;
     gap: var(--space-75);
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  .criteriaLegend {
-    padding: 0;
-    font-size: var(--component-field-font-size);
-    font-weight: var(--component-field-label-weight);
   }
 
   .criteriaNote {
@@ -1079,7 +1183,30 @@
 
   .criterionRow {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: start;
+    gap: var(--space-100);
+  }
+
+  /* A criterion takes as many lines as it needs, so the box and the icons stand by the first one. */
+  .criterionRow > label {
+    min-block-size: var(--component-field-height);
+    align-items: center;
+  }
+
+  .criteriaNote svg {
+    vertical-align: text-bottom;
+  }
+
+  .criterionRemove {
+    grid-column: 4;
+  }
+
+  /* The result and the checker stand under the text of their criterion. */
+  .criterionDetails {
+    display: grid;
+    grid-column: 2 / -1;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
     align-items: center;
     gap: var(--space-100);
   }
@@ -1307,8 +1434,7 @@
   }
 
   .shelfRow[aria-current] {
-    background: var(--semantic-color-surface-secondary);
-    box-shadow: inset var(--border-width-thick) 0 0 var(--semantic-color-accent);
+    background: var(--semantic-color-surface-selected);
   }
 
   .shelfRow:focus-visible,

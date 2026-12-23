@@ -158,6 +158,23 @@
     white-space: nowrap;
   }
 
+  /* The same step from the label as in the fields beside it. */
+  .group[data-filled] {
+    gap: var(--space-50);
+  }
+
+  .group[data-filled] .options {
+    display: flex;
+    block-size: var(--component-field-height);
+  }
+
+  .group[data-filled] .radio {
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    padding-block: 0;
+  }
+
   .group[data-variant='segmented'] .radio + .radio {
     border-inline-start: var(--border-width-hair) solid var(--semantic-color-border-subtle);
   }

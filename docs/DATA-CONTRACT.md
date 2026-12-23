@@ -57,7 +57,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `title` | string 1-200 | title |
 | `track` | `trivial \| small \| full` | task size: how much process the card needs. On the page it is called Task size, and `full` is shown as Large; the field and the value keep their first names |
 | `data_class` | `public \| internal \| confidential \| personal` | data class |
-| `criteria` | `{text, done}[]`, up to 50 | acceptance criteria; `done` means verified |
+| `criteria` | `{text, done, failed?, result?, check_by?, checked_by?}[]`, up to 50 | acceptance criteria. `done`: checked, and it holds. `failed: true`: checked, and it does not; without either it has not been checked. `result`: what was got, one line up to 300 characters. `check_by`: `other_agent` or `human` (rule 13). `checked_by`: who gave the mark, set by the board; `null` is a human, an empty string an agent without a name |
 | `docs` | string | `docs/pdlc/<id>/` |
 | `ok_owner` | string up to 100 | who says OK |
 | `date` | `YYYY-MM-DD` | card date |
@@ -69,6 +69,8 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `source` | `null` or `{system, ref}` | where it was imported from; set on creation, never changed |
 | `estimate_tokens` | integer 0-10¹² or `null`, optional | estimated spend in tokens; without it, a forecast from history (section 12) |
 | `pull_requests` | up to 20 integers, optional | numbers of pull requests that do not name the card themselves (section 9) |
+| `fixes` | `K-001` or `null`, optional | the card of the same board whose defect this one repairs |
+| `forecast` | `{at, basis, track, cards, tokens, usd}`, optional | what the work was expected to take when the card entered Build for the first time. The board writes it once; nobody sends it (section 12) |
 | `created_at`, `updated_at` | local ISO time | |
 | `history` | `{at, from, to, word?, reason?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by the agent that moved the card to Release; `reason` is why the card was sent back (rule 12) |
 
@@ -121,8 +123,8 @@ The board checks these on every write through the API. "A human" is someone sign
    not that it was done well: a human judges that. Release asks for all of the card's artifacts, whatever path it took.
    Templates: `POST …/cards/<id>/artifacts`.
 6. **An agent tightens a card but does not loosen it.** It cannot lower the data class, choose a smaller size, change who
-   says OK or, once the card has ever been in Build, rewrite or remove a criterion. It can add criteria and check them. On an
-   accepted card an agent edits only `state`, `next`, `section`, `estimate_tokens` and `pull_requests`.
+   says OK or, once the card has ever been in Build, rewrite or remove a criterion. It can add criteria and check them (rule 13).
+   On an accepted card an agent edits only `state`, `next`, `section`, `estimate_tokens`, `pull_requests` and `fixes`.
 7. **Archive**: accepted work only, by **a human**. **Trash**: from any stage with a reason of up to 200 characters;
    accepted work goes there only by **a human**. A card returns to the end of the stage it left, under rules 1-2.
 8. **Only a human deletes**, from the board or the trash. The archive is not deleted. The number is not reused.
@@ -132,12 +134,24 @@ The board checks these on every write through the API. "A human" is someone sign
     409 `card_taken` with the name of the holder and the time of its last write. A human is never stopped. The hold ends when
     the card enters Verify, returns to Inbox or leaves the board, when the agent or a human frees it, and two hours after the
     holder's last write. A holder that comes back later goes on, if nobody has taken the card.
-12. **A card goes back with a reason.** A move from Verify, Release or Retro to a stage before Verify needs `reason`: one line, up
-    to 200 characters, what has to be redone. It applies to agents and humans, to a move and to an edit. The reason stays in
-    `history`; the Costs tab shows all of them together. Release to Verify is not such a move. Returns made earlier have none.
 
     This is an agreement between agents, not a lock: any of them may take a card over with a one-line reason. The reason goes
     to the agent that lost the card, and the log marks the takeover.
+12. **A card goes back with a reason.** A move from Verify, Release or Retro to a stage before Verify needs `reason`: one line, up
+    to 200 characters, what has to be redone. It applies to agents and humans, to a move and to an edit. The reason stays in
+    `history`; the Costs tab shows all of them together. Release to Verify is not such a move. Returns made earlier have none.
+13. **A checked criterion says what came out.** An agent that sets `done` gives a new `result` with it, otherwise 422
+    `result_required`; a human may leave it out. A criterion sent without `failed`, `result` or `check_by` keeps what it has, so
+    a client that knows only `{text, done}` loses nothing; a changed mark drops the old result.
+
+    `check_by` says who may set `done`. `other_agent`: an agent other than the author of the work, or a human. `human`: only a
+    human. Anyone may say that a criterion fails. An agent can make the checker stricter but not less strict, and a mark given before
+    by an agent is taken off then; its result stays under its name. The authors are the agents that wrote to the card in Build, brought it there or handed it
+    over, by the activity log; one product under several versions of its name is one agent. An agent without a name, or a card
+    whose authors are unknown, gets 403 `other_agent_required`.
+
+    The board cannot prove that the second agent is another one: agents name themselves. The rule guards against haste and mistakes,
+    not against intent.
 
 An imported file may break rules 1-2: the rules apply to moves, not to what is already there.
 
@@ -216,11 +230,11 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 |---|---|
 | 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_accept_by`, `invalid_word` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
-| 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `word_required` |
+| 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `word_required`, `other_agent_required` |
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `git_changed`, `no_board` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `artifacts_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 
@@ -351,13 +365,22 @@ so a rule sets it: `{"harness": "claude-code", "projects": ["shop"], "from": "20
 For every open card and every agent, the first that exists:
 
 1. `estimate_tokens` of the card, split into token kinds like accepted cards of the same size;
-2. the median of accepted cards of the same size where this agent spent more than half of the tokens, if there are at least 3;
-3. the median of accepted cards of the same size, if there are at least 3;
-4. the median of all accepted cards.
+2. the `forecast` the card keeps since its work started, split the same way;
+3. the median of accepted cards of the same size where this agent spent more than half of the tokens, if there are at least 3;
+4. the median of accepted cards of the same size, if there are at least 3;
+5. the median of all accepted cards.
 
-The median is taken of whole cards and then split into token kinds the way those cards are.
+The median is taken of whole cards and then split into token kinds the way those cards are. `low_usd` and `high_usd` are the
+middle half of those cards: a quarter took less, a quarter took more. With fewer than 3 cards, and for an estimate, they are `null`.
+
+**The forecast a card keeps.** When a card enters Build for the first time, whoever moves it, the board writes `forecast` on it:
+`at`, `basis` (`track`: accepted cards of the same size, `all`: of every size, `manual`: the estimate), `track` (the size the card
+had), `cards` (how many it is made from), `tokens` and `usd` as `{about, low, high}`. It names no agent: it is what such cards took,
+whoever made them. A return, a new estimate or new history does not change it, and the API refuses the field with `unknown_field`.
+A card that had already been in Build or further stays without one, and so does a card for which there is nothing to make it from
+or whose prices or spend log cannot be read.
 
 `GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total`, `tracks` and
 `weeks` (spend by the week a session ended in, from its Monday). A card there has `section` and `accepted_at`: when it last
-entered Release, `null` if it is not accepted. Set an estimate with
+entered Release, `null` if it is not accepted; `saved` is the forecast it keeps, or `null`. Set an estimate with
 `PATCH …/cards/<id>` and `{patch: {estimate_tokens}}`; a wrong value gets `422 invalid_estimate`.

@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { ACTIVITY_FILE, Refusal } from '../src/domain/board.ts';
 import type { Actor } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
+import { isWork } from './claims.ts';
 import { APPEND, withFile } from './open-file.ts';
 
 export interface AgentIdentity {
@@ -74,6 +75,28 @@ export const agentOf = (h: IncomingHttpHeaders): AgentIdentity => ({
   model: identity(h['x-agent-model']),
   session: identity(h['x-agent-session']),
 });
+
+const PRODUCTS = ['claude', 'codex', 'cursor', 'opencode'];
+/** One product under its different names: "Claude Code", "claude-code 2.1.356". */
+function productOf(name: string): string {
+  const plain = name.toLowerCase().replace(/[\s/]v?\d[\w.+-]*$/, '').replace(/[^\p{L}\p{N}]/gu, '');
+  return PRODUCTS.find((p) => plain.includes(p)) ?? plain;
+}
+
+/**
+ * Whether the agent is another one than those who did the work: wrote to the card in Build, brought it there or handed it over. Sending
+ * it back from Verify is a check and not work. What is not known is not another: an agent without a name, a log without the work.
+ */
+export function isOtherAgent(projectDir: string, card: string, name: string | null): boolean {
+  if (name === null) return false;
+  const before = (place: string | null) => place !== null && (place === 'inbox' || isWork(place));
+  const works = (e: ActivityEntry) => e.from === 'build' || (before(e.from) && (e.to === 'build' || e.to === 'verify'));
+  const authors = linesOf(textOf(projectDir))
+    .filter((l) => l.includes(`"${card}"`))
+    .map(parse)
+    .filter((e): e is ActivityEntry => e !== null && e.card === card && e.actor === 'agent' && e.refused === null && works(e));
+  return authors.length > 0 && authors.every((e) => typeof e.agent?.name === 'string' && productOf(e.agent.name) !== productOf(name));
+}
 
 const pathOf = (projectDir: string) => join(projectDir, ...ACTIVITY_FILE.split('/'));
 

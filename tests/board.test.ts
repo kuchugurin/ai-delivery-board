@@ -72,10 +72,10 @@ describe('creating a card', () => {
   });
 
   it('empty criteria are dropped, strings are accepted', () => {
-    const c = createCard(newBoard(), { title: 'x', criteria: ['  a ', '', { text: 'b', done: true }] }, NOW);
+    const c = createCard(newBoard(), { title: 'x', criteria: ['  a ', '', { text: 'b', done: true }] }, NOW, HUMAN);
     expect(c.criteria).toEqual([
       { text: 'a', done: false },
-      { text: 'b', done: true },
+      { text: 'b', done: true, checked_by: null },
     ]);
   });
 });

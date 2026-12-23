@@ -1,22 +1,19 @@
-// The card window opens at the right edge whatever happened to the browser window, and stays where the person has put it.
+// The card window opens in the middle whatever happened to the browser window, and stays where the person has put it.
 import { describe, expect, it } from 'vitest';
-import { HEAD_HEIGHT, PANEL_MAX, PANEL_MIN, PANEL_WIDTH, docked, inside, widthOf } from '../src/kanban/geometry';
+import { HEAD_HEIGHT, PANEL_MAX, PANEL_MIN, PANEL_WIDTH, centred, inside, widthOf } from '../src/kanban/geometry';
 
 describe('the card window', () => {
-  it('stands at the right edge of a window of any size', () => {
-    const gaps = [1280, 1536, 1916, 3440].map((width) => {
-      const g = docked({ width, height: 900 }, PANEL_WIDTH);
+  it('stands in the middle of a window of any size, below the tabs and the search', () => {
+    for (const width of [1280, 1536, 1916, 3440]) {
+      const g = centred({ width, height: 900 }, PANEL_WIDTH);
       expect(g.width).toBe(PANEL_WIDTH);
-      // The search in the right corner stays in reach.
+      expect(Math.abs(g.x - (width - g.x - g.width))).toBeLessThanOrEqual(1);
       expect(g.y).toBeGreaterThan(HEAD_HEIGHT);
-      return width - g.x - g.width;
-    });
-    expect(new Set(gaps).size).toBe(1);
-    expect(gaps[0]).toBeLessThan(30);
+    }
   });
 
   it('narrows in a narrow window and does not leave it', () => {
-    const g = docked({ width: 420, height: 700 }, PANEL_WIDTH);
+    const g = centred({ width: 420, height: 700 }, PANEL_WIDTH);
     expect(g.x).toBeGreaterThanOrEqual(0);
     expect(g.x + g.width).toBeLessThanOrEqual(420);
   });
