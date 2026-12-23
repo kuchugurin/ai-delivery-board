@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs';
 import { Refusal } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import { home } from './home.ts';
-import { writeJson } from './store.ts';
+import { writeJson } from './write-json.ts';
 
 /** WebAuthn knows sites by name, and an address like 127.0.0.1 is not one. */
 export const DEVICE_HOST = 'localhost';

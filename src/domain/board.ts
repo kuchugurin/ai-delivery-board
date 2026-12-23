@@ -656,7 +656,8 @@ function cleanFields(data: unknown, partial: boolean): SentFields {
   if ('section' in data) out.section = line(data, 'section', LIMITS.section, t('Section', 'Раздел'));
   if ('record' in data) {
     if (typeof data.record !== 'string') throw new Refusal('invalid_record', t('The task record must be a string.', 'Запись задачи - строка.'));
-    const record = data.record.replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+    // Not /\s+$/: on a long row of spaces in the middle it takes minutes, and everybody else waits.
+    const record = data.record.replace(/\r\n?/g, '\n').trimEnd();
     if (record.length > LIMITS.record) throw new Refusal('record_too_long', t(`The task record: no longer than ${LIMITS.record} characters.`, `Запись задачи - не длиннее ${LIMITS.record} знаков.`));
     out.record = record;
   }

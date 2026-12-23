@@ -55,7 +55,7 @@ import { askGitHub } from './exposure.ts';
 import type { VisibilityLookup } from './exposure.ts';
 import { error, fromBrowser, localOnly, readBody, send } from './http.ts';
 import type { Json } from './http.ts';
-import { handleMcp } from './mcp.ts';
+import { handleMcp } from './mcp-local.ts';
 import { SESSION_MS, Sessions } from './session.ts';
 import { economicsReport } from '../src/domain/economics.ts';
 import { defaultConfigPath, loadEconomicsConfig } from './economics.ts';

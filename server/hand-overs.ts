@@ -43,7 +43,11 @@ const read = (r: Row): HandOver => {
 };
 
 export class HandOvers {
-  constructor(private readonly db: BoardDb) {}
+  private readonly db: BoardDb;
+
+  constructor(db: BoardDb) {
+    this.db = db;
+  }
 
   add(project: string, card: Card, said: HandedOver): void {
     const { project: id, team } = this.db.owner(project);

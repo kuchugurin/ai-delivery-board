@@ -238,6 +238,14 @@ describe('the tools', () => {
     expect(answer.refused).toMatch(/^section_too_long: .*Already on the board: Checkout, Search\./);
   });
 
+  it('a long row of spaces, a search of thousands of words and a tool without a name do not stop the board', async () => {
+    const from = performance.now();
+    expect((await tool('create_card', { title: 'x', criteria: ['x'], record: `${' '.repeat(200_000)}x` })).refused).toBeTruthy();
+    expect((await tool('list_cards', { query: 'a '.repeat(200_000) })).total).toBe(0);
+    expect(performance.now() - from).toBeLessThan(2000);
+    for (const name of [{ toString: 1 }, null, 5]) expect((await legacy('tools/call', { name })).data.error.code).toBe(-32602);
+  });
+
   it('list_cards finds by words and pages', async () => {
     for (let i = 1; i <= 5; i++) await tool('create_card', { title: `Card ${i}`, section: i % 2 ? 'Odd' : 'Even' });
     expect((await tool('list_cards', { query: 'card odd' })).total).toBe(3);

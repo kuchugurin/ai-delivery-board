@@ -8,8 +8,8 @@
 // I/O IS SYNCHRONOUS ON PURPOSE: read, command, write run in one piece without `await`, so in single-threaded Node a second
 // write cannot slip in between. The files are small, so it costs nothing.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { ACCEPTED_STAGES, BOARD_FILE, PDLC_DIR, Refusal, emptyBoard, localIso, upgradeBoard, validateBoard } from '../src/domain/board.ts';
 import type { Board, Card } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
@@ -18,6 +18,7 @@ import { BoardDb } from './db.ts';
 import { HandOvers } from './hand-overs.ts';
 import { Records, refOf } from './records.ts';
 import type { Kept } from './records.ts';
+import { writeJson } from './write-json.ts';
 import { USAGE_FILE, emptyLedger, validateLedger } from '../src/domain/economics.ts';
 import type { UsageLedger } from '../src/domain/economics.ts';
 
@@ -51,27 +52,6 @@ const isDir = (path: string) => {
     return false;
   }
 };
-
-/** Write JSON by replacing the whole file: a reader sees the old one or the new one, never half. `mode`: who may read it. */
-export function writeJson(path: string, data: unknown, mode?: number): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
-  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, { encoding: 'utf8', ...(mode === undefined ? {} : { mode }) });
-  // On Windows an antivirus or an editor may hold the file for a moment, hence a few short retries.
-  for (let attempt = 0; ; attempt++) {
-    try {
-      renameSync(tmp, path);
-      return;
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
-      if (attempt >= 9 || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '')) {
-        rmSync(tmp, { force: true });
-        throw e;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-    }
-  }
-}
 
 const everyCard = (board: Board): Card[] => [...board.cards, ...board.archive, ...board.trash];
 

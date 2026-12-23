@@ -16,10 +16,10 @@
 
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { Refusal } from '../src/domain/board.ts';
-import type { StageId } from '../src/domain/board.ts';
+import { Refusal, isWipStage } from '../src/domain/board.ts';
+import type { Actor, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
-import { writeJson } from './store.ts';
+import { writeJson } from './write-json.ts';
 
 export const LEASE_MS = 2 * 60 * 60_000;
 /** A hold nobody came back to is forgotten after a week. */
@@ -30,7 +30,7 @@ const REASON_MAX = 200;
 const WORK: readonly string[] = ['discovery', 'design', 'plan', 'build'] satisfies StageId[];
 export const isWork = (place: string): boolean => WORK.includes(place);
 
-interface Claim {
+export interface Claim {
   readonly key: string;
   /** What the agent calls itself; `null` if it does not say. */
   readonly by: string | null;
@@ -79,14 +79,20 @@ const folder = (dir: string): string => {
 export class Claims {
   readonly #path: string | null;
   readonly #now: () => number;
-  #memory: All = {};
+  #memory: All;
   /** The file could not be written, so it is behind: what is remembered counts. */
   #behind = false;
 
-  /** Without a path the holds live in memory only: that is how the tests use it. */
-  constructor(path: string | null = null, now: () => number = Date.now) {
+  /** Without a path the holds live in memory only, and `memory` is what is known already: for whoever keeps them elsewhere. */
+  constructor(path: string | null = null, now: () => number = Date.now, memory: Readonly<All> = {}) {
     this.#path = path;
     this.#now = now;
+    this.#memory = memory;
+  }
+
+  /** The holds with their keys, for whoever keeps them elsewhere. */
+  all(dir: string): Readonly<Cards> {
+    return this.#all()[folder(dir)] ?? {};
   }
 
   #all(): All {
@@ -178,6 +184,20 @@ export class Claims {
       cards[card] = next;
     });
     return { key: next.key, from: mine ? 'self' : lost ? 'other' : 'nobody' };
+  }
+
+  /** What a write does to the hold on the card. Returns the key if the writer holds the card now. `takes`: a write in Plan or Build takes it. */
+  settle(dir: string, id: string, who: Claimant & { readonly actor: Actor; readonly takes: boolean }, from: string | null, to: string | null): string | null {
+    const moved = from !== to;
+    // A human who sends a card back to work takes it from its reviewer: the author has to be able to go on.
+    const sentBack = moved && who.actor === 'human' && from !== null && !isWork(from);
+    if (to === null || sentBack || (moved && !isWork(to))) {
+      this.free(dir, id);
+      return null;
+    }
+    if (who.actor !== 'agent') return null;
+    const mine = this.keyOf(dir, id, who) !== null;
+    return mine || (who.takes && isWipStage(to)) ? this.take(dir, id, who).key : null;
   }
 
   /** Forget the hold. True if there was one. */

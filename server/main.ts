@@ -14,7 +14,7 @@ import { makeDemo } from './demo.ts';
 import { home, shipped } from './home.ts';
 import { createPage } from './page.ts';
 import { createBoard, version } from './start.ts';
-import { writeJson } from './store.ts';
+import { writeJson } from './write-json.ts';
 
 const RUN = 'npx ai-delivery-board@latest';
 const HELP = `Usage: ${RUN} [command] [options]

@@ -83,20 +83,30 @@ function productOf(name: string): string {
   return PRODUCTS.find((p) => plain.includes(p)) ?? plain;
 }
 
+/** A line of the log, as far as this question goes. */
+export type Trace = Pick<ActivityFacts, 'actor' | 'from' | 'to' | 'refused'> & { readonly agent: Pick<AgentIdentity, 'name'> | null };
+
 /**
  * Whether the agent is another one than those who did the work: wrote to the card in Build, brought it there or handed it over. Sending
  * it back from Verify is a check and not work. What is not known is not another: an agent without a name, a log without the work.
+ * `traces`: the lines about this card.
  */
-export function isOtherAgent(projectDir: string, card: string, name: string | null): boolean {
+export function isAnotherThan(traces: readonly Trace[], name: string | null): boolean {
   if (name === null) return false;
   const before = (place: string | null) => place !== null && (place === 'inbox' || isWork(place));
-  const works = (e: ActivityEntry) => e.from === 'build' || (before(e.from) && (e.to === 'build' || e.to === 'verify'));
-  const authors = linesOf(textOf(projectDir))
-    .filter((l) => l.includes(`"${card}"`))
-    .map(parse)
-    .filter((e): e is ActivityEntry => e !== null && e.card === card && e.actor === 'agent' && e.refused === null && works(e));
+  const works = (e: Trace) => e.from === 'build' || (before(e.from) && (e.to === 'build' || e.to === 'verify'));
+  const authors = traces.filter((e) => e.actor === 'agent' && e.refused === null && works(e));
   return authors.length > 0 && authors.every((e) => typeof e.agent?.name === 'string' && productOf(e.agent.name) !== productOf(name));
 }
+
+export const isOtherAgent = (projectDir: string, card: string, name: string | null): boolean =>
+  isAnotherThan(
+    linesOf(textOf(projectDir))
+      .filter((l) => l.includes(`"${card}"`))
+      .map(parse)
+      .filter((e): e is ActivityEntry => e !== null && e.card === card),
+    name,
+  );
 
 const pathOf = (projectDir: string) => join(projectDir, ...ACTIVITY_FILE.split('/'));
 

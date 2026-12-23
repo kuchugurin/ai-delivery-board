@@ -1,16 +1,18 @@
 // The one way to write to a board. The HTTP API (api.ts) and the connector for agents (mcp.ts) both go through `write`, so
 // the rules and the activity log are the same whichever door was used.
 
-import { ACCEPTED_STAGES, Refusal, findCard, isHandOver, isReturn, isWipStage, localIso, ownDecisionsOf } from '../src/domain/board.ts';
+import { ACCEPTED_STAGES, Refusal, findCard, isHandOver, isReturn, localIso, ownDecisionsOf } from '../src/domain/board.ts';
 import type { Actor, Board, Card, Gate, Place, Report, SavedForecast, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import { forecastToSave } from '../src/domain/economics.ts';
 import { appendActivity, assertLogWritable, isOtherAgent } from './activity.ts';
 import type { ActivityFacts, AgentIdentity } from './activity.ts';
-import { cleanTakeOver, isWork } from './claims.ts';
+import { cleanTakeOver } from './claims.ts';
 import type { Claimant, Claims } from './claims.ts';
 import { OWNER } from './db.ts';
 import { defaultConfigPath, loadEconomicsConfig } from './economics.ts';
+import type { Caller, Desk } from './desk.ts';
+import type { Pulls } from './pulls.ts';
 import type { Store } from './store.ts';
 
 /** Who writes and where. */
@@ -67,20 +69,6 @@ const placeOf = (board: Board, id: string | undefined): { card: Card; place: str
   }
   return null;
 };
-
-/** What a write does to the hold on the card. Returns the key if the writer holds the card now. */
-function settle(who: Writer, dir: string, id: string, from: string | null, to: string | null): string | null {
-  const moved = from !== to;
-  // A human who sends a card back to work takes it from its reviewer: the author has to be able to go on.
-  const sentBack = moved && who.actor === 'human' && from !== null && !isWork(from);
-  if (to === null || sentBack || (moved && !isWork(to))) {
-    who.claims.free(dir, id);
-    return null;
-  }
-  if (who.actor !== 'agent') return null;
-  const mine = who.claims.keyOf(dir, id, claimant(who)) !== null;
-  return mine || ((who.takes || who.conversation !== null) && isWipStage(to)) ? who.claims.take(dir, id, claimant(who)).key : null;
-}
 
 /** Prices or a spend log that cannot be read stop the forecast, not the work: the Costs page says what is wrong with them. */
 function forecastNow(who: Writer, board: Board, card: Card): SavedForecast | null {
@@ -152,7 +140,7 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     if (was && !is && w.card) who.store.forget(who.tenant, w.card);
     const fields = was && is ? Object.keys(is.card).filter((k) => !NOISE.has(k) && JSON.stringify(is.card[k as keyof Card]) !== JSON.stringify(was.card[k as keyof Card])) : [];
     log(who, { action: w.action, card: created ?? null, from: was?.place ?? null, to: is?.place ?? null, fields, board_version: done.board.version });
-    const claim = w.card && CARD_ID.test(w.card) ? settle(who, dir, w.card, was?.place ?? null, is?.place ?? null) : null;
+    const claim = w.card && CARD_ID.test(w.card) ? who.claims.settle(dir, w.card, { ...claimant(who), actor: who.actor, takes: who.takes || who.conversation !== null }, was?.place ?? null, is?.place ?? null) : null;
     return { ...done, claim };
   } catch (e) {
     (kept as { rollback: () => void } | null)?.rollback();
@@ -196,4 +184,26 @@ export function leaveCard(who: Writer, id: string): boolean {
     if (e instanceof Refusal) log(who, { action: 'leave', card: id, refused: e.code });
     throw e;
   }
+}
+
+/** How long an agent waits for GitHub. Then it gets what the board knew before. */
+const PULLS_WAIT_MS = 4_000;
+
+/** The board of a project on this computer, for the tools of an agent. */
+export function localDesk(at: Pick<Writer, 'store' | 'tenant' | 'claims' | 'economicsConfig'> & { readonly pulls: Pulls }, caller: Caller): Desk {
+  const { pulls, ...place } = at;
+  // The agent is told its key in every answer, so its first write may take the card.
+  const who: Writer = { ...place, ...caller, actor: 'agent', takes: true };
+  const dir = who.store.projectDir(who.tenant);
+  return {
+    project: who.tenant,
+    read: () => who.store.read(who.tenant),
+    now,
+    write: (w, command) => write(who, { ...w, base: undefined }, command),
+    held: () => Object.fromEntries(Object.entries(who.claims.held(dir)).map(([id, h]) => [id, { ...h, yours: who.claims.keyOf(dir, id, claimant(who)) !== null }])),
+    take: (id, takeOver) => takeCard(who, id, takeOver),
+    leave: (id) => leaveCard(who, id),
+    lastHandOver: (card) => who.store.handOvers.of(who.tenant, card)[0],
+    pulls: (cards) => pulls.ofCards(dir, cards, PULLS_WAIT_MS),
+  };
 }

@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Refusal } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import { home } from './home.ts';
-import { writeJson } from './store.ts';
+import { writeJson } from './write-json.ts';
 import type { Store, TenantInfo } from './store.ts';
 
 export interface ListedTenant extends TenantInfo {

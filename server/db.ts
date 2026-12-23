@@ -128,10 +128,13 @@ const START = `
 export type Row = Record<string, string | number | null>;
 
 export class BoardDb {
+  readonly path: string;
   private db: DatabaseSync | null = null;
 
   /** In memory only by default. The file appears with the first thing to keep, not with the first look. */
-  constructor(readonly path: string = ':memory:') {}
+  constructor(path: string = ':memory:') {
+    this.path = path;
+  }
 
   get onDisk(): boolean {
     return this.path !== ':memory:';
