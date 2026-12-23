@@ -32,12 +32,13 @@ export function http(port: number, method: string, path: string, body?: unknown,
         host: '127.0.0.1',
         port,
         // Git in a test blocks this process for seconds. Meanwhile the server closes a connection it had kept open, and the next
-        // request on it is lost: ECONNRESET.
+        // request on it is lost: ECONNRESET. So every request has its own, but like a browser it does not ask to close it.
         agent: false,
         method,
         path,
         headers: {
           Host: `127.0.0.1:${port}`,
+          Connection: 'keep-alive',
           ...(data === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }),
           ...headers,
         },
