@@ -8,6 +8,7 @@ import { runnerImport } from 'vite';
 const { localIso } = (await runnerImport(resolve('src/domain/board.ts'))).module;
 const { appendActivity } = (await runnerImport(resolve('server/activity.ts'))).module;
 const { HandOvers } = (await runnerImport(resolve('server/hand-overs.ts'))).module;
+const { BoardDb } = (await runnerImport(resolve('server/db.ts'))).module;
 const { forecastToSave } = (await runnerImport(resolve('src/domain/economics.ts'))).module;
 
 const root = resolve('.cache/demo');
@@ -180,7 +181,7 @@ for (const c of boards.shop) {
 for (const [name, cards] of Object.entries(boards)) {
   const file = join(root, name, 'board', 'tasks.json');
   mkdirSync(join(root, name, 'board'), { recursive: true });
-  const board = { schema: 2, version: 1, next_number: cards.length + 1, next_journal: 1, wip: { plan: 3, build: 3 }, cards, archive: [], trash: [], journal: [] };
+  const board = { schema: 3, version: 1, next_number: cards.length + 1, next_journal: 1, wip: { plan: 3, build: 3 }, cards, archive: [], trash: [], journal: [] };
   try {
     writeFileSync(file, `${JSON.stringify(board, null, 2)}\n`, { flag: 'wx' });
   } catch (e) {
@@ -195,7 +196,8 @@ for (const [name, cards] of Object.entries(boards)) {
   }
 }
 // What was said when K-005 was handed over: once before it was sent back, and once after.
-const handOvers = new HandOvers(join(root, 'board.db'));
+const db = new BoardDb(join(root, 'board.db'));
+const handOvers = new HandOvers(db);
 const guest = boards.shop.find((c) => c.id === 'K-005');
 if (handOvers.of('shop', guest).length === 0) {
   const [first, back, second] = guest.history;
@@ -204,7 +206,7 @@ if (handOvers.of('shop', guest).length === 0) {
     ...by, at: first.at, own_decisions: [],
     solution: 'The email is kept with the order, and the order page shows it to the guest.', review: 'Nobody has read the code yet.', risks: 'The email is kept with the order.',
   });
-  handOvers.settle('shop', guest, 'returned', back.at, back.reason);
+  handOvers.settle('shop', guest, 'returned', back.at, back.reason, 1);
   handOvers.add('shop', guest, {
     ...by, at: second.at, own_decisions: second.own_decisions,
     solution: 'A guest order keeps the email in the order itself until delivery, and a nightly job deletes it. A separate table of guests was not needed: nothing else is known about them.',
@@ -212,11 +214,11 @@ if (handOvers.of('shop', guest).length === 0) {
     risks: 'The email of a guest could stay after delivery. The job deletes it within 24 hours, and a test counts what is left. A stranger could open the order by its number: the link has a random key.',
   });
 }
-handOvers.close();
+db.close();
 
 const vite = resolve('node_modules/vite/bin/vite.js');
 const child = spawn(process.execPath, [vite, ...process.argv.slice(2)], {
   stdio: 'inherit',
-  env: { ...process.env, KANBAN_PROJECTS_ROOT: root, KANBAN_PROJECT_LIST: join(root, 'projects.json'), KANBAN_DB: join(root, 'board.db'), KANBAN_SIGN_IN: join(root, 'sign-in.json'), KANBAN_ECONOMICS: resolve('config/economics.example.json') },
+  env: { ...process.env, KANBAN_PROJECTS_ROOT: root, KANBAN_PROJECT_LIST: join(root, 'projects.json'), KANBAN_DB: join(root, 'board.db'), KANBAN_COPIES: join(root, '.copies'), KANBAN_SIGN_IN: join(root, 'sign-in.json'), KANBAN_ECONOMICS: resolve('config/economics.example.json') },
 });
 child.on('exit', (code) => (process.exitCode = code ?? 0));

@@ -1,16 +1,23 @@
 // Board storage. A tenant is a project folder in the projects root; its board is <project>/board/tasks.json, next to the
 // card documents in <project>/docs/pdlc/<id>/, if it has any. A project can read its own file without this board. What was said
-// at the hand-overs is in the database of the board (hand-overs.ts).
+// at the hand-overs and the texts of accepted cards are in the database of the board (db.ts).
+//
+// ONLY THIS FILE KNOWS WHERE A TEXT LIES. A board that was read has every text in its card, and a board that is written loses the
+// texts of the accepted ones on the way to the file.
 //
 // I/O IS SYNCHRONOUS ON PURPOSE: read, command, write run in one piece without `await`, so in single-threaded Node a second
 // write cannot slip in between. The files are small, so it costs nothing.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { BOARD_FILE, PDLC_DIR, Refusal, emptyBoard, upgradeBoard, validateBoard } from '../src/domain/board.ts';
-import type { Board } from '../src/domain/board.ts';
+import { ACCEPTED_STAGES, BOARD_FILE, PDLC_DIR, Refusal, emptyBoard, localIso, upgradeBoard, validateBoard } from '../src/domain/board.ts';
+import type { Board, Card } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
+import { Copies } from './copies.ts';
+import { BoardDb } from './db.ts';
 import { HandOvers } from './hand-overs.ts';
+import { Records, refOf } from './records.ts';
+import type { Kept } from './records.ts';
 import { USAGE_FILE, emptyLedger, validateLedger } from '../src/domain/economics.ts';
 import type { UsageLedger } from '../src/domain/economics.ts';
 
@@ -66,15 +73,22 @@ export function writeJson(path: string, data: unknown, mode?: number): void {
   }
 }
 
+const everyCard = (board: Board): Card[] => [...board.cards, ...board.archive, ...board.trash];
+
 export class Store {
   readonly root: string;
+  readonly handOvers: HandOvers;
+  private readonly records: Records;
 
   constructor(
     projectsRoot: string,
-    /** What was said at the hand-overs. In memory only by default. */
-    readonly handOvers = new HandOvers(),
+    /** In memory only by default: then the texts stay in the board file. */
+    readonly db = new BoardDb(),
+    private readonly copies = new Copies(null),
   ) {
     this.root = resolve(projectsRoot);
+    this.handOvers = new HandOvers(db);
+    this.records = new Records(db);
   }
 
   projectNames(): string[] {
@@ -107,7 +121,66 @@ export class Store {
   }
 
   read(name: string): Board {
-    return this.readFile(this.boardPath(name));
+    return this.withTexts(this.readFile(this.boardPath(name)));
+  }
+
+  /** The copies of today, if they are not there yet: of this project, or of all of them when the board starts. */
+  copy(names = this.tenants().filter((x) => x.has_board).map((x) => x.name)): void {
+    for (const name of names) this.copies.make(name, this.boardPath(name), this.db);
+  }
+
+  /** The card is gone for good, and its text goes too. If it cannot, the card is gone all the same. */
+  forget(name: string, card: string): void {
+    try {
+      this.records.drop(name, card);
+    } catch (e) {
+      console.warn(`  ${this.db.path}: the text of ${card} was not deleted: ${(e as Error).message}`);
+    }
+  }
+
+  /** The texts come back into their cards. A reference stays where the database has no such text: the card then says so. */
+  private withTexts(board: Board): Board {
+    const cards = everyCard(board).filter((c) => c.record_ref);
+    let texts = new Map<string, string>();
+    try {
+      texts = this.records.find(cards.map((c) => ({ card: c.id, sha256: c.record_ref?.sha256 ?? '' })));
+    } catch (e) {
+      console.warn(`  ${(e as Error).message}`); // the rest of the board can be read without it
+    }
+    for (const card of cards) {
+      // A text that somebody wrote into the file is newer than the one it refers to.
+      const text = card.record === '' ? texts.get(card.record_ref?.sha256 ?? '') : card.record;
+      if (text === undefined) continue;
+      card.record = text;
+      delete card.record_ref;
+    }
+    return board;
+  }
+
+  /**
+   * The board as it goes to the file. The texts are in the database before the file refers to them; the ones that could not be
+   * put there stay in the file.
+   */
+  private withoutTexts(name: string, board: Board): Board {
+    if (!this.db.onDisk) return board;
+    const accepted = everyCard(board).filter((c) => c.record !== '' && ACCEPTED_STAGES.includes(c.stage));
+    const refs = new Map(accepted.map((c) => [c.id, refOf(c.record)]));
+    try {
+      const at = localIso(new Date());
+      const there = this.records.find(accepted.map((c) => ({ card: c.id, sha256: refs.get(c.id)?.sha256 ?? '' })), name);
+      const fresh: Kept[] = accepted.filter((c) => !there.has(refs.get(c.id)?.sha256 ?? '')).map((c) => ({ card: c.id, at, text: c.record }));
+      if (fresh.length > 0) this.records.put(name, fresh);
+    } catch (e) {
+      console.warn(`  ${(e as Error).message}`);
+      return board;
+    }
+    const slim = <C extends Card>(cards: readonly C[]): C[] =>
+      cards.map((c) => {
+        const ref = refs.get(c.id);
+        // The reference stands where the text was, for whoever reads the file.
+        return ref ? (Object.fromEntries(Object.entries(c).flatMap(([k, v]) => (k === 'record' ? [[k, ''], ['record_ref', ref]] : k === 'record_ref' ? [] : [[k, v]]))) as unknown as C) : c;
+      });
+    return { ...board, cards: slim(board.cards), archive: slim(board.archive), trash: slim(board.trash) };
   }
 
   meta(name: string): BoardMeta {
@@ -123,13 +196,14 @@ export class Store {
   /**
    * Apply a command to the fresh file and write it. If `baseVersion` does not match, the answer is 409 and nothing is
    * written: the board was changed in another window or by hand, and that must not be overwritten silently.
+   * `alongside` runs when the command has passed and only the file is left to write.
    */
-  mutate<T>(name: string, baseVersion: unknown, command: (board: Board) => T): { board: Board; result: T } {
+  mutate<T>(name: string, baseVersion: unknown, command: (board: Board) => T, alongside?: (board: Board) => void): { board: Board; result: T } {
     if (baseVersion !== undefined && baseVersion !== null && !Number.isInteger(baseVersion)) {
       throw new Refusal('invalid_version', t('base_version must be an integer.', 'base_version - целое число.'), 400);
     }
     const path = this.boardPath(name);
-    const board = this.readFile(path);
+    const board = this.withTexts(this.readFile(path));
     if (baseVersion !== undefined && baseVersion !== null && baseVersion !== board.version) {
       throw new Refusal(
         'stale_version',
@@ -140,7 +214,10 @@ export class Store {
     const work = structuredClone(board);
     const result = command(work);
     work.version = board.version + 1;
-    writeJson(path, work);
+    this.copy([name]);
+    const file = this.withoutTexts(name, work);
+    alongside?.(work);
+    writeJson(path, file);
     return { board: work, result };
   }
 
@@ -153,7 +230,7 @@ export class Store {
     }
     const problems = validateBoard(board);
     if (problems.length) throw new Refusal('invalid_board', t(`The board did not pass the check: ${problems.join('; ')}`, `Доска не прошла проверку: ${problems.join('; ')}`), 422);
-    writeJson(path, board);
+    writeJson(path, this.withoutTexts(name, board));
     return path;
   }
 
@@ -182,7 +259,7 @@ export class Store {
     if (!existsSync(path)) return emptyBoard();
     let raw: unknown;
     try {
-      // schema 1 is read as schema 2, and the next write saves schema 2.
+      // An older schema is read as the current one, and the next write saves it so.
       raw = upgradeBoard(JSON.parse(readFileSync(path, 'utf8')));
     } catch (e) {
       throw new Refusal('broken_file', t(`${path} is not valid JSON: ${(e as Error).message}. The board does not write over it.`, `${path} не читается как JSON: ${(e as Error).message}. Доска не пишет поверх него.`), 500);

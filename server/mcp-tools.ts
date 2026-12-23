@@ -250,6 +250,7 @@ async function get(who: Writer, a: Args, pulls: Pulls): Promise<Json> {
     updated_at: card.updated_at,
     rev: revOf(card),
     record: card.record,
+    record_note: card.record_ref ? 'The text of this card is not here: the board file refers to a text that the database of this board does not have. Tell the human.' : null,
   });
 }
 

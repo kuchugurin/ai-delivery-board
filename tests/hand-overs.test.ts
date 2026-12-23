@@ -1,18 +1,18 @@
 // What the board keeps of every hand-over, in a real file and over real HTTP.
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiHandler } from '../server/api';
-import { HandOvers } from '../server/hand-overs';
+import { BoardDb } from '../server/db';
 import { Store } from '../server/store';
 import { REPORT, asHuman, http, signedIn } from './helpers';
 
 let root: string;
 let file: string;
-let db: HandOvers;
+let db: BoardDb;
 let server: Server;
 let port: number;
 let token: string;
@@ -20,7 +20,7 @@ let token: string;
 const listen = async () => {
   const auth = signedIn();
   token = auth.token;
-  db = new HandOvers(file);
+  db = new BoardDb(file);
   server = createServer(createApiHandler(new Store(join(root, 'projects'), db), { projectList: join(root, 'list.json'), sessions: auth.sessions }));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   port = (server.address() as { port: number }).port;
@@ -154,22 +154,5 @@ describe('hand-overs', () => {
     expect((await handOver()).data.error.code).toBe('broken_db');
     expect((await agent('GET', '/board')).data.board.cards[0].stage).toBe('inbox');
     expect(readFileSync(file, 'utf8')).toBe(was);
-  });
-
-  it('one copy a day lies next to the file and can be opened', async () => {
-    await make();
-    await handOver(REPORT);
-    await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'Again' });
-    const copy = `${file}.copy`;
-    const first = statSync(copy).mtimeMs;
-    const old = new HandOvers(copy);
-    expect(old.find('shop', 'nightly')).toEqual(['K-001']);
-    old.close();
-    await handOver(REPORT);
-    expect(statSync(copy).mtimeMs).toBe(first);
-    const yesterday = new Date(Date.now() - 25 * 3_600_000);
-    utimesSync(copy, yesterday, yesterday);
-    await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'And again' });
-    expect(Date.now() - statSync(copy).mtimeMs).toBeLessThan(60_000);
   });
 });

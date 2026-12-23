@@ -1,4 +1,4 @@
-// Contract v2: the schema 1 upgrade, the archive and the trash, the journal of human moves, the task record.
+// The upgrade of older schemas, the archive and the trash, the journal of human moves, the task record.
 // The language is Russian here: the journal test checks the Russian wording of a line.
 import { describe, expect, it } from 'vitest';
 import {
@@ -43,8 +43,17 @@ function accept(b: Board, id: string): void {
 
 const add = (b: Board, title = 'Task', criteria: unknown[] = ['works']) => createCard(b, { title, criteria }, NOW);
 
-describe('schema 1 → 2', () => {
-  it('a schema 1 file is read without losses and passes the schema 2 check', () => {
+describe('older schemas', () => {
+  it('a schema 2 file is read as it is, with the number of the current schema', () => {
+    const b = emptyBoard();
+    add(b);
+    const old = { ...b, schema: 2 };
+    expect(upgradeBoard(old)).toEqual({ ...old, schema: 3 });
+    expect(validateBoard(old)).toHaveLength(1);
+    expect(validateBoard({ ...b, schema: 4 })).toHaveLength(1);
+  });
+
+  it('a schema 1 file is read without losses and passes the check', () => {
     const v1 = {
       schema: 1,
       version: 10,
@@ -69,7 +78,7 @@ describe('schema 1 → 2', () => {
     };
     const up = upgradeBoard(v1) as Board;
     expect(validateBoard(up)).toEqual([]);
-    expect(up.schema).toBe(2);
+    expect(up.schema).toBe(3);
     expect(up.version).toBe(10);
     expect(up.cards[0]).toMatchObject({ title: 'Add a link to the board', state: '', record: '', source: null });
     expect([up.archive, up.trash, up.journal]).toEqual([[], [], []]);

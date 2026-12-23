@@ -1,4 +1,4 @@
-# Data contract, schema 2
+# Data contract, schema 3
 
 English · [Русский](ru/DATA-CONTRACT.md)
 
@@ -16,7 +16,8 @@ the schema and the code together.
 <projects>/<project>/board/activity.jsonl   the activity log, append only (section 11)
 <projects>/<project>/board/usage.json       agent spend, written only by the collector (section 12)
 <kanban>/config/economics.json              model prices, agents, billing rules (section 12)
-<kanban>/data/board.db                      hand-overs of all projects (below); KANBAN_DB names another place
+<kanban>/data/board.db                      texts of accepted cards and hand-overs of all projects (below); KANBAN_DB names another place
+<kanban>/data/copies/<date>/                daily copies of the boards and of the database; KANBAN_COPIES names another place
 ```
 
 - UTF-8, LF line ends, two-space indent. `tasks.json` is versioned with the project's code.
@@ -24,26 +25,50 @@ the schema and the code together.
 - The board does not write over a broken file (not JSON, or not passing the check). The API answers `500 broken_file`.
 - `activity.jsonl` and `usage.json` name sessions and spend. Keep them out of a repository others can read: add both to
   the project's `.gitignore`.
-- There is no database. The browser remembers only conveniences (theme, language, zoom, last project) and the sign-in.
+- The browser remembers only conveniences (theme, language, zoom, last project) and the sign-in.
 
-**The database of hand-overs**, `data/board.db`, is SQLite: one file for all projects, in the folder of the board and not in the projects.
-Every time a card enters Verify it gets a line: who handed it over, the report, what the agent decided by itself, how each criterion stood,
-and later what came of it (`accepted`, `returned`, or `reopened` when an acceptance was taken back). A card accepted without such a line gets
-one at the acceptance.
+**The database**, `data/board.db`, is SQLite: one file for all projects, in the folder of the board and not in the projects. It keeps two things.
 
-- A hand-over belongs to a project and to a team: `tenants`, `teams`, `projects`, `team_projects`, `hand_overs`. The board has one user
-  today, so there is one tenant with one team, both called `default`. In this file "tenant" is the organisation; in the addresses of the API
-  it is a project, since that name came first.
-- The line and `tasks.json` are written together: if one cannot be written, neither is.
-- Git ignores the file. Once a day, before a write, the board puts a copy next to it, `board.db.copy`, in place of the last one. To go back to
-  it, stop the board and rename the copy. A file that cannot be read is never written over: 500 `broken_db`.
+*Texts of accepted cards.* While a card is worked on, its text is in `tasks.json`. When it enters Release, the text moves to the database and the
+file keeps `record_ref`. A card taken back to work has its text in the file again. The page, the search, the API and the connector show the text
+as before; only who reads the file itself sees the reference.
+
+- The text is in the database before the file refers to it. If the database cannot take it, it stays in the file.
+- Every version of a text stays, so an older `tasks.json` taken back from git finds its texts.
+- **On another computer the texts are not there**: git carries the board and the references, not the database. Such a card says so and works
+  otherwise; the reference is not lost.
+
+*Hand-overs.* Every time a card enters Verify it gets a line: who handed it over, the report, what the agent decided by itself, how each criterion
+stood, and later what came of it (`accepted`, `returned`, or `reopened` when an acceptance was taken back) and which person decided it. A card
+accepted without such a line gets one at the acceptance. The line and `tasks.json` are written together: if one cannot be written, neither is.
+
+*Whose the data is.* Everything belongs to a project of a tenant and to a team. In this file "tenant" is the organisation; in the addresses of the
+API it is a project, since that name came first.
+
+| Table | What |
+|---|---|
+| `tenants`, `teams`, `projects` | an organisation, its teams, its projects |
+| `users` | people of the organisation; `admin` manages people and teams and gives no right to see a project |
+| `team_members` | the role of a person in a team: `viewer` sees, `member` works, `lead` also accepts, deletes and sets the limits |
+| `team_projects` | the most a team may do in a project, in the same roles |
+| `project_access` | a view: what a person may do in a project. The lower of the two roles, and the highest of all teams |
+
+The keys hold the border between organisations: a team cannot get a person or a project of another one. **The board has one user today**: one
+organisation, one team and one person, all called `default`, with every right. Nobody else can sign in yet, so the board does not ask
+`project_access`; the tables are there so that every line has an owner from the start.
+
+**Copies.** Before the first write of the day, and when the board starts, it copies `tasks.json` of the project and the database into
+`data/copies/<date>/`, and keeps the last 7 days. To go back: stop the board and put `<project>.tasks.json` in the place of
+`<project>/board/tasks.json`, and `board.db` in the place of `data/board.db`. A copy on the same disk is lost with the disk: `KANBAN_COPIES` can name a
+folder on another one. Git ignores `data/`. A database that cannot be read is never written over: 500 `broken_db`.
 
 ## 2. Versions
 
 | schema | What | How it is read |
 |---|---|---|
-| 1 | a board without archive, trash, journal and task record | Upgraded on read: missing fields are empty. The next write saves schema 2 |
-| 2 | current | as is |
+| 1 | a board without archive, trash, journal and task record | Upgraded on read: missing fields are empty. The next write saves schema 3 |
+| 2 | the texts of all cards are in the file | Upgraded on read. The next write saves schema 3 and moves the texts of accepted cards into the database |
+| 3 | current | as is |
 
 Fields are only added. Unknown fields are kept. The meaning of a field changes only with a new schema version.
 
@@ -51,7 +76,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema` | `2` | format version |
+| `schema` | `3` | format version |
 | `version` | integer ≥ 0 | grows with every write; a write with a stale `base_version` is refused (409) |
 | `next_number` | integer ≥ 1 | number of the next card; numbers are not reused |
 | `next_journal` | integer ≥ 1 | number of the next journal line |
@@ -78,7 +103,8 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `state` | string up to 500 | what is true about the work now, one short sentence. The page shows a long one as a list of its facts |
 | `next` | string up to 500 | whose move it is and what to do; shown the same way |
 | `section` | string up to 120 | backlog topic. The API refuses a new name over 40 characters; a name that is already on the board or in the archive stays valid |
-| `record` | text up to 50,000 | the task record in sections (section 8), with the commit message in a ` ```commit ` block |
+| `record` | text up to 50,000 | the task record in sections (section 8), with the commit message in a ` ```commit ` block. Empty in the file when `record_ref` is there; the API always gives the text |
+| `record_ref` | `{in, sha256, chars}`, optional | set by the board when the work is accepted: the text is in the database `board.db` under this SHA-256. A text in `record` wins over it |
 | `source` | `null` or `{system, ref}` | where it was imported from; set on creation, never changed |
 | `estimate_tokens` | integer 0-10¹² or `null`, optional | estimated spend in tokens; without it, a forecast from history (section 12) |
 | `pull_requests` | up to 20 integers, optional | numbers of pull requests that do not name the card themselves (section 9) |
@@ -148,7 +174,8 @@ The board checks these on every write through the API. "A human" is someone sign
    On an accepted card an agent edits only `state`, `next`, `section`, `estimate_tokens`, `pull_requests` and `fixes`.
 7. **Archive**: accepted work only, by **a human**. **Trash**: from any stage with a reason of up to 200 characters;
    accepted work goes there only by **a human**. A card returns to the end of the stage it left, under rules 1-2.
-8. **Only a human deletes**, from the board or the trash. The archive is not deleted. The number is not reused.
+8. **Only a human deletes**, from the board or the trash. The archive is not deleted. The number is not reused. The text of the card leaves the
+   database too; its hand-overs stay, and so do the daily copies until their turn comes.
 9. **One place.** A card is in exactly one list: `cards`, `archive` or `trash`.
 10. **An empty move** writes nothing.
 11. **One card, one agent.** An agent that takes a card gets a key. While it holds the card, writes of other agents to it get
@@ -282,7 +309,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 
 ## 8. The task record
 
-`record` is read by an agent in the file and by a human in the card window. The window understands exactly this:
+`record` is read by an agent through the connector and by a human in the card window. The window understands exactly this:
 
 - a paragraph that starts with `**What it is.**` is a section heading with text; `**How to check** · where` (or the Russian
   `**Как проверить** · где`) is a heading together with the place;

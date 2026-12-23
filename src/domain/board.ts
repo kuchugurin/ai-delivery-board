@@ -21,7 +21,7 @@
 
 import { t } from '../i18n/index.ts';
 
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 export const BOARD_FILE = 'board/tasks.json';
 export const ACTIVITY_FILE = 'board/activity.jsonl';
 export const PDLC_DIR = 'docs/pdlc';
@@ -211,6 +211,11 @@ export interface Card {
   section: string;
   /** The task record in sections (see record.ts): what it is, why, how to check it, the commit message. */
   record: string;
+  /**
+   * In the file only: the text of an accepted card is in the database of the board, and `record` is empty (see server/records.ts).
+   * The board reads the text back, so whoever sees this sees a text that the database does not have.
+   */
+  record_ref?: RecordRef;
   source: CardSource | null;
   /**
    * Estimated spend of the task in tokens, set by a human or an agent. Optional: absent or `null` means a forecast from
@@ -231,6 +236,13 @@ export interface Card {
   created_at: string;
   updated_at: string;
   history: StageMove[];
+}
+
+/** Where the text of the card is and which one it is. */
+export interface RecordRef {
+  in: 'board.db';
+  sha256: string;
+  chars: number;
 }
 
 /** About how much, and between what the middle half of such cards lies; `null` where there are too few of them to say. */
@@ -440,10 +452,11 @@ export function isValidDate(s: string): boolean {
 }
 
 /**
- * A schema 1 file has no archive, trash, journal or task record. It is read as schema 2 with the new fields empty, and
- * the next write saves schema 2. Nothing from the old file is lost.
+ * A schema 1 file has no archive, trash, journal or task record: the new fields are empty. A schema 2 file has the texts of all
+ * its cards in it. The next write saves the current schema. Nothing from the old file is lost.
  */
 export function upgradeBoard(raw: unknown): unknown {
+  if (isObj(raw) && raw.schema === 2) return { ...raw, schema: SCHEMA };
   if (!isObj(raw) || raw.schema !== 1 || !Array.isArray(raw.cards)) return raw;
   return {
     ...raw,
@@ -486,6 +499,8 @@ const isQuestion = (x: unknown): boolean => {
   return typeof x.closed_at === 'string' && (answered || (typeof x.withdrawn === 'string' && x.answer === undefined && x.answered_by === undefined));
 };
 
+const isRecordRef = (x: unknown): boolean => isObj(x) && x.in === 'board.db' && typeof x.sha256 === 'string' && /^[0-9a-f]{64}$/.test(x.sha256) && isInt(x.chars) && x.chars >= 1;
+
 const isMove = (x: unknown): boolean =>
   isObj(x) &&
   typeof x.at === 'string' &&
@@ -511,6 +526,7 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   for (const key of ['ok_owner', 'docs', 'state', 'next', 'section', 'record', 'created_at', 'updated_at'] as const) {
     if (typeof c[key] !== 'string') p.push(`${at}.${key} must be a string`);
   }
+  if (c.record_ref !== undefined && !isRecordRef(c.record_ref)) p.push(`${at}.record_ref must be {in: board.db, sha256, chars} as the board wrote it, or absent`);
   if (typeof c.date !== 'string' || !isValidDate(c.date)) p.push(`${at}.date must be a YYYY-MM-DD date`);
   if (c.estimate_tokens !== undefined && c.estimate_tokens !== null && !(isInt(c.estimate_tokens) && c.estimate_tokens >= 0)) {
     p.push(`${at}.estimate_tokens must be an integer >= 0 or null`);
@@ -536,11 +552,11 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   return id;
 }
 
-/** Structural problems of the file (schema 2). An empty list means it can be read and written. */
+/** Structural problems of the file (schema 3). An empty list means it can be read and written. */
 export function validateBoard(raw: unknown): string[] {
   if (!isObj(raw)) return ['the file root is not an object'];
   const p: string[] = [];
-  if (raw.schema !== SCHEMA) p.push(`schema must be ${SCHEMA} (1 is upgraded on read)`);
+  if (raw.schema !== SCHEMA) p.push(`schema must be ${SCHEMA} (1 and 2 are upgraded on read)`);
   if (!isInt(raw.version) || raw.version < 0) p.push('version must be an integer >= 0');
   if (!isInt(raw.next_number) || raw.next_number < 1) p.push('next_number must be an integer >= 1');
   if (!isInt(raw.next_journal) || raw.next_journal < 1) p.push('next_journal must be an integer >= 1');

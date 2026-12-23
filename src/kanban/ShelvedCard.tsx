@@ -11,7 +11,7 @@ import { HandOverBlock } from './HandOverBlock';
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import { Decisions, OwnDecisions } from './QuestionBlock';
-import { Inline, Points, RecordView } from './RecordView';
+import { Inline, MissingText, Points, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
 const day = (iso: string) => formatDate(iso.slice(0, 10));
@@ -105,7 +105,9 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
           </h4>
           <RecordView text={card.record} />
         </section>
-      ) : null}
+      ) : (
+        <MissingText card={card} />
+      )}
 
       {hasCriteria(card) ? (
         <section className={styles.viewSection} aria-label={t('Acceptance criteria', 'Критерии приёмки')}>

@@ -2,6 +2,7 @@
 // message) as is.
 import { Fragment } from 'react';
 import type { MouseEvent } from 'react';
+import type { Card } from '../domain/board';
 import { points, recordBlocks, recordInline } from '../domain/record';
 import type { RecordInline } from '../domain/record';
 import { t } from '../i18n';
@@ -101,6 +102,20 @@ export function Inline({ text }: { readonly text: string }) {
         ),
       )}
     </>
+  );
+}
+
+/** The board file refers to a text that this database does not have: a board from another computer, or a lost database. */
+export function MissingText({ card }: { readonly card: Pick<Card, 'record_ref'> }) {
+  if (!card.record_ref) return null;
+  const { chars } = card.record_ref;
+  return (
+    <p className={styles.gateNote}>
+      {t(
+        `The description of this card (${chars} characters) is not in the database of this board. It is in data/board.db of the board where the card was accepted, and in its copies.`,
+        `Описания этой карточки (${chars} знаков) нет в базе этой доски. Оно лежит в data/board.db той доски, где карточку приняли, и в её копиях.`,
+      )}
+    </p>
   );
 }
 

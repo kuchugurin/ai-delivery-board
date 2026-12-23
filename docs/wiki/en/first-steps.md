@@ -28,5 +28,6 @@ Not installed yet? [Start](../../../README.md#start) in the README.
 | The password is lost | Sign in with the code from the terminal and set a new one |
 | The code does not work | It is used once. After five wrong tries a new one is printed and sign-in waits a minute |
 | Port 7771 is busy | The board is already running in another terminal |
-| "The board file cannot be read" | `board/tasks.json` was edited by hand and is broken. Restore it with git; the board does not write over it |
+| "The board file cannot be read" | `board/tasks.json` was edited by hand and is broken. Take it back from git or from `data/copies/` in the folder of the board, which has the last 7 days; the board does not write over it |
+| "The description of this card is not in the database of this board" | The card was accepted on another computer, or `data/board.db` was lost. Put back the database from that computer or from `data/copies/` |
 | Commit or push says the repository is public or unknown | The board holds a confidential or personal card. For a private repository outside GitHub: `git config kanban.visibility private` |

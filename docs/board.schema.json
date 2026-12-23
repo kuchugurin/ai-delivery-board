@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "kanban/board.schema.json",
-  "title": "SDLC board of a project: <project>/board/tasks.json, schema 2",
+  "title": "SDLC board of a project: <project>/board/tasks.json, schema 3",
   "description": "The data contract of the board. In words: docs/DATA-CONTRACT.md. The move rules (acceptance criteria, WIP, only accepted work goes to the archive) are held by the API; the schema describes the shape of the file.",
   "type": "object",
   "required": ["schema", "version", "next_number", "next_journal", "wip", "cards", "archive", "trash", "journal"],
   "properties": {
-    "schema": { "const": 2, "description": "Format version. The board reads a schema 1 file and upgrades it to 2 on the next write." },
+    "schema": { "const": 3, "description": "Format version. The board reads files of schema 1 and 2 and upgrades them to 3 on the next write." },
     "version": { "type": "integer", "minimum": 0, "description": "Grows with every write. A write whose base_version differs from version is refused (409)." },
     "next_number": { "type": "integer", "minimum": 1, "description": "The number of the next card. Numbers are not reused." },
     "next_journal": { "type": "integer", "minimum": 1, "description": "The number of the next journal line." },
@@ -68,7 +68,17 @@
         "state": { "$ref": "#/$defs/line", "description": "What is true about the work right now." },
         "next": { "$ref": "#/$defs/line", "description": "What comes next." },
         "section": { "type": "string", "maxLength": 120, "description": "Backlog topic." },
-        "record": { "type": "string", "maxLength": 50000, "description": "The task record in sections; the commit message is a ```commit block." },
+        "record": { "type": "string", "maxLength": 50000, "description": "The task record in sections; the commit message is a ```commit block. Empty when record_ref is there." },
+        "record_ref": {
+          "type": "object",
+          "required": ["in", "sha256", "chars"],
+          "properties": {
+            "in": { "const": "board.db" },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "chars": { "type": "integer", "minimum": 1 }
+          },
+          "description": "Optional, set by the board: the work is accepted, and its text is in the database of the board under this sha256. The API gives the text in record."
+        },
         "source": {
           "oneOf": [
             { "type": "null" },

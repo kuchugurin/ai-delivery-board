@@ -9,6 +9,7 @@ import { appendActivity, assertLogWritable, isOtherAgent } from './activity.ts';
 import type { ActivityFacts, AgentIdentity } from './activity.ts';
 import { cleanTakeOver, isWork } from './claims.ts';
 import type { Claimant, Claims } from './claims.ts';
+import { OWNER } from './db.ts';
 import { defaultConfigPath, loadEconomicsConfig } from './economics.ts';
 import type { Store } from './store.ts';
 
@@ -96,18 +97,19 @@ function handedOver(who: Writer, was: Place, card: Card, report: Report | null):
   if (last === undefined || was === card.stage) return null;
   const { handOvers } = who.store;
   const accepted = (place: Place) => ACCEPTED_STAGES.includes(place as StageId);
+  const person = who.actor === 'human' ? OWNER : null;
   const by = { at: last.at, agent: who.actor === 'human' ? null : (who.agent?.name ?? ''), model: who.agent?.model ?? null };
   if (isHandOver(was, card.stage)) return () => handOvers.add(who.tenant, card, { ...by, ...report, own_decisions: last.own_decisions ?? [] });
-  if (accepted(was) && !accepted(card.stage)) return () => void handOvers.settle(who.tenant, card, 'reopened', last.at, last.reason ?? null);
+  if (accepted(was) && !accepted(card.stage)) return () => void handOvers.settle(who.tenant, card, 'reopened', last.at, last.reason ?? null, person);
   if (was !== 'verify') return null;
   const outcome = accepted(card.stage) ? 'accepted' : isReturn(was, card.stage) ? 'returned' : null;
   if (outcome === null) return null;
   const note = last.word ?? last.reason ?? null;
   return () => {
-    if (handOvers.settle(who.tenant, card, outcome, last.at, note)) return;
+    if (handOvers.settle(who.tenant, card, outcome, last.at, note, person)) return;
     // Handed over before the board kept this: there is no report, but how it stood is worth keeping.
     handOvers.add(who.tenant, card, { at: last.at, agent: null, model: null, own_decisions: ownDecisionsOf(card)[0]?.list ?? [] });
-    handOvers.settle(who.tenant, card, outcome, last.at, note);
+    handOvers.settle(who.tenant, card, outcome, last.at, note, person);
   };
 }
 
@@ -134,20 +136,20 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     if (who.actor === 'agent' && w.card) who.claims.check(dir, w.card, claimant(who));
     const done = who.store.mutate(who.tenant, w.base, (board) => {
       before = structuredClone(placeOf(board, w.card));
-      const result = command(board, gate);
+      return command(board, gate);
+    }, (board) => {
       const card = before && board.cards.find((c) => c.id === w.card);
       const keep = card && handedOver(who, (before as { place: string }).place as Place, card, report);
-      if (keep) {
-        kept = who.store.handOvers.begin();
-        keep();
-      }
-      return result;
+      if (!keep) return;
+      kept = who.store.db.begin();
+      keep();
     });
     (kept as { commit: () => void } | null)?.commit();
     kept = null;
     const was = before as { card: Card; place: string } | null;
     const created = w.action === 'create' ? (done.result as Card).id : w.card;
     const is = placeOf(done.board, created);
+    if (was && !is && w.card) who.store.forget(who.tenant, w.card);
     const fields = was && is ? Object.keys(is.card).filter((k) => !NOISE.has(k) && JSON.stringify(is.card[k as keyof Card]) !== JSON.stringify(was.card[k as keyof Card])) : [];
     log(who, { action: w.action, card: created ?? null, from: was?.place ?? null, to: is?.place ?? null, fields, board_version: done.board.version });
     const claim = w.card && CARD_ID.test(w.card) ? settle(who, dir, w.card, was?.place ?? null, is?.place ?? null) : null;

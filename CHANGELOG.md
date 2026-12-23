@@ -8,7 +8,7 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 
 To update: `git pull && npm ci`, then start the board again. Boards of an older schema are upgraded when they are read.
 
-## Unreleased
+## 0.4.0
 
 **What you need to do**
 
@@ -16,6 +16,8 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
   you; one that does not know this gets a refusal that tells it what to do. Your own scripts pass `own_decisions` with the move, an empty list if
   there was nothing; for a Large card also `solution` and `review`, and for confidential and personal data `risks`.
 - **The tool `prepare_artifacts` and the address `POST …/cards/<id>/artifacts` are gone**, and so is the refusal `artifacts_required`.
+- **If somebody reads `board/tasks.json` past the board**, a script or a person on another computer: from the first write after the update the
+  texts of accepted cards are not in it, there is a reference in their place. The file has schema 3, and an older board refuses to open it.
 
 **What is new**
 
@@ -24,7 +26,12 @@ To update: `git pull && npm ci`, then start the board again. Boards of an older 
   sensitive data the risks. You read it in the card, and the search finds it by any word. Nothing stops you at the acceptance: cards that
   already wait in Verify can be accepted as they are. Files you already have stay where they are.
 - **The board keeps every hand-over** in its own database, `data/board.db`: the report, how each criterion stood, whether the card was accepted or
-  sent back. One file for all projects, nothing to install, a copy once a day.
+  sent back. One file for all projects, nothing to install.
+- **The texts of accepted cards are in that database too**, and the board file stays small: a real one went from 3 MB to 0.9 MB. In the card, in the
+  search and for agents nothing changes.
+- **A copy every day** of every board and of the database, for the last 7 days, in `data/copies/`. `KANBAN_COPIES` can name a folder on another disk.
+- **People, teams and access are in the tables of the database**, for the day when the board has more than one user. Today it has one, and
+  nothing on the page changes.
 - **What the agent decided by itself** stands in the card before you accept it: what was left out, a limit, a behaviour, a library. The
   agent may say that there was nothing, and the card shows that too.
 - **An agent asks you on the card**: when a choice is yours to make, it puts a question there with 2 to 4 options and says which one it

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, vi } from 'vitest';
 import { createApiHandler } from '../server/api';
+import { BoardDb } from '../server/db';
 import type { Visibility } from '../server/exposure';
 import { Store } from '../server/store';
 import { asHuman, http, signedIn } from './helpers';
@@ -53,7 +54,9 @@ export async function openRepo() {
     world.during();
     return Promise.resolve(world.visibility);
   };
-  const server: Server = createServer(createApiHandler(new Store(root), { sessions, visibility }));
+  // On disk, as on a real board: the message of a commit is in the text of an accepted card, and that text is in the database.
+  const db = new BoardDb(join(base, 'data', 'board.db'));
+  const server: Server = createServer(createApiHandler(new Store(root, db), { sessions, visibility }));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const port = (server.address() as { port: number }).port;
   const call = (method: string, path: string, body?: unknown, human = true) =>
@@ -66,6 +69,7 @@ export async function openRepo() {
   };
   const close = async () => {
     await new Promise<void>((r) => server.close(() => r()));
+    db.close();
     rmSync(base, { recursive: true, force: true });
   };
   return Object.assign(world, { call, acceptedCard, close });

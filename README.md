@@ -48,7 +48,7 @@ refuses the move until the rules are met.
 | One pool of agents for a whole team, with roles and access | Multica |
 | Criteria an agent cannot make easier, each with the result of its check, and acceptance that stays with you | This board |
 | What a task will roughly cost before it starts, and what accepted work did cost | This board |
-| Cards as a file in the project's repository, with no database and no account | This board |
+| Cards as a file in the project's repository, with no server to install and no account | This board |
 
 What is said about Multica comes from its [documentation](https://multica.ai/docs), December 2026.
 
@@ -157,7 +157,8 @@ board is for.
 ## How it is built
 
 React, TypeScript and Vite. The API runs inside the Vite server on `127.0.0.1`. Cards are a JSON file in each
-project; the reports of the hand-overs are in one SQLite file of the board. There is no database server to install.
+project; the texts of accepted cards and the reports of the hand-overs are in one SQLite file of the board. There is no database
+server to install.
 
 ```
 src/domain/          the rules, shared by the server and the page

@@ -53,8 +53,10 @@ gives itself.
 ## Data
 
 - Cards and logs stay in your project folders.
-- `data/board.db` in the folder of the board, with one copy next to it, holds what was said at the hand-overs of **all** projects, the confidential
-  ones too. Git ignores the folder. Taking a project off the board does not delete its lines: delete the file if they must not stay.
+- `data/board.db` in the folder of the board holds the texts of accepted cards and what was said at the hand-overs of **all** projects, the
+  confidential ones too, and `data/copies/` holds copies of the boards and of the database for the last 7 days. None of it is encrypted, and git ignores the
+  folder. Taking a project off the board does not delete its lines: delete the file and the copies if they must not stay.
+- The database has tables for people, roles and access. The board has one user and does not check them yet: they protect nothing today.
 - The board calls out in three cases: `git push`, when you press Push; `gh repo view`, to learn whether a repository is
   public before something sensitive is committed or pushed; and `gh api graphql`, to read the state of pull requests while the
   board is open or an agent asks. The last one can be switched off: `git config kanban.pulls off` in the project.

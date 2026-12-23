@@ -23,7 +23,7 @@ import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import type { KanbanDialog } from './KanbanProvider';
 import { Decisions, OwnDecisions, QuestionBlock } from './QuestionBlock';
-import { Inline, Points, RecordView } from './RecordView';
+import { Inline, MissingText, Points, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
 const WIDTH_KEY = 'kanban-card-width';
@@ -481,7 +481,9 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
           </h3>
           <RecordView text={card.record} />
         </section>
-      ) : null}
+      ) : (
+        <MissingText card={card} />
+      )}
     </div>
   );
 }
