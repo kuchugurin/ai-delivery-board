@@ -37,6 +37,8 @@ export interface SentSession {
   readonly harness: HarnessId;
   /** What the log says about how it was paid. */
   readonly paid: Billing | null;
+  /** Whose it is, when it is not the one who connected the computer (gateway.ts). */
+  readonly person?: string | null;
   readonly hours: readonly SentHour[];
 }
 
@@ -63,7 +65,8 @@ const see = (trace: SessionTrace): Seen => ({
 /** What the connector of a project is called: the page of the server makes the same name. */
 export const connectorName = (project: string): string => project.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'board';
 /** Not the session itself: nobody finds the log by it, and the same session is the same everywhere. */
-const fingerprint = (key: string): string => `${key.split(':', 1)[0]}:${createHash('sha256').update(key).digest('hex').slice(0, 32)}`;
+export const digest = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32);
+export const fingerprint = (key: string): string => `${key.split(':', 1)[0]}:${digest(key)}`;
 const plainPath = (path: string): string => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
 
 export interface GatherOptions {
@@ -187,15 +190,17 @@ export function serverOf(raw: string): string {
   return url.origin;
 }
 
+export type Places = { readonly projects: string[]; /** Only for a gateway: a team that works in one project. */ readonly teams?: Record<string, string> };
 export const connect = (server: string, code: string, name: string): Promise<{ key: string; organisation: string }> => call(server, 'POST', '/costs/connect', null, { code, name });
-export const projectsOf = async (link: Pick<Link, 'server' | 'key'>): Promise<string[]> => (await call<{ projects: string[] }>(link.server, 'GET', '/costs/projects', link.key)).projects;
+export const placesOf = (link: Pick<Link, 'server' | 'key'>): Promise<Places> => call(link.server, 'GET', '/costs/projects', link.key);
+export const projectsOf = async (link: Pick<Link, 'server' | 'key'>): Promise<string[]> => (await placesOf(link)).projects;
 export const leave = (link: Pick<Link, 'server' | 'key'>): Promise<object> => call(link.server, 'POST', '/costs/leave', link.key, {});
 
 /** Bytes of one request: the server takes up to a megabyte. */
 const PORTION = 600_000;
 
 /** Sends what has changed since the last time. `sentPath` remembers what that was. */
-export async function send(link: Link, sessions: readonly SentSession[], sentPath: string, write: (path: string, data: unknown) => void): Promise<{ sent: number }> {
+export async function send(link: Pick<Link, 'server' | 'key'>, sessions: readonly SentSession[], sentPath: string, write: (path: string, data: unknown) => void): Promise<{ sent: number }> {
   let sent: Record<string, string> = {};
   try {
     sent = JSON.parse(readFileSync(sentPath, 'utf8')) as Record<string, string>;

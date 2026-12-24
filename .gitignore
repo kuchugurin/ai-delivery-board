@@ -12,6 +12,7 @@ coverage/
 config/projects.json
 config/economics.json
 config/costs.json
+config/gateway.json
 config/sign-in.json
 config/.*.tmp
 # What was said at the hand-overs, of every project of this board, and its copy.

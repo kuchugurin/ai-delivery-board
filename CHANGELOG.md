@@ -17,6 +17,8 @@ again. Boards of an older schema are upgraded when they are read.
 
 - **Costs for a board on a server.** `npx ai-delivery-board@latest costs <address> <code>` reads the logs of the agents on this computer once an
   hour and sends numbers only: the card, the model, the tokens and the hour. `costs --dry` shows them first, `costs --stop` ends it.
+- **LiteLLM can send the costs too**, for those whose agents already work through it: `costs <address> <code> --litellm <address>`. One program beside
+  it sends the numbers of everybody, and a session that a computer has sent as well is counted once.
 - **The Costs tab begins with a chart of all the spend**, by days, weeks or months, and you divide it by models, by results or by sections. Point at a
   column to read its day. The lists under it wear the same colours, and the dearest tasks open with a click.
 - **Subscription, API and tokens stand side by side.** The six numbers over the chart choose what the whole tab is about. In the lists a full tone is

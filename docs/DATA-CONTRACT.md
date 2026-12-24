@@ -467,3 +467,17 @@ ends it.
 
 The address is HTTPS, or this computer. The key is in `config/costs.json`; it can add numbers and read the names of the projects, nothing
 else.
+
+**A gateway to the models.** When the agents of an organisation already go through LiteLLM, one program beside it sends the numbers of
+everybody: `ai-delivery-board costs <address> <code> --litellm <address of LiteLLM>`. The code comes from the same page, for an admin only.
+
+- **What it reads**: `/spend/logs/v2`, with a key of a user with the role `proxy_admin_viewer` that is allowed this one route. Requests and
+  answers are not read. The key stays in `config/gateway.json`; it goes to LiteLLM over HTTPS, or by HTTP inside one's own network.
+- **What goes**: the same numbers as from a computer, the cost as LiteLLM has counted it, and the person as a fingerprint of their address
+  (SHA-256), by which the server finds only its own people. Names of keys, of teams and of strangers stay here.
+- **Which project**, the first that fits: the tag `project:<name>` of a request; `--map "<team or key>=<project>"`; a team or a key called like
+  the project; the only project of a team called the same on the board; `--rest <project>`. What fits nowhere is not sent, and is named on
+  the screen. A card is known only by the tag `card:K-012`. LiteLLM takes tags from the header `x-litellm-tags`.
+- **Nothing twice**: Claude Code, Codex and opencode tell the gateway the same session as they write into their logs. When a computer has
+  sent it as well, the computer is believed. Any other program is one session a day for each key, unless it names its own.
+- The first run reads the last 90 days, the next ones only what is new.

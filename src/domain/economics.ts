@@ -55,6 +55,8 @@ export const HARNESSES = [
   { id: 'claude-code', title: 'Claude Code' },
   { id: 'codex', title: 'Codex' },
   { id: 'opencode', title: 'opencode' },
+  // Not an agent: other programs whose requests went through a gateway to the models. Only on a server.
+  { id: 'litellm', title: 'LiteLLM' },
 ] as const;
 export type HarnessId = (typeof HARNESSES)[number]['id'];
 export const harnessTitle = (id: string): string => HARNESSES.find((h) => h.id === id)?.title ?? id;
