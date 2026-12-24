@@ -473,7 +473,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
 
       <HandOverBlock key={`hand-over-${card.id}`} card={card} />
 
-      {can.folder ? <EconomicsBlock data={economics?.cards.find((c) => c.id === card.id) ?? null} config={economics?.config ?? null} error={economicsError} /> : null}
+      {can.costs ? <EconomicsBlock data={economics?.cards.find((c) => c.id === card.id) ?? null} config={economics?.config ?? null} error={economicsError} /> : null}
 
       {accepted && git && can.folder ? <CommitBlock key={card.id} id={card.id} commit={git.cards[card.id] ?? { kind: 'none', reason: t('git was not read.', 'git не прочитан.') }} /> : null}
 

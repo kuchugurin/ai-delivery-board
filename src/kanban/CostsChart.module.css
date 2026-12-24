@@ -1,0 +1,268 @@
+/* The large chart of the costs (CostsChart.tsx). Its colours come with the series, the rest from the tile (CostsCanvas.module.css). */
+@layer components {
+  .chart {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    gap: 14px;
+    min-block-size: 0;
+  }
+  .chart > [hidden] {
+    display: none;
+  }
+  .chart[data-low] {
+    flex-direction: row;
+    .metrics {
+      flex: 0 0 auto;
+      margin-inline-end: 0;
+      border: 0;
+    }
+    .metrics > button {
+      justify-content: start;
+      cursor: default;
+    }
+    .metrics > button::after {
+      display: none;
+    }
+  }
+  /* The numbers side by side: they are tabs of the chart under them. */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(var(--beside), minmax(0, 1fr));
+    flex: none;
+    margin-inline: -16px;
+    border-block-end: 1px solid var(--line);
+  }
+  .metrics > button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 0;
+    padding: 2px 8px 10px 16px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .metrics > button:not([data-first])::before {
+    content: '';
+    position: absolute;
+    inset: 4px auto 14px 0;
+    inline-size: 1px;
+    background: var(--line);
+  }
+  .metrics > button::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    block-size: 2px;
+    background: transparent;
+  }
+  .metrics > button:hover::after {
+    background: var(--line);
+  }
+  .metrics > button[aria-pressed='true']::after {
+    background: var(--semantic-color-mark-1);
+  }
+  .metrics > button:focus-visible {
+    outline: 2px solid var(--semantic-color-focus-ring);
+    outline-offset: -2px;
+  }
+  .metric {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--quiet);
+    white-space: nowrap;
+  }
+  .metrics > button[aria-pressed='true'] .metric {
+    color: var(--semantic-color-text-primary);
+  }
+  .metric i {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 2px;
+    background: var(--quiet);
+  }
+  .metric i[data-tone='light'] {
+    opacity: 0.42;
+  }
+  .span {
+    color: var(--quiet);
+    white-space: nowrap;
+  }
+
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 24px;
+  }
+  .sum {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-inline-size: 0;
+    block-size: 28px;
+  }
+  .sum > * {
+    line-height: 28px;
+  }
+  /* As large as all the other text on the sheet. */
+  :is(.value, .note) {
+    white-space: nowrap;
+  }
+
+  /* The sums keep their width while days are read, and the names do not jump. */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .legend[hidden] {
+    display: none;
+  }
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    block-size: 20px;
+    white-space: nowrap;
+  }
+  .legend li > i {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 2px;
+  }
+  .legend span {
+    color: var(--quiet);
+  }
+  .legend b {
+    font-weight: inherit;
+  }
+  .legend li[data-none] {
+    opacity: 0.6;
+  }
+
+  .plot {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--gutter) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 22px;
+    flex: 1 1 0;
+    min-block-size: 0;
+  }
+  .lines {
+    position: relative;
+    grid-area: 1 / 1 / 2 / 3;
+    border-block-end: 1px solid var(--line);
+  }
+  .lines i {
+    position: absolute;
+    inset-inline: var(--gutter) 0;
+    border-block-start: 1px solid var(--line);
+  }
+  .lines span {
+    position: absolute;
+    inset-inline-end: calc(100% + 8px);
+    color: var(--quiet);
+    font-style: normal;
+    line-height: 16px;
+    transform: translateY(-50%);
+    white-space: nowrap;
+  }
+  .columns {
+    position: relative;
+    display: flex;
+    grid-area: 1 / 2 / 2 / 3;
+    touch-action: pan-y;
+  }
+  .columns > i {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .columns > i[data-on] {
+    background: var(--under);
+  }
+  /* A thin line of the tile between the parts, so that two of a like colour do not run together. */
+  .columns > i > i {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 1.5px;
+    overflow: hidden;
+    inline-size: min(68%, 40px);
+    border-radius: 3px 3px 0 0;
+  }
+  .columns > i > i > i {
+    flex: 0 1 0;
+    min-block-size: 0;
+    transition: opacity var(--motion-duration-fast);
+  }
+  .columns > i > i > i[data-dim] {
+    opacity: 0.2;
+  }
+  .columns:focus-visible {
+    outline: 2px solid var(--semantic-color-focus-ring);
+    outline-offset: 2px;
+  }
+  .days {
+    position: relative;
+    grid-area: 2 / 2 / 3 / 3;
+  }
+  .days span {
+    position: absolute;
+    inset-block-end: 0;
+    color: var(--quiet);
+    line-height: 16px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  .cuts {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: var(--radius-lg);
+    background: var(--under);
+  }
+  .cuts > button[type] {
+    block-size: 22px;
+    padding-inline: 10px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--quiet);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .cuts > button[type]:hover {
+    color: var(--semantic-color-text-primary);
+  }
+  .cuts > button[aria-pressed='true'] {
+    background: var(--semantic-color-surface);
+    color: var(--semantic-color-text-primary);
+  }
+  .cuts > button:focus-visible,
+  .select:focus-visible {
+    outline: 2px solid var(--semantic-color-focus-ring);
+    outline-offset: -1px;
+  }
+  .select {
+    max-inline-size: 100%;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: end;
+  }
+}

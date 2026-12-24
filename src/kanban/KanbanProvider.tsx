@@ -291,14 +291,12 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const loadPulls = useCallback(() => {
     latestPulls(api.pulls(tenant), ({ pulls: next }) => setPulls(next), () => undefined);
   }, [latestPulls, tenant]);
-  const { folder } = can;
+  const { folder, costs } = can;
   const loadAround = useCallback(() => {
-    if (folder) {
-      loadEconomics();
-      loadPulls();
-    }
+    if (costs) loadEconomics();
+    if (folder) loadPulls();
     loadActivity();
-  }, [folder, loadActivity, loadEconomics, loadPulls]);
+  }, [costs, folder, loadActivity, loadEconomics, loadPulls]);
 
   const latestBoard = useLatest();
   /** The board alone. `onNew`: it is not the version this page has shown. An older one counts too: git may bring back an old file. */

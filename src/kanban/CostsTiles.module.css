@@ -1,0 +1,19 @@
+/* The badge of a line (CostsTiles.tsx). */
+@layer components {
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    border-radius: 28%;
+    background: var(--paint);
+    color: white;
+    font-size: var(--font-size-100);
+    font-weight: var(--font-weight-semibold);
+  }
+  .badge[data-round] {
+    border-radius: 50%;
+  }
+}

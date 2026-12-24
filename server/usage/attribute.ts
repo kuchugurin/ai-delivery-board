@@ -16,7 +16,8 @@ import type { Billing, HarnessId, Tokens, UsagePart } from '../../src/domain/eco
 export type TraceEvent =
   /** `id`: the answer's own number, when its log has one: a copied session repeats it. */
   | { readonly at: string; readonly kind: 'usage'; readonly id?: string; readonly model: string; readonly tokens: Tokens; readonly cost_usd: number | null }
-  | { readonly at: string; readonly kind: 'touch'; readonly tenant: string; readonly card: string };
+  /** `server`: the card is on a board that is kept on a server, not on the one of this computer. */
+  | { readonly at: string; readonly kind: 'touch'; readonly tenant: string; readonly card: string; readonly server?: true };
 
 /** An agent session as the collector read it from the log. */
 export interface SessionTrace {
@@ -53,9 +54,12 @@ export function touchesIn(text: string): Array<{ tenant: string; card: string }>
  * (opencode). A second connector is named after its project: `kanban-shop`. Reading a card is not work on it.
  */
 const TOOL_RE = /(?:^|__)kanban(?:-(.+?))?_{1,2}(?:take_card|leave_card|update_card|move_card|trash_card|prepare_artifacts)$/;
+/** The connector of a board on a server: `onmyok-shop`, as the page of the server names it. */
+const SERVER_TOOL_RE = /(?:^|__)onmyok-(.+?)_{1,2}(?:take_card|leave_card|update_card|move_card|trash_card|prepare_artifacts)$/;
 
-export function touchOfTool(name: string, input: unknown): { tenant: string; card: string } | null {
-  const m = TOOL_RE.exec(name);
+export function touchOfTool(name: string, input: unknown): { tenant: string; card: string; server?: true } | null {
+  const there = SERVER_TOOL_RE.exec(name);
+  const m = there ?? TOOL_RE.exec(name);
   let args = input;
   if (m && typeof args === 'string') {
     try {
@@ -65,25 +69,31 @@ export function touchOfTool(name: string, input: unknown): { tenant: string; car
     }
   }
   const card = m && typeof args === 'object' && args !== null ? (args as { card?: unknown }).card : null;
-  return m && typeof card === 'string' && /^K-\d{3,}$/.test(card) ? { tenant: m[1] ?? '', card } : null;
+  return m && typeof card === 'string' && /^K-\d{3,}$/.test(card) ? { tenant: m[1] ?? '', card, ...(there ? { server: true as const } : {}) } : null;
 }
 
 export interface AttributedPart extends UsagePart {
   readonly tenant: string;
+  /** The hour of the answers, `2026-12-24T09:00:00Z`: only when it was asked for. */
+  readonly hour?: string;
 }
 
+/** Whose the tokens are: a project, and its card or work outside cards. */
+export interface Target {
+  readonly tenant: string;
+  readonly card: string | null;
+}
+export type Touch = Extract<TraceEvent, { kind: 'touch' }>;
+
+const hourOf = (at: string): string | undefined => (Number.isNaN(Date.parse(at)) ? undefined : `${new Date(at).toISOString().slice(0, 13)}:00:00Z`);
+
 /**
- * Split the session tokens between cards. `folderTenant` is the project of the session folder (`null` when the folder is
- * not a project with a board); `known` are the existing projects: a touch of any other name counts as the folder's project.
+ * Split the session tokens between cards. `targetOf`: whose card was touched, `null` when it does not count; `outside`: whose a session
+ * without a touch is. `hourly`: answers of different hours are separate parts.
  */
-export function attribute(trace: SessionTrace, folderTenant: string | null, known: ReadonlySet<string>): AttributedPart[] {
-  type Target = { tenant: string; card: string | null };
+export function split(trace: SessionTrace, targetOf: (touch: Touch) => Target | null, outside: Target | null, hourly = false): AttributedPart[] {
   const events = trace.events;
-  const touchAt: Array<Target | null> = events.map((e) => {
-    if (e.kind !== 'touch') return null;
-    const tenant = known.has(e.tenant) ? e.tenant : folderTenant;
-    return tenant === null ? null : { tenant, card: e.card };
-  });
+  const touchAt: Array<Target | null> = events.map((e) => (e.kind === 'touch' ? targetOf(e) : null));
   // The next touch for every place; after the last one, the last.
   const next: Array<Target | null> = new Array(events.length).fill(null);
   let upcoming: Target | null = null;
@@ -92,16 +102,17 @@ export function attribute(trace: SessionTrace, folderTenant: string | null, know
     next[i] = upcoming;
   }
   let last: Target | null = null;
-  const parts = new Map<string, { tenant: string; card: string | null; model: string; messages: number; tokens: Tokens; cost: number | null }>();
+  const parts = new Map<string, Target & { model: string; messages: number; tokens: Tokens; cost: number | null; hour: string | undefined }>();
   events.forEach((e, i) => {
     if (touchAt[i]) last = touchAt[i];
     if (e.kind !== 'usage') return;
-    const target: Target | null = next[i] ?? last ?? (folderTenant === null ? null : { tenant: folderTenant, card: null });
+    const target: Target | null = next[i] ?? last ?? outside;
     if (target === null) return;
     // Answers with a recorded cost and without one are separate parts: one unknown must not throw the known money away.
     const known = e.cost_usd !== null;
-    const key = `${target.tenant}\u0000${target.card ?? ''}\u0000${e.model}\u0000${known}`;
-    const part = parts.get(key) ?? { tenant: target.tenant, card: target.card, model: e.model, messages: 0, tokens: zeroTokens(), cost: known ? 0 : null };
+    const hour = hourly ? (hourOf(e.at) ?? hourOf(trace.ended_at)) : undefined;
+    const key = `${target.tenant}\u0000${target.card ?? ''}\u0000${e.model}\u0000${known}\u0000${hour ?? ''}`;
+    const part = parts.get(key) ?? { ...target, model: e.model, messages: 0, tokens: zeroTokens(), cost: known ? 0 : null, hour };
     parts.set(key, part);
     part.messages += 1;
     addTokens(part.tokens, e.tokens);
@@ -114,5 +125,20 @@ export function attribute(trace: SessionTrace, folderTenant: string | null, know
     messages: p.messages,
     tokens: p.tokens,
     cost_usd: p.cost === null ? null : Math.round(p.cost * 1e6) / 1e6,
+    ...(p.hour === undefined ? {} : { hour: p.hour }),
   }));
+}
+
+/**
+ * The same for the boards of this computer. `folderTenant` is the project of the session folder (`null` when the folder is
+ * not a project with a board); `known` are the existing projects: a touch of any other name counts as the folder's project.
+ * Cards on a server are counted there (send.ts), so a touch of one says nothing here.
+ */
+export function attribute(trace: SessionTrace, folderTenant: string | null, known: ReadonlySet<string>): AttributedPart[] {
+  const targetOf = (touch: Touch): Target | null => {
+    if (touch.server) return null;
+    const tenant = known.has(touch.tenant) ? touch.tenant : folderTenant;
+    return tenant === null ? null : { tenant, card: touch.card };
+  };
+  return split(trace, targetOf, folderTenant === null ? null : { tenant: folderTenant, card: null });
 }

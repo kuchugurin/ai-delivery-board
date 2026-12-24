@@ -51,7 +51,7 @@ export function KanbanWorkspace() {
         tabs={[
           { id: 'board', label: t('Board', 'Доска') },
           { id: 'register', label: `${t('List', 'Реестр')} · ${board.cards.length}` },
-          ...(can.folder ? [{ id: 'economics', label: t('Costs', 'Экономика') }] : []),
+          ...(can.costs ? [{ id: 'economics', label: t('Costs', 'Экономика') }] : []),
           { id: 'activity', label: `${t("What's new", 'Что нового')}${unseenActivity > 0 && tab !== 'activity' ? ` · ${unseenActivity}` : ''}` },
         ]}
         selectedKey={tab}

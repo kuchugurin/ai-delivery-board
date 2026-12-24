@@ -14,6 +14,8 @@ import { makeDemo } from './demo.ts';
 import { home, shipped } from './home.ts';
 import { createPage } from './page.ts';
 import { createBoard, version } from './start.ts';
+import { costs } from './usage/command.ts';
+import { SendProblem } from './usage/send.ts';
 import { writeJson } from './write-json.ts';
 
 const RUN = 'npx ai-delivery-board@latest';
@@ -24,6 +26,8 @@ const HELP = `Usage: ${RUN} [command] [options]
                        The first time without it: the folder you are in
   connect <project>    connect the agents of a project; shows what would change, and --write applies it
                        (connect --help has the rest)
+  costs                for a board on a server: tells it what the agents on this computer cost, in numbers only
+                       (costs --help has the rest)
 
   --port <n>           Default: 7771
   --no-open            do not open the browser
@@ -121,6 +125,7 @@ async function run(argv: readonly string[]): Promise<void> {
     await import(/* @vite-ignore */ pathToFileURL(shipped('scripts/connect.mjs')).href);
     return;
   }
+  if (argv[0] === 'costs') return costs(argv.slice(1), RUN);
   let parsed;
   try {
     parsed = parseArgs({ args: [...argv], allowPositionals: true, options: { port: { type: 'string', default: '7771' }, 'no-open': { type: 'boolean' }, version: { type: 'boolean' }, help: { type: 'boolean' } } });
@@ -142,8 +147,8 @@ export async function main(argv: readonly string[]): Promise<void> {
   try {
     await run(argv);
   } catch (e) {
-    if (!(e instanceof Stop)) throw e;
-    console.error(e.message);
+    if (!(e instanceof Stop || e instanceof SendProblem || (e as NodeJS.ErrnoException).code?.startsWith('ERR_PARSE_ARGS'))) throw e;
+    console.error((e as Error).message);
     process.exitCode = 1;
   }
 }

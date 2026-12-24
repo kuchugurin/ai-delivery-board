@@ -523,6 +523,18 @@ export interface TrackStat {
   readonly median_api_usd: number;
 }
 
+/** What one model, paid one way, has spent on one card in the sessions that ended on this day. */
+export interface DaySpend {
+  readonly day: string;
+  /** `null`: outside cards. */
+  readonly card: string | null;
+  readonly model: string;
+  readonly billing: Billing;
+  /** 0 also when the model has no price. */
+  readonly api_usd: number;
+  readonly tokens: number;
+}
+
 /** What the sessions that ended in this week cost. */
 export interface WeekSpend {
   /** Monday, YYYY-MM-DD. */
@@ -541,6 +553,8 @@ export interface EconomicsReport {
   readonly tracks: TrackStat[];
   /** Oldest first, only the weeks with spend. */
   readonly weeks: WeekSpend[];
+  /** Oldest first, only the days with spend. */
+  readonly days: DaySpend[];
 }
 
 /** The day by the clock of this computer. Agents write their logs in UTC, the board in local time: at night these are two days. */
@@ -553,14 +567,29 @@ export function mondayOf(iso: string): string {
   return day.toISOString().slice(0, 10);
 }
 
-function weeksOf(ledger: UsageLedger, config: EconomicsConfig): WeekSpend[] {
-  const weeks = new Map<string, number>();
+function daysOf(ledger: UsageLedger, config: EconomicsConfig, tenant: string): DaySpend[] {
+  const days = new Map<string, DaySpend>();
   for (const s of ledger.sessions) {
-    const usd = s.parts.reduce((sum, p) => sum + (p.cost_usd ?? priceTokens(p.tokens, config.models[p.model]) ?? 0), 0);
     // A log cut short may have no time of its last answer.
     const at = s.ended_at || s.started_at;
-    if (usd > 0 && DATE_RE.test(at.slice(0, 10))) weeks.set(mondayOf(at), (weeks.get(mondayOf(at)) ?? 0) + usd);
+    if (!DATE_RE.test(at.slice(0, 10))) continue;
+    const day = dayOf(at);
+    for (const { card, model, tokens, cost_usd } of s.parts) {
+      const usd = cost_usd ?? priceTokens(tokens, config.models[model]) ?? 0;
+      const all = totalTokens(tokens);
+      if (usd <= 0 && all <= 0) continue;
+      const billing = resolveBilling(config.billing_rules, s, model, tenant);
+      const key = JSON.stringify([day, card, model, billing]);
+      const had = days.get(key);
+      days.set(key, { day, card, model, billing, api_usd: (had?.api_usd ?? 0) + usd, tokens: (had?.tokens ?? 0) + all });
+    }
   }
+  return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+function weeksOf(days: readonly DaySpend[]): WeekSpend[] {
+  const weeks = new Map<string, number>();
+  for (const { day, api_usd } of days) if (api_usd > 0) weeks.set(mondayOf(day), (weeks.get(mondayOf(day)) ?? 0) + api_usd);
   return [...weeks].sort(([a], [b]) => (a < b ? -1 : 1)).map(([start, api_usd]) => ({ start, api_usd }));
 }
 
@@ -608,6 +637,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     return { track, cards: h.length, priced: priced.length, median_tokens: median(h.map((x) => totalTokens(x.spend.tokens))), median_api_usd: median(priced.map((x) => x.spend.api_usd)) };
   });
 
+  const days = daysOf(ledger, config, tenant);
   return {
     tenant,
     config,
@@ -616,7 +646,8 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     unattributed: spend.get('') ?? emptySpend(),
     total,
     tracks,
-    weeks: weeksOf(ledger, config),
+    weeks: weeksOf(days),
+    days,
   };
 }
 

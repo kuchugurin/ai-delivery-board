@@ -66,12 +66,15 @@ There are no roles: whoever has signed in on the page is the human.
 - **An agent at the same card**: what it writes appears while you look. If you and the agent change the same field, the form says so
   before it saves.
 
+- **The tiles of Costs** stand as you like. Take one by its title and put it anywhere: a dashed frame shows where it will stand, and the others make
+  way. Pull any edge or corner for another size. A round arrow above them puts everything back.
+
 All of this changes only what you see, and only in this browser.
 
 ## Once a week
 
 - Archive what was released. Write one line in Retro: what to do differently.
 - Costs tab: press **Count again**. Look at three things: what waits for your OK, what went past the cards, and what is dearer
-  than usual. Under **Agents** you see what the open work would cost with another one.
+  than usual. The tile **Ahead** says what the open work would cost with each agent.
 - Trash what has been in Inbox for a month. The reason stays with the card. **Trash** (an icon in the header) shows for each card why, when and by
   whom it was dropped, and everything that was in it.

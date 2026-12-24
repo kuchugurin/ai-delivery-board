@@ -25,8 +25,8 @@ interface Line {
 
 const columns = (sections: boolean): CtbTableColumn[] => [
   { id: 'number', label: 'ID', width: '76px' },
-  { id: 'title', label: t('Card', 'Карточка'), isRowHeader: true, width: 'minmax(0, 3fr)' },
-  ...(sections ? [{ id: 'section', label: t('Section', 'Раздел'), width: 'minmax(0, 1fr)' }] : []),
+  { id: 'title', label: t('Card', 'Карточка'), isRowHeader: true, width: 'minmax(190px, 3fr)' },
+  ...(sections ? [{ id: 'section', label: t('Section', 'Раздел'), width: 'minmax(110px, 1fr)' }] : []),
   { id: 'place', label: t('Stage', 'Стадия'), width: '100px' },
   { id: 'track', label: t('Size', 'Размер'), width: '80px' },
   { id: 'spent', label: t('Spent', 'Потрачено'), width: '260px', align: 'end', allowsSorting: true },
@@ -57,7 +57,7 @@ export function CostsCards({ report, agent }: { readonly report: EconomicsReport
     return {
       id: c.id,
       number: <span className={styles.mono}>{c.id}</span>,
-      title: c.title ? <span className={styles.name} title={c.title}>{c.title}</span> : <span className={styles.muted}>{t('not on the board', 'карточки на доске нет')}</span>,
+      title: c.title ? <span title={c.title}>{c.title}</span> : <span className={styles.muted}>{t('not on the board', 'карточки на доске нет')}</span>,
       section: <span title={c.section}>{c.section}</span>,
       place: c.place === null ? t('deleted', 'удалена') : placeTitle(c.place as Place),
       track: trackTitle(c.track),

@@ -2,8 +2,8 @@
 // A pure module like economics.ts: it reads the report and adds no facts of its own, so every number here can be traced to it.
 import { isReturn } from './board.ts';
 import type { Board, Card, StageMove } from './board.ts';
-import { MIN_HISTORY, isAccepted, median, mondayOf, priceTokens, remainingOf, totalTokens, zeroTokens } from './economics.ts';
-import type { CardEconomics, EconomicsReport } from './economics.ts';
+import { MIN_HISTORY, dayOf, isAccepted, median, mondayOf, priceTokens, remainingOf, totalTokens, zeroTokens } from './economics.ts';
+import type { CardEconomics, DaySpend, EconomicsReport } from './economics.ts';
 
 /** The returns of a card, newest first. */
 export const returnsOf = (card: Pick<Card, 'history'>): StageMove[] => card.history.filter((h) => isReturn(h.from, h.to)).reverse();
@@ -47,12 +47,18 @@ export interface AboveUsual {
   readonly times: number;
 }
 
+/** All the time of the spend, without gaps, oldest first, up to the day the ledger was collected. Days, while there are few enough of them to be told apart. */
+export interface Timeline {
+  readonly step: 'day' | 'week' | 'month';
+  /** `api`: the part of `usd` paid by the token. `usual`: the median of the cards accepted then. */
+  readonly buckets: ReadonlyArray<{ readonly start: string; readonly usd: number; readonly api: number; readonly tokens: number; readonly accepted: number; readonly usual: number | null }>;
+}
+
 export interface Insights {
   readonly fates: ReadonlyArray<{ readonly id: Fate; readonly usd: number; readonly cards: number }>;
   /** The largest spend first, then by what is ahead. */
   readonly sections: ReadonlyArray<{ readonly section: string; readonly spent: number; readonly ahead: number; readonly cards: number }>;
-  /** Without gaps, oldest first, up to the week the ledger was collected in. */
-  readonly weeks: ReadonlyArray<{ readonly start: string; readonly usd: number; readonly accepted: number }>;
+  readonly time: Timeline;
   /** The median of accepted cards with spend; `null` while there are too few of them. */
   readonly usual: number | null;
   /** The furthest above the usual cost of their size first, in dollars. */
@@ -65,8 +71,11 @@ export interface Insights {
 
 /** From this many times the usual cost a card is worth a look. */
 export const ABOVE = 2;
-export const WEEKS = 12;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/** Longer than this it is counted by weeks, and then by months. */
+export const MOST_DAYS = 35;
+export const MOST_WEEKS = 26;
+const LEAST_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Accepted, with spend, and every model in it has a price: a sum with a hole in it would pull the usual cost down. */
 const countsAsUsual = (c: CardEconomics): boolean => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0 && !c.actual.unpriced;
@@ -91,18 +100,50 @@ export function aheadOf(report: EconomicsReport, agentId: string): ReadonlyMap<s
   );
 }
 
-function weeksUpTo(report: EconomicsReport): Insights['weeks'] {
-  const accepted = new Map<string, number>();
-  for (const c of report.cards) if (c.accepted_at !== null) accepted.set(mondayOf(c.accepted_at), (accepted.get(mondayOf(c.accepted_at)) ?? 0) + 1);
-  const spent = new Map(report.weeks.map((w) => [w.start, w.api_usd]));
-  const last = report.ledger_updated_at === '' ? report.weeks.at(-1)?.start : mondayOf(report.ledger_updated_at);
-  if (last === undefined) return [];
-  const weeks = Array.from({ length: WEEKS }, (_, i) => {
-    const start = new Date(Date.parse(`${last}T00:00:00Z`) - (WEEKS - 1 - i) * WEEK_MS).toISOString().slice(0, 10);
-    return { start, usd: spent.get(start) ?? 0, accepted: accepted.get(start) ?? 0 };
-  });
-  const first = weeks.findIndex((w) => w.usd > 0);
-  return first < 0 ? [] : weeks.slice(first);
+const plus = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+const startOf = (day: string, step: Timeline['step']): string => (step === 'day' ? day : step === 'week' ? mondayOf(day) : `${day.slice(0, 7)}-01`);
+const after = (start: string, step: Timeline['step']): string => (step === 'month' ? startOf(plus(start, 31), 'month') : plus(start, step === 'week' ? 7 : 1));
+
+function timelineOf(report: EconomicsReport): Timeline {
+  const spent = report.days;
+  const newest = spent.at(-1)?.day;
+  if (newest === undefined) return { step: 'day', buckets: [] };
+  const counted = report.ledger_updated_at === '' ? newest : dayOf(report.ledger_updated_at);
+  const last = counted > newest ? counted : newest;
+  const first = [spent[0]?.day ?? newest, plus(last, 1 - LEAST_DAYS)].sort()[0] ?? newest;
+  const long = (Date.parse(last) - Date.parse(first)) / DAY_MS + 1;
+  const step = long <= MOST_DAYS ? 'day' : long <= MOST_WEEKS * 7 ? 'week' : 'month';
+  const sums = new Map<string, { usd: number; api: number; tokens: number; accepted: number; costs: number[] }>();
+  for (let start = startOf(first, step); start <= last; start = after(start, step)) sums.set(start, { usd: 0, api: 0, tokens: 0, accepted: 0, costs: [] });
+  for (const x of spent) {
+    const sum = sums.get(startOf(x.day, step));
+    if (!sum) continue;
+    sum.usd += x.api_usd;
+    sum.api += x.billing === 'api' ? x.api_usd : 0;
+    sum.tokens += x.tokens;
+  }
+  for (const c of report.cards) {
+    const sum = c.accepted_at === null ? undefined : sums.get(startOf(dayOf(c.accepted_at), step));
+    if (!sum) continue;
+    sum.accepted += 1;
+    if (countsAsUsual(c)) sum.costs.push(c.actual.api_usd);
+  }
+  return { step, buckets: [...sums].map(([start, { costs, ...sum }]) => ({ start, ...sum, usual: costs.length > 0 ? median(costs) : null })) };
+}
+
+/** The same time divided: into models, topics or whatever `idOf` says. `of`: what is counted, dollars at API prices if nothing is said. */
+export function spentBy(report: EconomicsReport, time: Timeline, idOf: (x: DaySpend) => string, of: (x: DaySpend) => number = (x) => x.api_usd): ReadonlyMap<string, readonly number[]> {
+  const at = new Map(time.buckets.map((b, i) => [b.start, i]));
+  const parts = new Map<string, number[]>();
+  for (const x of report.days) {
+    const i = at.get(startOf(x.day, time.step));
+    if (i === undefined) continue;
+    const id = idOf(x);
+    const part = parts.get(id) ?? time.buckets.map(() => 0);
+    part[i] = (part[i] ?? 0) + of(x);
+    parts.set(id, part);
+  }
+  return parts;
 }
 
 export function insightsOf(report: EconomicsReport, agentId: string): Insights {
@@ -146,7 +187,7 @@ export function insightsOf(report: EconomicsReport, agentId: string): Insights {
   return {
     fates,
     sections: [...sections].map(([section, s]) => ({ section, ...s })).filter((s) => s.spent + s.ahead > 0).sort((a, b) => b.spent - a.spent || b.ahead - a.ahead),
-    weeks: weeksUpTo(report),
+    time: timelineOf(report),
     usual: history.length >= MIN_HISTORY ? median(history.map((c) => c.actual.api_usd)) : null,
     above,
     ahead: { usd: priced ? left.reduce((s, x) => s + (x.api_usd ?? 0), 0) : null, tokens: left.reduce((s, x) => s + x.tokens, 0), known: left.length, open: report.cards.filter(isOpen).length },

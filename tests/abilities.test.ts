@@ -8,7 +8,7 @@ import { EVERYTHING, mayChange, whyNot } from '../src/kanban/abilities';
 const board = emptyBoard();
 const card = createCard(board, { title: 'Work', criteria: ['Works'] }, '2026-12-24T10:00:00+05:00');
 const at = (stage: StageId): Card => ({ ...card, stage, criteria: [{ text: 'Works', done: true }] });
-const [member, viewer] = [{ write: true, lead: false, folder: false }, { write: false, lead: false, folder: false }];
+const [member, viewer] = [{ write: true, lead: false, costs: true, folder: false }, { write: false, lead: false, costs: false, folder: false }];
 
 describe('what a person may do with a board', () => {
   it('is everything on this computer: the rules alone decide', () => {

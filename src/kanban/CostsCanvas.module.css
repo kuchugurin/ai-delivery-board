@@ -1,0 +1,257 @@
+/* A sheet of tiles on the canvas of the board. A tile has the colour of a column of the board (.column in Kanban.module.css), but
+   the dots do not show through: there are no cards on it to cover them.
+   One size of text, that of a card, for all the words and numbers. Only the titles are bold.
+   A row of the sheet is 36px, and so is a line of a list in a tile: the lines of neighbours stand on one level. No colours of its own, only tokens. */
+@layer components {
+  .sheet {
+    position: relative;
+    inline-size: 100%;
+  }
+  .slot {
+    display: contents;
+  }
+  .tile,
+  .ghost {
+    position: absolute;
+    border-radius: var(--radius-lg);
+  }
+  .tile {
+    background: color-mix(in srgb, var(--semantic-color-text-primary) 4%, var(--component-canvas-bg));
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-200);
+    font-variant-numeric: tabular-nums;
+    transition: inset var(--motion-duration-base) var(--motion-easing-standard), inline-size var(--motion-duration-base) var(--motion-easing-standard), block-size var(--motion-duration-base) var(--motion-easing-standard), opacity var(--motion-duration-fast);
+    --quiet: var(--semantic-color-text-secondary);
+    --bar: color-mix(in oklab, var(--semantic-color-mark-1) 78%, var(--semantic-color-surface));
+    --line: color-mix(in srgb, var(--semantic-color-text-primary) 9%, transparent);
+    --faint: color-mix(in srgb, var(--semantic-color-text-primary) 5%, transparent);
+    --under: color-mix(in srgb, var(--semantic-color-text-primary) 7%, transparent);
+  }
+  .inside {
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+    overflow: hidden;
+    border-radius: inherit;
+  }
+  .tile[data-busy] {
+    opacity: 0.5;
+  }
+  .tile[data-up] {
+    z-index: 3;
+    box-shadow: var(--shadow-lg);
+    transition: none;
+  }
+  /* Where the tile will stand. */
+  .ghost {
+    border: 1.5px dashed var(--semantic-color-border-strong);
+    transition: inset var(--motion-duration-fast), inline-size var(--motion-duration-fast), block-size var(--motion-duration-fast);
+  }
+  .sheet[data-hold] {
+    user-select: none;
+  }
+  .sheet[data-hold='move'] * {
+    cursor: grabbing;
+  }
+  /* Nothing under a tile that is carried answers to the pointer. */
+  .sheet[data-hold] .tile:not([data-up]) {
+    pointer-events: none;
+  }
+
+  .head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-75);
+    block-size: 48px;
+    padding: 12px 16px 8px;
+    cursor: grab;
+    user-select: none;
+  }
+  .head[data-fixed] {
+    cursor: default;
+  }
+  .head h3 {
+    overflow: hidden;
+    font-size: inherit;
+    font-weight: var(--font-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .head h3 > span {
+    margin-inline-start: 8px;
+    color: var(--quiet);
+    font-weight: var(--font-weight-regular);
+  }
+  .info {
+    display: inline-flex;
+    flex: none;
+  }
+  /* The name is read first: the words beside it give way. */
+  .side {
+    flex: 0 1000 auto;
+    overflow: hidden;
+    margin-inline-start: auto;
+    color: var(--quiet);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .side button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .side button:hover {
+    color: var(--semantic-color-text-primary);
+    text-decoration: underline;
+  }
+  /* The handle appears where the pointer is, in the margin before the title. */
+  .grip {
+    position: absolute;
+    inset: 16px auto auto 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 16px;
+    block-size: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--quiet);
+    opacity: 0;
+    cursor: grab;
+    touch-action: none;
+  }
+  .tile:hover .grip,
+  .grip:focus-visible {
+    opacity: 1;
+  }
+  @media (pointer: coarse) {
+    .grip {
+      opacity: 0.6;
+    }
+  }
+  .grip:focus-visible,
+  .side button:focus-visible {
+    outline: 2px solid var(--semantic-color-focus-ring);
+    outline-offset: 1px;
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-block-size: 0;
+    padding: 0 16px 12px;
+  }
+
+  /* --- edges and corners. They stand half outside, in the space between tiles; the corners are over the edges. */
+  .pull {
+    position: absolute;
+    z-index: 1;
+    touch-action: none;
+  }
+  .pull:is([data-pull='top'], [data-pull='bottom']) {
+    inset-inline: 10px;
+    block-size: 9px;
+    cursor: ns-resize;
+  }
+  .pull:is([data-pull='left'], [data-pull='right']) {
+    inset-block: 10px;
+    inline-size: 9px;
+    cursor: ew-resize;
+  }
+  .pull[data-pull~='top'] {
+    inset-block-start: -6px;
+  }
+  .pull[data-pull~='bottom'] {
+    inset-block-end: -6px;
+  }
+  .pull[data-pull~='left'] {
+    inset-inline-start: -6px;
+  }
+  .pull[data-pull~='right'] {
+    inset-inline-end: -6px;
+  }
+  .pull[data-pull*=' '] {
+    inline-size: 18px;
+    block-size: 18px;
+    cursor: nwse-resize;
+  }
+  .pull:is([data-pull='top right'], [data-pull='bottom left']) {
+    cursor: nesw-resize;
+  }
+  .pull::after {
+    content: '';
+    position: absolute;
+    border-radius: 2px;
+    background: var(--semantic-color-focus-ring);
+    opacity: 0;
+    transition: opacity var(--motion-duration-fast);
+  }
+  .pull:is([data-pull='top'], [data-pull='bottom'])::after {
+    inset-inline: 0;
+    block-size: 2px;
+  }
+  .pull:is([data-pull='left'], [data-pull='right'])::after {
+    inset-block: 0;
+    inline-size: 2px;
+  }
+  .pull[data-pull='top']::after {
+    inset-block-start: 6px;
+  }
+  .pull[data-pull='bottom']::after {
+    inset-block-end: 6px;
+  }
+  .pull[data-pull='left']::after {
+    inset-inline-start: 6px;
+  }
+  .pull[data-pull='right']::after {
+    inset-inline-end: 6px;
+  }
+  .sheet:not([data-hold]) .pull:hover::after {
+    opacity: 1;
+  }
+  /* One corner is seen while the pointer is over the tile: it says that the size can be changed. */
+  .pull[data-pull='bottom right']::after {
+    inset: auto 11px 11px auto;
+    inline-size: 7px;
+    block-size: 7px;
+    border: solid var(--semantic-color-border-strong);
+    border-width: 0 2px 2px 0;
+    border-radius: 0 0 5px;
+    background: none;
+  }
+  .tile:hover .pull[data-pull='bottom right']::after {
+    opacity: 1;
+  }
+  @media (pointer: coarse) {
+    .pull[data-pull='bottom right'] {
+      inline-size: 32px;
+      block-size: 32px;
+    }
+    .pull[data-pull='bottom right']::after {
+      opacity: 0.6;
+    }
+  }
+
+  .said {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tile,
+    .ghost {
+      transition: none;
+    }
+  }
+}

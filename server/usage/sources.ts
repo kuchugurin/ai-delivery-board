@@ -64,7 +64,7 @@ const WRITES_TEXT = /^(?:Write|Edit|MultiEdit|NotebookEdit|TodoWrite|apply_patch
 function touchEvents(at: string, tool: string, input: unknown): TraceEvent[] {
   const byTool = touchOfTool(tool, input);
   const text = typeof input === 'string' ? input : JSON.stringify(input ?? '');
-  return (byTool ? [byTool] : WRITES_TEXT.test(tool) ? [] : touchesIn(text)).map((t) => ({ at, kind: 'touch' as const, tenant: t.tenant, card: t.card }));
+  return (byTool ? [byTool] : WRITES_TEXT.test(tool) ? [] : touchesIn(text)).map((t) => ({ at, kind: 'touch' as const, ...t }));
 }
 
 function trace(partial: Omit<SessionTrace, 'started_at' | 'ended_at'>): SessionTrace | null {

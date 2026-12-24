@@ -10,11 +10,13 @@ export interface Abilities {
   readonly write: boolean;
   /** Accept work, change what was accepted, delete for good, set the limits. */
   readonly lead: boolean;
-  /** The project is a folder on this computer: costs from the logs of agents, commit, push, pull requests, who may accept. */
+  /** See what the work costs. */
+  readonly costs: boolean;
+  /** The project is a folder on this computer: the logs of agents, commit, push, pull requests, who may accept. */
   readonly folder: boolean;
 }
 
-export const EVERYTHING: Abilities = { write: true, lead: true, folder: true };
+export const EVERYTHING: Abilities = { write: true, lead: true, costs: true, folder: true };
 
 /** Whether this card is for them to change: what was accepted is changed by the one who accepts. */
 export const mayChange = (can: Abilities, card: Pick<Card, 'stage'>): boolean => can.write && (can.lead || !ACCEPTED_STAGES.includes(card.stage));

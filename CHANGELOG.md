@@ -9,6 +9,21 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## 0.6.0
+
+**What you need to do**: nothing.
+
+**What is new**
+
+- **Costs for a board on a server.** `npx ai-delivery-board@latest costs <address> <code>` reads the logs of the agents on this computer once an
+  hour and sends numbers only: the card, the model, the tokens and the hour. `costs --dry` shows them first, `costs --stop` ends it.
+- **The Costs tab begins with a chart of all the spend**, by days, weeks or months, and you divide it by models, by results or by sections. Point at a
+  column to read its day. The lists under it wear the same colours, and the dearest tasks open with a click.
+- **Subscription, API and tokens stand side by side.** The six numbers over the chart choose what the whole tab is about. In the lists a full tone is
+  work done by subscription, a light one is paid by the token; the name of a column sorts by it.
+- **You lay out its tiles yourself.** Drag a tile anywhere, also to an empty place, and pull any edge or corner for the size. The others make way
+  as you go. Your browser remembers it, for all the projects, and for a narrow window apart. The agents and the returns are tiles of the same sheet now.
+
 ## 0.5.0
 
 **What you need to do**: nothing. A board started from a clone works as before and keeps its things where they were.

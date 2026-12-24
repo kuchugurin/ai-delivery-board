@@ -126,6 +126,14 @@ try {
     assert.match(help.out, /Usage: npx ai-delivery-board@latest connect <project>/);
   });
 
+  await step('the costs of a board on a server wait until this computer is connected to one', async () => {
+    const help = await once(['costs', '--help'], dirs.elsewhere);
+    assert.match(help.out, /Usage: npx ai-delivery-board@latest costs/);
+    const { code, out } = await once(['costs'], dirs.elsewhere);
+    assert.equal(code, 1, out);
+    assert.match(out, /not connected to a server/);
+  });
+
   await step('after an update, from another folder, everything is in its place', async () => {
     rmSync(join(dirs.app, 'node_modules'), { recursive: true });
     install();

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TOKEN_KINDS, economicsReport, formatUsdShort, mondayOf, zeroTokens } from '../src/domain/economics';
 import type { EconomicsConfig, UsageLedger, UsageSession } from '../src/domain/economics';
-import { WEEKS, insightsOf, returnsPicture, usualOf } from '../src/domain/insights';
+import { MOST_DAYS, insightsOf, returnsPicture, spentBy, usualOf } from '../src/domain/insights';
 import { createCard, emptyBoard } from '../src/domain/board';
 import type { Board, Card, StageId, TrackId } from '../src/domain/board';
 import { setLangResolver } from '../src/i18n';
@@ -94,6 +94,16 @@ describe('the usual cost', () => {
     expect(usualOf(economicsReport('shop', b, ledger(...three.slice(1), hole), CONFIG))({ track: 'small' })).toBe(null);
   });
 
+  it('is the middle of what each accepted card has cost, whatever the open ones have', () => {
+    const b = emptyBoard();
+    const late = add(b, 'release', '', 'small', '2026-11-09T12:00:00+03:00');
+    const early = add(b, 'release', '', 'small', '2026-11-03T12:00:00+03:00');
+    const middle = add(b, 'release', '', 'small', '2026-11-05T12:00:00+03:00');
+    const open = add(b, 'build');
+    const l = ledger(session(late.id, 30), session(early.id, 10), session(middle.id, 20), session(open.id, 99));
+    expect(insights(b, l).usual).toBe(20);
+  });
+
   it('two cards of a size are too few to be its usual cost', () => {
     const b = emptyBoard();
     for (let i = 0; i < 2; i++) add(b, 'release', '', 'full');
@@ -135,7 +145,7 @@ describe('what was sent back', () => {
   });
 });
 
-describe('by week', () => {
+describe('by time', () => {
   it('a week begins on Monday, in every year', () => {
     expect(['2026-11-02', '2026-11-08', '2027-01-03', '2026-12-31T23:00:00Z'].map(mondayOf)).toEqual(['2026-11-02', '2026-11-02', '2026-12-28', '2026-12-28']);
   });
@@ -146,30 +156,75 @@ describe('by week', () => {
       const b = emptyBoard();
       // Sunday 22:30 in UTC is Monday 01:30 in Moscow.
       const night = { ...session(null, 5, '2026-11-08T22:30:00.000Z'), started_at: '2026-11-08T19:00:00.000Z' };
-      const weeks = insights(b, { ...ledger(night), updated_at: '2026-11-20T10:00:00+03:00' }).weeks;
-      expect(weeks.filter((w) => w.usd > 0).map((w) => w.start)).toEqual(['2026-11-09']);
+      const { time } = insights(b, { ...ledger(night), updated_at: '2026-11-20T10:00:00+03:00' });
+      expect(time.buckets.filter((x) => x.usd > 0).map((x) => x.start)).toEqual(['2026-11-09']);
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  it('starts with the first spend, keeps an empty week and ends with the week of the count', () => {
+  it('a short time is told by days: from the first spend to the day of the count, the empty ones too', () => {
     const b = emptyBoard();
     add(b, 'release', '', 'small', '2026-11-05T12:00:00+03:00');
     add(b, 'release', '', 'small', '2026-11-20T12:00:00+03:00');
-    const { weeks } = insights(b, ledger(session('K-001', 5), session('K-002', 7, '2026-11-19T10:00:00Z')));
-    expect(weeks).toEqual([
-      { start: '2026-11-02', usd: 5, accepted: 1 },
-      { start: '2026-11-09', usd: 0, accepted: 0 },
-      { start: '2026-11-16', usd: 7, accepted: 1 },
+    const { time } = insights(b, { ...ledger(session('K-001', 5, '2026-11-05T10:00:00Z'), session('K-002', 7, '2026-11-19T10:00:00Z')), updated_at: '2026-11-21T10:00:00Z' });
+    expect(time.step).toBe('day');
+    expect([time.buckets[0]?.start, time.buckets.at(-1)?.start, time.buckets.length]).toEqual(['2026-11-05', '2026-11-21', 17]);
+    expect(time.buckets.filter((x) => x.usd > 0 || x.accepted > 0)).toEqual([
+      { start: '2026-11-05', usd: 5, api: 5, tokens: 5e6, accepted: 1, usual: 5 },
+      { start: '2026-11-19', usd: 7, api: 7, tokens: 7e6, accepted: 0, usual: null },
+      { start: '2026-11-20', usd: 0, api: 0, tokens: 0, accepted: 1, usual: 7 },
     ]);
   });
 
-  it('shows no more than twelve, and nothing without spend', () => {
-    const { weeks } = insights(emptyBoard(), ledger(session(null, 1, '2026-03-01T10:00:00Z'), session(null, 1, '2026-09-04T10:00:00Z'), session(null, 1)));
-    expect(weeks).toHaveLength(WEEKS);
-    expect(insights(emptyBoard(), { schema: 1, updated_at: '', sessions: [] }).weeks).toEqual([]);
+  it('a longer one by weeks and by months, and no spend is left out', () => {
+    const of = (first: string, last: string) => insights(emptyBoard(), { ...ledger(session(null, 1, first), session(null, 2, last)), updated_at: last }).time;
+    const weeks = of('2026-09-04T10:00:00Z', '2026-11-18T10:00:00Z');
+    expect([weeks.step, weeks.buckets[0]?.start, weeks.buckets.at(-1)?.start, weeks.buckets.length]).toEqual(['week', '2026-08-31', '2026-11-16', 12]);
+    const months = of('2025-12-31T10:00:00Z', '2026-11-18T10:00:00Z');
+    expect([months.step, months.buckets[0]?.start, months.buckets.at(-1)?.start, months.buckets.length]).toEqual(['month', '2025-12-01', '2026-11-01', 12]);
+    for (const time of [weeks, months]) expect(time.buckets.reduce((n, x) => n + x.usd, 0)).toBe(3);
   });
+
+  it('one day of work is a week on the chart, and no work is nothing', () => {
+    const { time } = insights(emptyBoard(), { ...ledger(session(null, 1, '2026-11-18T10:00:00Z')), updated_at: '2026-11-18T12:00:00Z' });
+    expect([time.buckets.length, time.buckets.at(-1)]).toEqual([7, { start: '2026-11-18', usd: 1, api: 1, tokens: 1e6, accepted: 0, usual: null }]);
+    expect(insights(emptyBoard(), { schema: 1, updated_at: '', sessions: [] }).time.buckets).toEqual([]);
+    expect(MOST_DAYS).toBeGreaterThan(31);
+  });
+
+  it('is divided without a rest: the parts of a day are the sum of the day', () => {
+    const b = emptyBoard();
+    add(b, 'release', '', 'small', '2026-11-19T12:00:00+03:00');
+    const report = economicsReport('shop', b, { ...ledger(session('K-001', 5, '2026-11-18T10:00:00Z'), session(null, 2, '2026-11-18T11:00:00Z'), session('K-001', 4, '2026-11-20T10:00:00Z')), updated_at: '2026-11-20T12:00:00Z' }, CONFIG);
+    const { time } = insightsOf(report, '');
+    const parts = spentBy(report, time, (x) => x.card ?? 'outside');
+    expect([...parts.keys()].sort()).toEqual(['K-001', 'outside']);
+    expect(time.buckets.map((_, i) => [...parts.values()].reduce((n, x) => n + (x[i] ?? 0), 0))).toEqual(time.buckets.map((x) => x.usd));
+    expect(parts.get('K-001')?.slice(-3)).toEqual([5, 0, 4]);
+    expect(report.weeks).toEqual([{ start: '2026-11-16', api_usd: 11 }]);
+  });
+});
+
+it('what is done by subscription is counted, and is not paid by the token', () => {
+  const day = '2026-11-18T10:00:00Z';
+  const report = economicsReport('shop', emptyBoard(), { ...ledger(session(null, 5, day), { ...session('K-001', 2, day), billing_hint: 'subscription' }), updated_at: day }, CONFIG);
+  expect(report.days).toEqual([
+    { day: '2026-11-18', card: null, model: 'm', billing: 'api', api_usd: 5, tokens: 5e6 },
+    { day: '2026-11-18', card: 'K-001', model: 'm', billing: 'subscription', api_usd: 2, tokens: 2e6 },
+  ]);
+  const { time } = insightsOf(report, '');
+  expect(time.buckets.at(-1)).toMatchObject({ usd: 7, api: 5, tokens: 7e6 });
+  const paid = spentBy(report, time, (x) => x.billing);
+  expect(['api', 'subscription'].map((x) => paid.get(x)?.at(-1))).toEqual([5, 2]);
+});
+
+it('a model without a price has tokens on its day, and no week of its own', () => {
+  const unknown = session(null, 3, '2026-11-18T10:00:00Z');
+  (unknown.parts as { model: string }[])[0]!.model = 'unknown';
+  const report = economicsReport('shop', emptyBoard(), ledger(unknown), CONFIG);
+  expect(report.days).toMatchObject([{ model: 'unknown', api_usd: 0, tokens: 3e6 }]);
+  expect(report.weeks).toEqual([]);
 });
 
 it('a sum at a glance has cents only where there is nothing else', () => {

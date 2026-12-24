@@ -15,9 +15,9 @@ import styles from './Economics.module.css';
 
 const columns = (): CtbTableColumn[] => [
   { id: 'at', label: t('When', 'Когда'), width: '104px' },
-  { id: 'reason', label: t('What had to be redone', 'Что переделать'), isRowHeader: true, width: 'minmax(0, 3fr)' },
+  { id: 'reason', label: t('What had to be redone', 'Что переделать'), isRowHeader: true, width: 'minmax(190px, 3fr)' },
   { id: 'number', label: 'ID', width: '76px' },
-  { id: 'title', label: t('Card', 'Карточка'), width: 'minmax(0, 2fr)' },
+  { id: 'title', label: t('Card', 'Карточка'), width: 'minmax(150px, 2fr)' },
   { id: 'way', label: t('From and to', 'Откуда и куда'), width: '150px' },
   { id: 'nth', label: t('Which time', 'Который раз'), width: '110px', align: 'end' },
   { id: 'spent', label: t('Card cost', 'Цена карточки'), width: '130px', align: 'end' },
@@ -34,7 +34,7 @@ export function CostsReturns({ report }: { readonly report: EconomicsReport }) {
     .map(({ card, move, nth }) => ({
       id: `${card.id}:${nth}`,
       at: formatDate(move.at.slice(0, 10)),
-      reason: move.reason ? <span className={styles.name} title={move.reason}>{move.reason}</span> : <span className={styles.muted}>{t('not written down', 'не записано')}</span>,
+      reason: move.reason ? <span title={move.reason}>{move.reason}</span> : <span className={styles.muted}>{t('not written down', 'не записано')}</span>,
       number: <span className={styles.mono}>{card.id}</span>,
       title: <span title={card.title}>{card.title}</span>,
       way: `${placeTitle(move.from)} → ${placeTitle(move.to)}`,

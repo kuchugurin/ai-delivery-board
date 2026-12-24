@@ -444,7 +444,26 @@ whoever made them. A return, a new estimate or new history does not change it, a
 A card that had already been in Build or further stays without one, and so does a card for which there is nothing to make it from
 or whose prices or spend log cannot be read.
 
-`GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total`, `tracks` and
-`weeks` (spend by the week a session ended in, from its Monday). A card there has `section` and `accepted_at`: when it last
+`GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total`, `tracks`,
+`weeks` (spend by the week a session ended in, from its Monday) and `days` (the same by day, card, model and
+way of paying: `{day, card, model, billing, api_usd, tokens}`; `card: null` outside cards, `api_usd: 0` also where the model has no price). A card there has `section` and `accepted_at`: when it last
 entered Release, `null` if it is not accepted; `saved` is the forecast it keeps, or `null`. Set an estimate with
 `PATCH …/cards/<id>` and `{patch: {estimate_tokens}}`; a wrong value gets `422 invalid_estimate`.
+
+### A board on a server
+
+A server does not see the logs, so each computer sends its numbers: `ai-delivery-board costs <address> <code>`, with the code from the
+page Costs of that board. After that it repeats itself once an hour; `costs --dry` shows what would go and sends nothing, `costs --stop`
+ends it.
+
+- **What goes**: the project, the card, the hour, the model, the number of answers, the tokens by kind, the cost if the agent has written it
+  down, the agent program and how it is paid, a fingerprint of the session, and the name of the computer. No text, no path, no file name.
+- **Which work**: sessions that touched cards through the connector `onmyok-<project>`, and sessions without a card in the same folder; when
+  the folder is a git repository, also in the folders inside it. Work anywhere else is not mentioned.
+- A session that is sent again replaces itself. Work in one session is split by the hour, not by the day it ended.
+- Cards that were moved to the server from a local board take their spend along with `--moved <folder>`, or `--moved <folder>=<project>`
+  when the project has another name there.
+- Touches through `onmyok-<project>` never count for a board on this computer, and the other way round.
+
+The address is HTTPS, or this computer. The key is in `config/costs.json`; it can add numbers and read the names of the projects, nothing
+else.
