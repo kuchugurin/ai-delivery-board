@@ -1,0 +1,67 @@
+// Cards as a file of Excel, both ways: the button in the tools of the board, and its menu. Taken away is what is seen: with a filter, the cards it
+// shows. The menu stands beside the tabs and not in their row: there the tabs would draw it once more to count themselves, and a menu breaks of that.
+import { useRef } from 'react';
+import { CtbButton, CtbIcon, CtbMenu } from '../design-system';
+import { cardsTable, returnsTable } from '../cards-file/cards';
+import { fileName } from '../export/report';
+import { count, t } from '../i18n';
+import { saveBook } from './ImportDialog';
+import { useKanban } from './KanbanProvider';
+import { filterIsActive } from './view';
+
+export function CardsFileButton({ onOpen }: { readonly onOpen: (anchor: Element | null) => void }) {
+  const { can } = useKanban();
+  const place = useRef<HTMLSpanElement>(null);
+  return (
+    <span ref={place} data-kanban-cards-file="">
+      <CtbButton variant="quiet" size="sm" onPress={() => onOpen(place.current)} aria-label={can.write ? t('Excel: bring cards, take them away', 'Excel: загрузить и выгрузить карточки') : t('Take the cards away to Excel', 'Выгрузить карточки в Excel')}>
+        <CtbIcon name="grid" size="sm" />
+        Excel
+      </CtbButton>
+    </span>
+  );
+}
+
+/** On an empty board: the tasks may be in a table already. */
+export function BringCards() {
+  const { openShelfView } = useKanban();
+  return (
+    <CtbButton variant="quiet" size="sm" onPress={() => openShelfView('import')} data-kanban-bring="">
+      <CtbIcon name="upload" size="sm" />
+      {t('Bring from Excel', 'Загрузить из Excel')}
+    </CtbButton>
+  );
+}
+
+export function CardsFileMenu({ anchor, onClose }: { readonly anchor: Element | null; readonly onClose: () => void }) {
+  const { board, tenant, visibleCards, filter, can, openDialog, openShelfView, showNotice } = useKanban();
+  const some = filterIsActive(filter);
+  const words = (n: number) => count(n, ['card', 'cards'], ['карточка', 'карточки', 'карточек']);
+  const today = new Date();
+  const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const act = async (id: string) => {
+    try {
+      if (id === 'take') {
+        const back = returnsTable(visibleCards);
+        await saveBook(fileName('onmyok', tenant, t('cards', 'карточки'), day), [cardsTable(visibleCards), ...(back.rows.length > 0 ? [back] : [])]);
+      } else if (openDialog(null)) openShelfView('import');
+    } catch (e) {
+      showNotice((e as Error).message);
+    }
+  };
+  return (
+    <CtbMenu
+      label={t('Cards and Excel', 'Карточки и Excel')}
+      anchor={anchor}
+      items={[
+        ...(can.write ? [{ id: 'bring', label: t('Bring from Excel', 'Загрузить из Excel'), hint: t('You see what will become of every task first', 'Сначала покажем, что станет с каждой задачей'), icon: 'upload' as const }] : []),
+        {
+          id: 'take', label: t('Take away to Excel', 'Выгрузить в Excel'), icon: 'download' as const, isDisabled: visibleCards.length === 0,
+          hint: some ? t(`${visibleCards.length} of ${board?.cards.length ?? 0}: what the filter shows`, `${visibleCards.length} из ${board?.cards.length ?? 0}: то, что показывает отбор`) : t(`The whole board: ${words(visibleCards.length)}`, `Вся доска: ${words(visibleCards.length)}`),
+        },
+      ]}
+      onAction={(id) => void act(id)}
+      onClose={onClose}
+    />
+  );
+}

@@ -1,0 +1,272 @@
+// Cards as a table of Excel, and back. The columns have the names of the workbook in docs/excel, so one reader takes the workbook, a table taken away
+// from a board, and a table somebody made by hand: the columns are known by their names, in both languages and in any order. What a card has no
+// place for goes into its record, so nothing that was typed is lost. A pure module with no I/O and no clock.
+import { ACCEPTED_STAGES, DATA_CLASSES, LIMITS, STAGES, TRACKS, isReturn } from '../domain/board';
+import type { Card, CardInput, Criterion, DataClassId, StageId, TrackId } from '../domain/board';
+import type { Cell, Column, Table } from '../export/report';
+import { t } from '../i18n';
+import type { BookRow, BookSheet } from './read';
+
+// ---------------------------------------------------------------------------------------------- the names of the columns
+
+const day = (at: string): string => at.slice(0, 10);
+const titleOf = (stage: string): string => STAGES.find((s) => s.id === stage)?.title ?? stage;
+
+/** The first name of each language is the one we write. */
+const HEADS = {
+  number: { en: ['No.', '#', 'Number', 'ID'], ru: ['№', 'Номер'] },
+  title: { en: ['What to do', 'Task', 'Title', 'Name', 'Card'], ru: ['Что сделать', 'Задача', 'Название', 'Карточка'] },
+  doer: { en: ['Done by', 'Assignee'], ru: ['Кто делает', 'Исполнитель'] },
+  criteria: { en: ['What we accept it by', 'Acceptance criteria', 'Criteria'], ru: ['По чему примем', 'Критерии приёмки', 'Критерии'] },
+  check: { en: ['How we check', 'How to check'], ru: ['Как проверяем', 'Как проверить'] },
+  section: { en: ['Section', 'Project', 'Epic'], ru: ['Раздел', 'Проект', 'Эпик'] },
+  stage: { en: ['Stage', 'Status'], ru: ['Стадия', 'Этап', 'Статус'] },
+  checked: { en: ['Checked'], ru: ['Проверено'] },
+  got: { en: ['What we got', 'Result'], ru: ['Что получили', 'Результат'] },
+  owner: { en: ['Who accepts', 'Accepted by'], ru: ['Кто принимает', 'Принял'] },
+  decision: { en: ['Decision before code'], ru: ['Решение до кода'] },
+  kind: { en: ['Type'], ru: ['Тип'] },
+  fixes: { en: ['Fixes'], ru: ['Исправляет'] },
+  track: { en: ['Size'], ru: ['Размер'] },
+  data: { en: ['Data', 'Data class'], ru: ['Данные', 'Класс данных'] },
+  state: { en: ['State'], ru: ['Состояние'] },
+  next: { en: ['What is next', 'Next'], ru: ['Что дальше'] },
+  plan: { en: ['Planned spend', 'Plan'], ru: ['План расхода', 'План'] },
+  hours: { en: ['Your hours'], ru: ['Ваши часы'] },
+  estimate: { en: ['Estimate, tokens'], ru: ['Оценка, токенов'] },
+  pulls: { en: ['Pull requests'], ru: ['Pull requests'] },
+  source: { en: ['Source'], ru: ['Источник'] },
+  created: { en: ['Created', 'Date'], ru: ['Заведена', 'Дата'] },
+  changed: { en: ['Changed'], ru: ['Изменена'] },
+  record: { en: ['Record', 'Description', 'Notes'], ru: ['Запись', 'Описание', 'Примечание'] },
+  more: { en: ['Record, continued'], ru: ['Запись, продолжение'] },
+} as const satisfies Record<string, { readonly en: readonly string[]; readonly ru: readonly string[] }>;
+type Named = keyof typeof HEADS;
+type Field = Named | `at ${StageId}`;
+
+const head = (id: Named): string => t(HEADS[id].en[0], HEADS[id].ru[0]);
+const same = (x: string): string => x.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}№#]+/gu, ' ').trim();
+/** What a name can mean. "Plan" is a stage, and after it the planned spend. */
+const MEANINGS: ReadonlyMap<string, readonly Field[]> = (() => {
+  const all = new Map<string, Field[]>();
+  const add = (name: string, field: Field) => all.set(same(name), [...(all.get(same(name)) ?? []), field]);
+  for (const s of STAGES) add(s.title, `at ${s.id}`);
+  for (const [id, { en, ru }] of Object.entries(HEADS)) for (const name of new Set<string>([...en, ...ru])) add(name, id as Named);
+  return all;
+})();
+
+const TRACK_WORDS: Readonly<Record<string, TrackId>> = Object.fromEntries(TRACKS.flatMap((x) => [[x.id, x.id], [same(x.title), x.id]]));
+const DATA_WORDS: Readonly<Record<string, DataClassId>> = {
+  public: 'public', открытые: 'public', internal: 'internal', внутренние: 'internal', confidential: 'confidential', конфиденциальные: 'confidential',
+  personal: 'personal', 'personal data': 'personal', персональные: 'personal', 'персональные данные': 'personal',
+};
+const STAGE_WORDS: Readonly<Record<string, StageId>> = Object.fromEntries(STAGES.map((s) => [same(s.title), s.id]));
+
+// ---------------------------------------------------------------------------------------------- to a table
+
+/** A cell of Excel holds 32,767 characters, and a record can be longer. */
+const CELL = 32_000;
+
+/** When the card came to its stages, up to the one where it stands: as in the workbook, the last date says where it is. */
+function arrivals(card: Card): (string | null)[] {
+  const now = STAGES.findIndex((s) => s.id === card.stage);
+  return STAGES.map(({ id }, i) => {
+    if (i > now) return null;
+    const last = card.history.filter((h) => h.to === id).at(-1);
+    return last ? day(last.at) : i === 0 || i === now ? day(card.created_at) : null;
+  });
+}
+
+export function cardsTable(cards: readonly Card[]): Table {
+  const long = cards.some((c) => c.record.length > CELL);
+  const text = (id: Named, wide?: number): Column => ({ id, title: head(id), kind: 'text', ...(wide ? { wide } : {}) });
+  const columns: Column[] = [
+    text('number', 8), text('title', 44), text('criteria', 52), text('section', 20), text('stage', 11),
+    ...STAGES.map((s): Column => ({ id: `at_${s.id}`, title: s.title, kind: 'day' })),
+    text('checked', 12), text('got', 36), text('owner', 16), text('fixes', 11), text('track', 9), text('data', 18), text('state', 36), text('next', 36),
+    { id: 'estimate', title: head('estimate'), kind: 'count' }, text('pulls', 12), text('source', 18),
+    { id: 'created', title: head('created'), kind: 'day' }, { id: 'changed', title: head('changed'), kind: 'day' },
+    // Not in lines: a record of three pages would make the row as high as the screen.
+    text('record'), ...(long ? [text('more')] : []),
+  ];
+  const rows = cards.map((c): Cell[] => [
+    c.id, c.title, c.criteria.map((x) => x.text).join('\n'), c.section, titleOf(c.stage),
+    ...arrivals(c),
+    c.criteria.length === 0 ? null : t(`${c.criteria.filter((x) => x.done).length} of ${c.criteria.length}`, `${c.criteria.filter((x) => x.done).length} из ${c.criteria.length}`),
+    c.criteria.flatMap((x, i) => (x.result ? [`${i + 1}. ${x.result}`] : [])).join('\n'), c.ok_owner, c.fixes ?? null,
+    TRACKS.find((x) => x.id === c.track)?.title ?? c.track, DATA_CLASSES.find((x) => x.id === c.data_class)?.title ?? c.data_class, c.state, c.next,
+    c.estimate_tokens ?? null, (c.pull_requests ?? []).join(', '), c.source ? `${c.source.system}: ${c.source.ref}` : null, c.date, day(c.updated_at),
+    c.record.slice(0, CELL), ...(long ? [c.record.slice(CELL)] : []),
+  ]);
+  return { id: 'cards', title: t('Tasks', 'Задачи'), columns, rows };
+}
+
+/** Every time work came back, the latest first. */
+export function returnsTable(cards: readonly Card[]): Table {
+  const columns: Column[] = [
+    { id: 'number', title: head('number'), kind: 'text', wide: 8 }, { id: 'title', title: t('Task', 'Задача'), kind: 'text', wide: 44 }, { id: 'day', title: t('Date', 'Дата'), kind: 'day' },
+    { id: 'from', title: t('From', 'Откуда'), kind: 'text' }, { id: 'to', title: t('To', 'Куда'), kind: 'text' }, { id: 'reason', title: t('Why it was sent back', 'Почему вернули'), kind: 'text', wide: 70 },
+  ];
+  const back = cards.flatMap((c) => c.history.filter((h) => isReturn(h.from, h.to)).map((h) => ({ c, h }))).sort((a, b) => b.h.at.localeCompare(a.h.at));
+  return { id: 'returns', title: t('Sent back', 'Возвраты'), columns, rows: back.map(({ c, h }): Cell[] => [c.id, c.title, day(h.at), titleOf(h.from), titleOf(h.to), h.reason ?? null]) };
+}
+
+/** An empty table to fill in, and a sheet that says what goes where. */
+export function blankTables(): Table[] {
+  const open = STAGES.filter((s) => !ACCEPTED_STAGES.includes(s.id)).map((s) => s.title);
+  const about: readonly (readonly [id: Named, wide: number, words: string, choices?: readonly string[]])[] = [
+    ['title', 44, t('The task in one line. The only column that must be filled in.', 'Задача одной строкой. Только эта колонка обязательна.')],
+    ['criteria', 52, t('How you will know it is done. Every criterion on a line of its own: Alt+Enter.', 'По чему видно, что сделано. Каждый критерий с новой строки: Alt+Enter.')],
+    ['check', 40, t('How to check it. Goes into the record of the card.', 'Как это проверить. Попадёт в запись карточки.')],
+    ['section', 20, t(`A short topic that gathers cards, up to ${LIMITS.newSection} characters.`, `Короткая тема, которая собирает карточки, до ${LIMITS.newSection} знаков.`)],
+    ['stage', 12, t('Where the work stands. Empty: Inbox. Accepted work is not brought: a person accepts it on the board.', 'Где сейчас работа. Пусто - Inbox. Принятое не загружается: принимает человек на доске.'), open],
+    ['track', 10, t('How big it is. Empty: Small.', 'Насколько большая. Пусто - Small.'), TRACKS.map((x) => x.title)],
+    ['data', 20, t('What data it touches. Empty: Internal.', 'Какие данные затрагивает. Пусто - внутренние.'), DATA_CLASSES.map((x) => x.title)],
+    ['owner', 18, t('Who will say OK.', 'Кто скажет "ок".')],
+    ['next', 36, t('The next step.', 'Следующий шаг.')],
+    ['record', 60, t('Everything else about the task.', 'Всё остальное о задаче.')],
+  ];
+  return [
+    { id: 'cards', title: t('Tasks', 'Задачи'), columns: about.map(([id, wide, , choices]) => ({ id, title: head(id), kind: 'text', wide, ...(choices ? { choices } : {}) })), rows: [] },
+    {
+      id: 'about', title: t('How to fill it in', 'Как заполнить'),
+      columns: [{ id: 'column', title: t('Column', 'Колонка'), kind: 'text', wide: 26 }, { id: 'about', title: t('What to write', 'Что писать'), kind: 'text', wide: 90 }],
+      rows: [...about.map(([id, , words]): Cell[] => [head(id), words]), [t('Your own columns', 'Свои колонки'), t('You can add any. They go into the record of the card, with their names.', 'Можно добавить любые. Они попадут в запись карточки вместе с названием.')]],
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------------------------- from a table
+
+export interface FileCard {
+  /** The row of the sheet, as Excel counts them. */
+  readonly row: number;
+  /** What the file calls it: "14", "K-014", or nothing. */
+  readonly number: string;
+  readonly fields: CardInput & { readonly title: string };
+  /** Where the work stands by the file. */
+  readonly stage: StageId;
+  /** The number of the task this one fixes, as the file says it. */
+  readonly fixes: string;
+}
+export interface FileCards {
+  readonly sheet: string;
+  readonly cards: readonly FileCard[];
+}
+
+/** More than anybody looks through. */
+const MOST_ROWS = 2000;
+/** A formula is a count of what was typed elsewhere; in these columns it is still the text of the task. */
+const COUNTED: ReadonlySet<Field> = new Set(['number', 'title', 'criteria', 'section', 'stage']);
+
+interface Found {
+  readonly sheet: BookSheet;
+  readonly at: number;
+  readonly fields: ReadonlyMap<Field, number>;
+  /** The columns we do not know, with the names they have. */
+  readonly own: readonly (readonly [number, string])[];
+}
+function headsIn(sheet: BookSheet, at: number): Found {
+  const fields = new Map<Field, number>();
+  const own: [number, string][] = [];
+  for (const [i, cell] of [...(sheet.rows[at]?.cells ?? [])].sort(([a], [b]) => a - b)) {
+    const field = (MEANINGS.get(same(cell.text)) ?? []).find((f) => !fields.has(f));
+    if (field) fields.set(field, i);
+    // Heads that are counted are months of a budget and the like.
+    else if (!cell.counted) own.push([i, cell.text.trim()]);
+  }
+  return { sheet, at, fields, own };
+}
+/** The table of tasks is where most of the names are known. */
+function tableIn(sheets: readonly BookSheet[]): Found | null {
+  let best: Found | null = null;
+  for (const sheet of sheets) {
+    for (let at = 0; at < Math.min(20, sheet.rows.length); at += 1) {
+      const found = headsIn(sheet, at);
+      if (found.fields.has('title') && found.fields.size > (best?.fields.size ?? 0)) best = found;
+    }
+  }
+  return best;
+}
+
+const criteriaOf = (text: string): Criterion[] => text.split('\n').map((x) => x.replace(/^\s*(?:[-*\u2022]|\d{1,2}[.)])\s+/, '').replace(/^\s*\[[ xX]\]\s*/, '').trim()).filter(Boolean).map((x) => ({ text: x, done: false }));
+
+/** `file`: the name of the file without its ending; a card remembers where it came from. */
+export function cardsOf(sheets: readonly BookSheet[], file: string): FileCards {
+  const found = tableIn(sheets);
+  if (!found) throw new Error(t(`There is no table with the column "${HEADS.title.en[0]}" in this file. Take the empty table and fill it in.`, `В файле нет таблицы с колонкой "${HEADS.title.ru[0]}". Возьмите пустую таблицу и заполните её.`));
+  const { sheet, at, fields, own } = found;
+  const rows = sheet.rows.slice(at + 1);
+  // Rows folded under a heading: the heading is the section, and what stands outside are totals.
+  const folded = rows.some((r) => r.level > 0);
+  const cards: FileCard[] = [];
+  let section = '';
+  rows.forEach((r, i) => {
+    const say = (field: Field): string => {
+      const cell = r.cells.get(fields.get(field) ?? -1);
+      return cell && (!cell.counted || COUNTED.has(field)) ? cell.text.trim() : '';
+    };
+    const title = say('title').split(/\s+/).join(' ');
+    if (folded && r.level === 0) {
+      section = (rows[i + 1]?.level ?? 0) > 0 ? title : '';
+      return;
+    }
+    if (title !== '') cards.push(cardOf(r, say, title, section));
+  });
+  if (cards.length === 0) throw new Error(t(`There are no tasks on the sheet "${sheet.name}".`, `На листе "${sheet.name}" нет задач.`));
+  if (cards.length > MOST_ROWS) throw new Error(t(`There are more than ${MOST_ROWS} tasks in the file. Divide it.`, `В файле больше ${MOST_ROWS} задач. Разделите его.`));
+  return { sheet: sheet.name, cards };
+
+  function cardOf(r: BookRow, say: (field: Field) => string, title: string, group: string): FileCard {
+    const [number, track, data, stageSaid] = [say('number'), TRACK_WORDS[same(say('track'))], DATA_WORDS[same(say('data'))], say('stage')];
+    const reached = STAGES.filter((s) => say(`at ${s.id}`) !== '').at(-1);
+    const stage = STAGE_WORDS[same(stageSaid)] ?? reached?.id ?? 'inbox';
+    const estimate = Number(say('estimate'));
+    const from = /^([^:]+):\s*(.+)$/.exec(say('source'));
+    // What the card has no place for, under the names people know.
+    const line = (field: Named, taken = false): string[] => (say(field) === '' || taken ? [] : [`- ${head(field)}: ${say(field).split(/\s+/).join(' ')}`]);
+    const rest = [
+      ...line('doer'), ...line('stage', STAGE_WORDS[same(stageSaid)] !== undefined), ...line('decision'), ...line('kind'), ...line('track', track !== undefined), ...line('data', data !== undefined),
+      ...line('plan'), ...line('hours'), ...line('estimate', Number.isInteger(estimate)), ...line('pulls'), ...line('source', from !== null),
+      ...own.flatMap(([i, name]) => {
+        const cell = r.cells.get(i);
+        return cell && !cell.counted ? [`- ${name}: ${cell.text.trim().split(/\s+/).join(' ')}`] : [];
+      }),
+    ];
+    const got = say('got');
+    // Cut in two when it was taken away, so put together as it is.
+    const whole = (['record', 'more'] as const).map((f) => r.cells.get(fields.get(f) ?? -1)?.text ?? '').join('').trim();
+    const record = [
+      whole,
+      say('check') && `**${t('How to check', 'Как проверить')}.** ${say('check')}`,
+      got && `**${head('got')}.**\n${got.split('\n').map((x) => `- ${x.replace(/^\d+\.\s+/, '')}`).join('\n')}`,
+      rest.length > 0 && `**${t('From the file', 'Из файла')}.**\n${rest.join('\n')}`,
+    ].filter(Boolean).join('\n\n');
+    const born = [say('created'), say('at inbox')].find((x) => /^\d{4}-\d\d-\d\d$/.test(x));
+    const [system, ref] = from ? [from[1] ?? '', from[2] ?? ''] : [file.trim().slice(0, LIMITS.sourceField), number];
+    const theme = say('section') || group;
+    return {
+      row: r.n,
+      number,
+      stage,
+      fixes: say('fixes'),
+      fields: {
+        title,
+        criteria: criteriaOf(say('criteria')),
+        ...(theme ? { section: theme.split(/\s+/).join(' ') } : {}),
+        ...(track ? { track } : {}),
+        ...(data ? { data_class: data } : {}),
+        ...(say('owner') ? { ok_owner: say('owner') } : {}),
+        ...(say('state') ? { state: say('state') } : {}),
+        ...(say('next') ? { next: say('next') } : {}),
+        ...(estimate > 0 && Number.isInteger(estimate) ? { estimate_tokens: estimate } : {}),
+        ...(born ? { date: born } : {}),
+        ...(system && ref ? { source: { system, ref } } : {}),
+        ...(record ? { record } : {}),
+      },
+    };
+  }
+}
+
+/** "14", "K-14" and "K-014" are one number in a file. */
+export const numberIn = (x: string): string => x.trim().toUpperCase().replace(/^(?:K-)?0*(?=\d)/, '');

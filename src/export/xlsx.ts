@@ -20,7 +20,7 @@ const text = (x: string): string =>
 const FORMATS: Readonly<Record<Kind, number>> = { text: 0, day: 14, usd: 164, rate: 165, count: 3, part: 9 };
 const KINDS = Object.keys(FORMATS) as Kind[];
 /** `total` closes a table with a line above it; `value` is a number of the summary. */
-const LOOKS = ['plain', 'total', 'head', 'title', 'note', 'value'] as const;
+const LOOKS = ['plain', 'total', 'head', 'title', 'note', 'value', 'lines'] as const;
 type Look = (typeof LOOKS)[number];
 const styleOf = (look: Look, kind: Kind): number => LOOKS.indexOf(look) * KINDS.length + KINDS.indexOf(kind);
 const STYLES = `${HEAD}<styleSheet xmlns="${MAIN}"><numFmts count="2"><numFmt numFmtId="164" formatCode="[$$-409]#,##0.00"/><numFmt numFmtId="165" formatCode="[$$-409]#,##0.0000"/></numFmts>
@@ -29,8 +29,8 @@ const STYLES = `${HEAD}<styleSheet xmlns="${MAIN}"><numFmts count="2"><numFmt nu
 <borders count="2"><border/><border><left/><right/><top style="thin"><color rgb="FF9AA5AB"/></top><bottom/><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
 <cellXfs count="${LOOKS.length * KINDS.length}">${LOOKS.flatMap((look) => KINDS.map((kind) => {
-  const [font, fill, border] = { plain: [0, 0, 0], total: [1, 0, 1], head: [1, 2, 0], title: [2, 0, 0], note: [3, 0, 0], value: [1, 0, 0] }[look] as [number, number, number];
-  const align = look === 'head' ? `<alignment vertical="center" wrapText="1"${kind === 'text' || kind === 'day' ? '' : ' horizontal="right"'}/>` : look === 'note' ? '<alignment vertical="top" wrapText="1"/>' : look === 'value' ? '<alignment horizontal="right"/>' : '';
+  const [font, fill, border] = { plain: [0, 0, 0], total: [1, 0, 1], head: [1, 2, 0], title: [2, 0, 0], note: [3, 0, 0], value: [1, 0, 0], lines: [0, 0, 0] }[look] as [number, number, number];
+  const align = look === 'head' ? `<alignment vertical="center" wrapText="1"${kind === 'text' || kind === 'day' ? '' : ' horizontal="right"'}/>` : look === 'note' || look === 'lines' ? '<alignment vertical="top" wrapText="1"/>' : look === 'value' ? '<alignment horizontal="right"/>' : '';
   return `<xf numFmtId="${look === 'head' ? 0 : FORMATS[kind]}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${align ? ` applyAlignment="1">${align}</xf>` : '/>'}`;
 })).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
@@ -42,7 +42,7 @@ export const letterOf = (i: number): string => (i < 26 ? '' : letterOf(Math.floo
 const serial = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000 + 25_569;
 const cell = (at: string, x: Cell, kind: Kind, look: Look): string => {
   const style = styleOf(look, kind);
-  if (x === null || x === '') return look === 'plain' ? '' : `<c r="${at}" s="${style}"/>`;
+  if (x === null || x === '') return look === 'plain' || look === 'lines' ? '' : `<c r="${at}" s="${style}"/>`;
   if (typeof x === 'number') return `<c r="${at}" s="${style}"><v>${Math.round(x * 1e6) / 1e6}</v></c>`;
   if (kind === 'day' && look !== 'head' && /^\d{4}-\d\d-\d\d$/.test(x)) return `<c r="${at}" s="${style}"><v>${serial(x)}</v></c>`;
   return `<c r="${at}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${text(x)}</t></is></c>`;
@@ -56,6 +56,7 @@ const pageOf = (side: 'portrait' | 'landscape'): string => `<pageMargins left="0
 
 const WIDE: Readonly<Record<Kind, number>> = { text: 14, day: 12, usd: 13, rate: 13, count: 14, part: 10 };
 function widthOf(c: Column, x: Table, at: number): number {
+  if (c.wide) return c.wide;
   if (c.kind !== 'text') return WIDE[c.kind];
   const longest = x.rows.slice(0, 300).reduce((n, r) => Math.max(n, String(r[at] ?? '').length), c.title.length);
   return Math.min(60, Math.max(WIDE.text, longest + 2));
@@ -74,7 +75,10 @@ function sheetOf(x: Table): string {
   const high = 15 * Math.max(...x.columns.map((c, i) => linesIn(c.title, (wide[i] ?? 10) - 2))) + 4;
   const line = (n: number, cells: readonly Cell[], look: Look) => row(n, x.columns.map((c, i) => cell(`${letterOf(i)}${n}`, cells[i] ?? null, c.kind, look)).join(''));
   const last = letterOf(x.columns.length - 1);
-  return `${HEAD}<worksheet xmlns="${MAIN}">${FIT}<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${widths(wide)}<sheetData>${row(1, x.columns.map((c, i) => cell(`${letterOf(i)}1`, c.title, c.kind, 'head')).join(''), high)}${x.rows.map((r, i) => line(i + 2, r, 'plain')).join('')}${x.total ? line(x.rows.length + 2, x.total, 'total') : ''}</sheetData>${x.rows.length > 0 ? `<autoFilter ref="A1:${last}${x.rows.length + 1}"/>` : ''}${pageOf('landscape')}</worksheet>`;
+  // Texts in lines: then every cell of the row begins at its top.
+  const tall = x.columns.some((c) => c.wide);
+  const chosen = x.columns.flatMap((c, i) => (c.choices ? [`<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${letterOf(i)}2:${letterOf(i)}2000"><formula1>"${text(c.choices.join(','))}"</formula1></dataValidation>`] : []));
+  return `${HEAD}<worksheet xmlns="${MAIN}">${FIT}<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${widths(wide)}<sheetData>${row(1, x.columns.map((c, i) => cell(`${letterOf(i)}1`, c.title, c.kind, 'head')).join(''), high)}${x.rows.map((r, i) => line(i + 2, r, tall ? 'lines' : 'plain')).join('')}${x.total ? line(x.rows.length + 2, x.total, 'total') : ''}</sheetData>${x.rows.length > 0 ? `<autoFilter ref="A1:${last}${x.rows.length + 1}"/>` : ''}${chosen.length > 0 ? `<dataValidations count="${chosen.length}">${chosen.join('')}</dataValidations>` : ''}${pageOf('landscape')}</worksheet>`;
 }
 function summaryOf(r: Report): string {
   let n = 0;
@@ -110,8 +114,13 @@ function namesOf(titles: readonly string[]): string[] {
 
 export async function xlsxOf(r: Report, first: string): Promise<Uint8Array<ArrayBuffer>> {
   const tables = [...r.tables, r.work];
-  const names = namesOf([first, ...tables.map((x) => x.title)]);
-  const sheets = [summaryOf(r), ...tables.map(sheetOf)];
+  return bookOf([first, ...tables.map((x) => x.title)], [summaryOf(r), ...tables.map(sheetOf)]);
+}
+/** A book of tables alone. */
+export const xlsxOfTables = (tables: readonly Table[]): Promise<Uint8Array<ArrayBuffer>> => bookOf(tables.map((x) => x.title), tables.map(sheetOf));
+
+function bookOf(titles: readonly string[], sheets: readonly string[]): Promise<Uint8Array<ArrayBuffer>> {
+  const names = namesOf(titles);
   const each = (of: (n: number) => string) => sheets.map((_, i) => of(i + 1)).join('');
   return zipOf([
     ['[Content_Types].xml', `${HEAD}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${each((n) => `<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)}</Types>`],

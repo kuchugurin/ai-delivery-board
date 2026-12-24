@@ -88,7 +88,7 @@ async function run(store: Store, options: CollectOptions): Promise<CollectReport
   const known = new Set(tenantInfo.map((t) => t.name));
   const withBoard = new Set(tenantInfo.filter((t) => t.has_board && !t.broken).map((t) => t.name));
   // What the ledger has of a session whose log is here is replaced.
-  const { scanned, keys: readKeys, reports } = await readLogs(options.sources ?? defaultSources(), '', cachePath, `2 ${[...withBoard].sort().join('|')}`, (trace) => scan(trace, store.root, known, withBoard));
+  const { scanned, keys: readKeys, reports } = await readLogs(options.sources ?? defaultSources(), '', cachePath, `3 ${[...withBoard].sort().join('|')}`, (trace) => scan(trace, store.root, known, withBoard));
 
   // Split by project: a session goes to the ledger of every project whose cards (or folder) it touched.
   const now = localIso(new Date());

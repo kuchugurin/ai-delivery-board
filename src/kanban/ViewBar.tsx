@@ -4,6 +4,7 @@ import { CtbCheckbox, CtbIcon, CtbIconButton, CtbPopover, CtbRadioGroup, CtbText
 import { t } from '../i18n';
 import { CanvasViewControls } from '../workspace/CanvasViewControls';
 import { FloatingToolbar } from '../workspace/FloatingToolbar';
+import { CardsFileButton } from './CardsFile';
 import { ColoursPopover } from './ColoursPopover';
 import { FilterPopover } from './FilterPopover';
 import { useKanban } from './KanbanProvider';
@@ -13,7 +14,7 @@ import { ZOOM_MAX, ZOOM_MIN } from './useZoom';
 import type { Zoom } from './useZoom';
 import styles from './Kanban.module.css';
 
-export function ViewBar({ zoom }: { readonly zoom: Zoom }) {
+export function ViewBar({ zoom, onExcel }: { readonly zoom: Zoom; readonly onExcel: (anchor: Element | null) => void }) {
   const { board, tab, filter, setFilter, visibleCards, openDialog, can } = useKanban();
   const cards = tab === 'board' || tab === 'register';
   const all = board?.cards.length ?? 0;
@@ -29,6 +30,7 @@ export function ViewBar({ zoom }: { readonly zoom: Zoom }) {
       {cards ? (
         <>
           {can.write ? <CtbIconButton icon="plus" label={t('New card in Inbox', 'Новая карточка в Inbox')} data-kanban-new-card="" onPress={() => openDialog({ kind: 'create' })} /> : null}
+          <CardsFileButton onOpen={onExcel} />
           <FilterPopover />
         </>
       ) : null}

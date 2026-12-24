@@ -3,9 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { attribute, touchOfTool } from '../server/usage/attribute';
+import { attribute, connectorName, touchOfTool } from '../server/usage/attribute';
+import { markOf } from '../server/usage/mark';
 import { MARK, cronWith } from '../server/usage/schedule';
-import { SendProblem, connectorName, gather, movedOf, send, serverOf } from '../server/usage/send';
+import { SendProblem, gather, movedOf, send, serverOf } from '../server/usage/send';
 import type { SentSession } from '../server/usage/send';
 
 let place: string;
@@ -24,8 +25,8 @@ function log(session: string, folder: string, said: Said[]): void {
   }));
   writeFileSync(join(place, 'claude', folder.replace(/\W/g, '-'), `${session}.jsonl`), lines.map((x) => JSON.stringify(x)).join('\n'));
 }
-const collected = (projects: string[], moved: Record<string, string> = {}, cachePath: string | null = null) =>
-  gather({ sources: { claudeProjectsDir: join(place, 'claude'), codexSessionsDir: null, opencodeDb: null }, cachePath, projects, moved });
+const collected = (projects: string[], moved: Record<string, string> = {}, cachePath: string | null = null, marks: Record<string, string[]> = {}) =>
+  gather({ sources: { claudeProjectsDir: join(place, 'claude'), codexSessionsDir: null, opencodeDb: null }, cachePath, projects, moved, marks });
 const rows = (sessions: readonly SentSession[]) => sessions.flatMap((s) => s.hours.map((h) => `${h.project} ${h.hour.slice(11, 13)}h ${h.card ?? '-'} ${h.messages}`)).sort();
 
 describe('a card on a server', () => {
@@ -118,6 +119,40 @@ describe('a local board that has moved', () => {
     // The session "a" has its log, so the ledger is not asked about it.
     expect(rows((await collected(['shop'], moved)).sessions)).toEqual(['shop 09h K-007 3', 'shop 10h K-001 1', 'shop 10h K-002 1']);
     expect(rows((await collected([], moved)).sessions)).toEqual([]);
+  });
+
+  const MADE = '2026-11-01T09:00:00+05:00';
+  const board = (folder: string, cards: [id: string, at: string][] = [['K-001', MADE]]) => {
+    mkdirSync(join(place, folder, 'board'), { recursive: true });
+    writeFileSync(join(place, folder, 'board', 'tasks.json'), JSON.stringify({ cards: [], archive: cards.map(([id, created_at]) => ({ id, created_at })), trash: [] }));
+  };
+  const curl = (name: string, card: string) => `curl http://127.0.0.1:7771/api/tenants/${name}/cards/${card}/move`;
+
+  it('is known by its cards, whatever it is called there, and nobody has to say so', async () => {
+    board('shop');
+    board('blog', [['K-001', '2026-11-01T09:00:01+05:00']]);
+    log('a', 'shop', [['10:00', '1', 'mcp__kanban__update_card', 'K-001']]);
+    log('b', 'blog', [['12:00', '2', 'mcp__kanban__update_card', 'K-001']]);
+    log('c', '.', [['13:00', '3', 'Bash', undefined, curl('shop', 'K-002')]]); // from the folder of all the projects
+    // The server tells the same moment by another clock.
+    const marks = { store: [markOf('K-001', '2026-11-01T04:00:00.000Z'), markOf('K-900', '2026-12-20T00:00:00Z')], blog: [markOf('K-001', '2026-10-01T00:00:00Z')] };
+    const got = await collected(['blog', 'store'], {}, null, marks);
+    expect(rows(got.sessions)).toEqual(['store 10h K-001 1', 'store 13h K-002 1']);
+    expect(got.brought).toEqual([{ folder: join(place, 'shop'), project: 'store' }]);
+    expect((await collected(['blog'], {}, null, marks)).brought).toEqual([]); // no right to that project
+    expect(rows((await collected(['blog', 'store'])).sessions)).toEqual([]); // a server from before names no marks
+    expect((await collected(['blog', 'store'], { [join(place, 'shop')]: 'blog' }, null, marks)).brought).toEqual([{ folder: join(place, 'shop'), project: 'blog' }]); // what is said by hand is stronger
+  });
+
+  it('does not take the cards of boards that were only tried out in its folder', async () => {
+    board('shop');
+    mkdirSync(join(place, 'blog'));
+    log('a', 'shop', [['10:00', '1', 'Bash', undefined, curl('demo', 'K-003')], ['11:00', '2', 'mcp__kanban__update_card', 'K-001'], ['12:00', '3', 'Bash', undefined, curl('$T', 'K-002')], ['13:00', '4', 'Bash', undefined, curl('blog', 'K-004')]]);
+    log('b', 'shop', [['14:00', '5', 'Bash', undefined, curl('demo', 'K-003')]]);
+    const { sessions } = await collected(['shop'], {}, null, { shop: [markOf('K-001', MADE)] });
+    // The work of ten o'clock went on to K-001, and a session with nothing else is work without a card. `blog` is a real neighbour: its own.
+    expect(rows(sessions)).toEqual(['shop 10h K-001 1', 'shop 11h K-001 1', 'shop 12h K-002 1', 'shop 14h - 1']);
+    expect(sessions.flatMap((s) => s.unplaced.map((u) => u.tokens))).toEqual([15]);
   });
 
   it('is found by the name of its folder or by the one that is given', () => {

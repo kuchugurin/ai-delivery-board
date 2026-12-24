@@ -133,7 +133,7 @@ with a filled example; nothing to install, no macros. A stage takes a date by th
 nobody has accepted, no Release.
 
 What it cannot do: stop someone who pastes over a cell, share the work between agents and read what they spent. That is what the
-board is for.
+board is for. When you get there, the button Excel above the board brings the tasks over.
 
 ## Settings
 

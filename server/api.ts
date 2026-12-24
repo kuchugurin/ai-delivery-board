@@ -33,6 +33,7 @@ import {
   REPORT_PARTS,
   ackJournal,
   createCard,
+  importCards,
   deleteCard,
   findCard,
   localIso,
@@ -256,6 +257,15 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     async (ctx) => {
       const b = await ctx.body();
       return cardReply(ctx, 201, write(by(ctx), { action: 'create', base: version(b, ctx.query) }, (w, gate) => createCard(w, b.card, now(), gate)));
+    },
+  ],
+  [
+    'POST',
+    new RegExp(`^${T}/import$`),
+    async (ctx) => {
+      const b = await ctx.body();
+      const { board } = write(by(ctx), { action: 'import', base: version(b, ctx.query) }, (w, gate) => importCards(w, b.cards, now(), gate));
+      return [201, await payload(ctx.store, ctx.options, ctx.args[0] ?? '', board)];
     },
   ],
   [

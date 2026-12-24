@@ -15,7 +15,10 @@ import { bucketName, bucketShort } from './scale';
 /** On paper there is room for the first of them. */
 const PRINTED = 30;
 
-/** The lines of the sheet, each with its part of what the subscription has cost: `real` of all the projects together is what the sheet says. */
+/** What a subscription also paid for: it is in no line of the work, so it is said apart. */
+export const outsideLine = (usd: number): { id: string; title: string; kind: 'usd'; value: number }[] => (usd > 0 ? [{ id: 'outside', title: t('Subscription, outside the projects', 'Подписка вне проектов'), kind: 'usd', value: usd }] : []);
+
+/** The lines of the sheet, each with its part of what the subscription has cost the projects. */
 export function myLines(book: Book, now: Spending, work: readonly BookWork[], project: string | null): WorkLine[] {
   const cards = new Map(book.projects.flatMap((p) => p.cards.map((c) => [`${p.name} ${c.id}`, c.title] as const)));
   const rates = new Map(now.money.programs.map((p) => [p.harness, p.fee === null ? null : p.work > 0 ? p.fee / p.work : 0]));
@@ -49,7 +52,7 @@ export function myReport(book: Book, now: Spending, work: readonly BookWork[], p
     id, title, columns: [named(head), ...money, share], rows: groupBy(now.rows, idOf).map((g) => [nameOf(g.id), ...cells(g.now), part(g.now)]), total: [together, ...cells(now.total), null], print: PRINTED,
   });
   const programs = now.money.programs;
-  const allFees = programs.some((p) => p.fee === null) ? null : programs.reduce((n, p) => n + (p.fee ?? 0), 0);
+  const allFees = programs.some((p) => p.fee === null) ? null : programs.reduce((n, p) => n + (p.fee ?? 0) + p.outside, 0);
   const accepted: Column = { id: 'accepted', title: t('Accepted', 'Принято'), kind: 'count', print: true };
   const outside = groupBy(now.rows.filter((r) => r.card === null), () => '')[0]?.now;
 
@@ -67,7 +70,10 @@ export function myReport(book: Book, now: Spending, work: readonly BookWork[], p
             named(t('Program', 'Программа')), { id: 'paid', title: t('Paid', 'Всего'), kind: 'usd' as const, print: true as const }, { id: 'fee', title: t('Subscription price', 'Цена подписки'), kind: 'usd' as const, print: true as const },
             { id: 'api', title: PAID_WORDS.api(), kind: 'usd' as const, print: true as const }, { id: 'work', title: PAID_WORDS.subscription(), kind: 'usd' as const, print: true as const }, { id: 'month', title: t('A month now', 'В месяц сейчас'), kind: 'usd' as const },
           ],
-          rows: programs.map((p) => [harnessTitle(p.harness), p.fee === null ? null : p.fee + p.api, p.fee, p.api, p.work, p.month]),
+          rows: [
+            ...programs.map((p) => [harnessTitle(p.harness), p.fee === null ? null : p.fee + p.api, p.fee, p.api, p.work, p.month]),
+            ...(now.money.outside > 0 ? [[t('Outside the projects', 'Вне проектов'), now.money.outside, now.money.outside, null, null, null]] : []),
+          ],
           total: [together, now.money.real, allFees, programs.reduce((n, p) => n + p.api, 0), programs.reduce((n, p) => n + p.work, 0), null], print: PRINTED,
         }]
       : []),
@@ -96,7 +102,7 @@ export function myReport(book: Book, now: Spending, work: readonly BookWork[], p
   const { price } = now;
   const bound = boundWords(now);
   // Of one project it is its part, and only if every line of it is known.
-  const real = project === null ? now.money.real : lines.some((x) => x.real === null) ? null : lines.reduce((n, x) => n + (x.real ?? 0), 0);
+  const real = project === null ? now.money.real && now.money.real - now.money.outside : lines.some((x) => x.real === null) ? null : lines.reduce((n, x) => n + (x.real ?? 0), 0);
   return {
     account: { id: 'this-computer', name: t('This computer', 'Этот компьютер') },
     lines,
@@ -111,6 +117,7 @@ export function myReport(book: Book, now: Spending, work: readonly BookWork[], p
         { id: 'subscription', title: PAID_WORDS.subscription(), kind: 'usd', value: now.total.usd - now.total.api },
         { id: 'api', title: PAID_WORDS.api(), kind: 'usd', value: now.total.api },
         { id: 'real', title: t('In money', 'Деньгами'), kind: 'usd', value: real },
+        ...(project === null ? outsideLine(now.money.outside) : []),
         { id: 'tokens', title: t('Tokens', 'Токены'), kind: 'count', value: now.total.tokens },
         { id: 'accepted', title: t('Tasks accepted', 'Принято задач'), kind: 'count', value: price.accepted },
         { id: 'each', title: t('Spend for one accepted', 'Расход на одну принятую'), kind: 'usd', value: price.each },

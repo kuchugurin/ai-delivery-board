@@ -5,18 +5,21 @@
 // in the folders where such work was done. Of any other work on this computer goes one number: how many tokens on which day, without a folder,
 // a name, a model or a price. With it the page can say how much of the work it knows about.
 //
-// `moved`: the cards of a local board now live on the server under the same numbers. What was spent on them goes too, also what only the
-// ledger of that board remembers.
+// A LOCAL BOARD THAT WAS BROUGHT TO THE SERVER. Its cards live there now under the same numbers, so what was spent on them goes too, also what
+// only the ledger of that board remembers. Nobody has to say that it has moved: the server names the marks of the first cards of a project
+// (mark.ts), and a board here with the same cards is that board. `moved` says it by hand.
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { BOARD_FILE } from '../../src/domain/board.ts';
 import { TOKEN_KINDS, USAGE_FILE, addTokens, totalTokens, validateLedger, zeroTokens } from '../../src/domain/economics.ts';
 import type { Billing, HarnessId, Tokens, UsageLedger } from '../../src/domain/economics.ts';
-import { split } from './attribute.ts';
+import { connectorName, isUnsaid, projectNamed, split } from './attribute.ts';
 import type { AttributedPart, SessionTrace, Touch } from './attribute.ts';
 import { keyOf, readLogs } from './logs.ts';
 import type { SourceReport } from './logs.ts';
+import { digest, markOf } from './mark.ts';
 import type { UsageSources } from './sources.ts';
 
 /** One hour of one model on one card. */
@@ -61,19 +64,68 @@ interface Seen {
   readonly parts: readonly AttributedPart[];
 }
 
-const see = (trace: SessionTrace): Seen => ({
+/** The local boards of this computer, found from the folders where agents have worked. */
+class LocalBoards {
+  readonly #over = new Map<string, string | null>();
+  readonly #beside = new Map<string, readonly string[]>();
+
+  /** The folder with a board in which this one lies. */
+  over(cwd: string): string | null {
+    if (cwd === '') return null;
+    const at = resolve(cwd);
+    const had = this.#over.get(at);
+    if (had !== undefined) return had;
+    const found = existsSync(join(at, BOARD_FILE)) ? at : dirname(at) === at ? null : this.over(dirname(at));
+    this.#over.set(at, found);
+    return found;
+  }
+
+  /** The folder of the project a session names: beside the one it works in, or inside the folder of all the projects. */
+  named(name: string, cwd: string): string | null {
+    if (cwd === '') return null;
+    const own = this.over(cwd);
+    const root = own === null ? resolve(cwd) : dirname(own);
+    let beside = this.#beside.get(root);
+    if (!beside) {
+      beside = existsSync(root) ? readdirSync(root, { withFileTypes: true }).flatMap((x) => (x.isFile() ? [] : [x.name])) : [];
+      this.#beside.set(root, beside);
+    }
+    const folder = projectNamed(name, beside);
+    return folder === null ? null : join(root, folder);
+  }
+
+  /** The marks of the cards of a board, also of those put away. */
+  marks(folder: string): ReadonlySet<string> {
+    try {
+      const board = JSON.parse(readFileSync(join(folder, BOARD_FILE), 'utf8')) as Record<string, unknown>;
+      const cards = ['cards', 'archive', 'trash'].flatMap((x) => (Array.isArray(board[x]) ? (board[x] as { id?: unknown; created_at?: unknown }[]) : []));
+      return new Set(cards.flatMap((c) => (typeof c?.id === 'string' && typeof c.created_at === 'string' ? [markOf(c.id, c.created_at)] : [])));
+    } catch {
+      return new Set(); // no board there, or it cannot be read
+    }
+  }
+}
+
+const see = (trace: SessionTrace, local: LocalBoards): Seen => ({
   key: keyOf(trace),
   harness: trace.harness,
   cwd: trace.cwd,
   ended_at: trace.ended_at,
   paid: trace.billing_hint,
-  parts: split(trace, (x: Touch) => ({ tenant: `${x.server ? 'server' : 'local'}:${x.tenant}`, card: x.card }), { tenant: '', card: null }, true),
+  parts: split(
+    trace,
+    (x: Touch) => {
+      if (x.server) return { tenant: `server:${x.tenant}`, card: x.card };
+      // A board that is not here was tried out on the way (attribute.ts). Of a folder without a board nobody can say that.
+      const strange = !isUnsaid(x.tenant) && local.over(trace.cwd) !== null && local.named(x.tenant, trace.cwd) === null;
+      return strange ? null : { tenant: `local:${x.tenant}`, card: x.card };
+    },
+    { tenant: '', card: null },
+    true,
+  ),
 });
 
-/** What the connector of a project is called: the page of the server makes the same name. */
-export const connectorName = (project: string): string => project.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'board';
 /** Not the session itself: nobody finds the log by it, and the same session is the same everywhere. */
-export const digest = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32);
 export const fingerprint = (key: string): string => `${key.split(':', 1)[0]}:${digest(key)}`;
 export const unplacedOf = (days: ReadonlyMap<string, number>): Unplaced[] => [...days].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, tokens]) => ({ day, tokens }));
 const plainPath = (path: string): string => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
@@ -83,23 +135,37 @@ export interface GatherOptions {
   readonly cachePath: string | null;
   /** The projects of the server this computer may send to. */
   readonly projects: readonly string[];
-  /** Folder of a local board -> the project its cards were brought to. */
+  /** Folder of a local board -> the project its cards were brought to, as the person has said. */
   readonly moved?: Readonly<Record<string, string>>;
+  /** Project -> the marks of its first cards, as the server names them. */
+  readonly marks?: Readonly<Record<string, readonly string[]>>;
 }
 export interface Gathered {
   readonly sessions: SentSession[];
   readonly reports: SourceReport[];
   /** Names that fit more than one project: their work is not sent, or it would go to the wrong one. */
   readonly unclear: string[];
+  /** Local boards whose cards live on the server now. */
+  readonly brought: readonly { readonly folder: string; readonly project: string }[];
 }
 
-export async function gather({ sources, cachePath, projects, moved = {} }: GatherOptions): Promise<Gathered> {
-  const { scanned, keys, reports } = await readLogs(sources, '', cachePath, 'server 1', see);
+export async function gather({ sources, cachePath, projects, moved = {}, marks = {} }: GatherOptions): Promise<Gathered> {
+  const here = new LocalBoards();
+  const { scanned, keys, reports } = await readLogs(sources, '', cachePath, 'server 2', (trace) => see(trace, here));
   const byName = new Map<string, string | null>();
   for (const project of projects) byName.set(connectorName(project), byName.has(connectorName(project)) ? null : project);
   const onServer = (name: string): string | null => byName.get(name) ?? null;
 
-  const boards = Object.entries(moved).filter(([, project]) => projects.includes(project)).map(([folder, project]) => ({ folder: resolve(folder), at: plainPath(folder), name: basename(resolve(folder)), project }));
+  const places = new Map(Object.entries(moved).map(([folder, project]) => [plainPath(folder), { folder: resolve(folder), project }]));
+  const local = new Map(scanned.flatMap((s) => [here.over(s.cwd), ...s.parts.flatMap((p) => (p.tenant.startsWith('local:') && !isUnsaid(p.tenant.slice(6)) ? [here.named(p.tenant.slice(6), s.cwd)] : []))]).flatMap((x) => (x === null ? [] : [[plainPath(x), x]])));
+  for (const [at, folder] of local) {
+    if (places.has(at)) continue;
+    const own = here.marks(folder);
+    // A card made elsewhere does not have the same number and the same moment, so one is enough.
+    const project = projects.find((p) => marks[p]?.some((m) => own.has(m)));
+    if (project !== undefined) places.set(at, { folder, project });
+  }
+  const boards = [...places].filter(([, x]) => projects.includes(x.project)).map(([at, x]) => ({ ...x, at, name: basename(x.folder) }));
   const boardAt = (cwd: string) => (cwd === '' ? undefined : boards.find((b) => plainPath(cwd) === b.at || plainPath(cwd).startsWith(b.at + sep)));
 
   // Where the work of a project is done: the folder of the last session that touched its cards, and what lies in it when it is a repository.
@@ -116,15 +182,14 @@ export async function gather({ sources, cachePath, projects, moved = {} }: Gathe
     const around = [...work].filter(([folder, w]) => here === folder || (w.whole && here.startsWith(folder + sep))).sort(([a], [b]) => b.length - a.length)[0];
     return around?.[1].project ?? boardAt(cwd)?.project ?? null;
   };
-  /** A card of a local board counts only when that board was brought here. An unknown name (`$t` in a script) is the board of the folder. */
-  const local = (name: string, cwd: string): string | null => {
-    const named = boards.find((b) => b.name === name);
-    if (named) return named.project;
-    const here = boardAt(cwd);
-    return here && (name === '' || !existsSync(join(dirname(here.folder), name))) ? here.project : null;
+  /** A card of a local board counts only when that board was brought here. When it is not said which board, it is the one of the folder. */
+  const localOne = (name: string, cwd: string): string | null => {
+    if (isUnsaid(name)) return boardAt(cwd)?.project ?? null;
+    const named = projectNamed(name, boards.map((b) => b.name));
+    return boards.find((b) => b.name === named)?.project ?? null;
   };
   const projectOf = (tenant: string, cwd: string): string | null =>
-    tenant === '' ? outside(cwd) : tenant.startsWith('server:') ? onServer(tenant.slice(7)) : local(tenant.slice(6), cwd);
+    tenant === '' ? outside(cwd) : tenant.startsWith('server:') ? onServer(tenant.slice(7)) : localOne(tenant.slice(6), cwd);
 
   const sessions: SentSession[] = [];
   const add = (s: Pick<Seen, 'key' | 'harness' | 'paid'>, parts: ReadonlyArray<Omit<AttributedPart, 'tenant' | 'hour'> & { project: string | null; hour?: string | undefined }>) => {
@@ -161,7 +226,7 @@ export async function gather({ sources, cachePath, projects, moved = {} }: Gathe
       add({ key: s.key, harness: s.harness, paid: s.billing_hint }, s.parts.map((p) => ({ ...p, project: board.project, hour })));
     }
   }
-  return { sessions, reports, unclear: [...byName].filter(([, project]) => project === null).map(([name]) => name) };
+  return { sessions, reports, unclear: [...byName].filter(([, project]) => project === null).map(([name]) => name), brought: boards.map(({ folder, project }) => ({ folder, project })) };
 }
 
 // ---------------------------------------------------------------------------------------------- the way to the server
@@ -206,7 +271,7 @@ export function serverOf(raw: string): string {
   return url.origin;
 }
 
-export type Places = { readonly projects: string[]; /** Only for a gateway: a team that works in one project. */ readonly teams?: Record<string, string> };
+export type Places = { readonly projects: string[]; /** The marks of the first cards of a project; a server from before does not name them. */ readonly marks?: Record<string, string[]>; /** Only for a gateway: a team that works in one project. */ readonly teams?: Record<string, string> };
 export const connect = (server: string, code: string, name: string): Promise<{ key: string; organisation: string }> => call(server, 'POST', '/costs/connect', null, { code, name });
 export const placesOf = (link: Pick<Link, 'server' | 'key'>): Promise<Places> => call(link.server, 'GET', '/costs/projects', link.key);
 export const projectsOf = async (link: Pick<Link, 'server' | 'key'>): Promise<string[]> => (await placesOf(link)).projects;

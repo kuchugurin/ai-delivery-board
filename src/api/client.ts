@@ -1,6 +1,6 @@
 // The board API client, the only way to the network in the app. The answer is either data or an `ApiError` with a sentence
 // for the screen and, when a write is refused, the fresh board from the file. Writes carry the session of the signed-in human.
-import type { AcceptMode, Board, Card, CardPatch, ShelfId, StageId, WipStage } from '../domain/board';
+import type { AcceptMode, Board, Card, CardPatch, ImportedCard, ShelfId, StageId, WipStage } from '../domain/board';
 import { lang, t } from '../i18n';
 import type { DeviceAnswer, NewDevice } from './device';
 import { askToSignIn, keepSession, sessionToken } from './session';
@@ -108,6 +108,7 @@ export const api = {
   board: (tenant: string) => request<BoardPayload>('GET', `${tenantPath(tenant)}/board`),
   createCard: (tenant: string, version: number, card: CardPatch) =>
     request<BoardPayload & { readonly card: Card }>('POST', `${tenantPath(tenant)}/cards`, { base_version: version, card }),
+  importCards: (tenant: string, version: number, cards: readonly ImportedCard[]) => request<BoardPayload>('POST', `${tenantPath(tenant)}/import`, { base_version: version, cards }),
   updateCard: (tenant: string, version: number, id: string, patch: CardPatch, reason?: string) =>
     request<BoardPayload>('PATCH', cardPath(tenant, id), { base_version: version, patch, reason }),
   moveCard: (tenant: string, version: number, id: string, stage: StageId, beforeId: string | null, reason?: string) =>

@@ -11,6 +11,7 @@ import { STAGES, acceptMode, isWipStage, stageCards } from '../domain/board';
 import type { Card, CardFields, StageId } from '../domain/board';
 import { t } from '../i18n';
 import { CanvasWorkspace } from '../workspace/CanvasWorkspace';
+import { BringCards } from './CardsFile';
 import { CardMenu } from './CardMenu';
 import type { CardMenuHandle, Place } from './CardMenu';
 import { KanbanCard, markStyle } from './KanbanCard';
@@ -192,7 +193,9 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
     const here = target !== null && target.refusal === null && drag !== null && rowOf(drag.card) === row ? target : null;
     return (
       <div className={styles.columnCards}>
-        {visible.length === 0 && here === null && group === null ? (
+        {board.cards.length === 0 && stage === 'inbox' && group === null && can.write ? (
+          <BringCards />
+        ) : visible.length === 0 && here === null && group === null ? (
           <p className={styles.columnEmpty}>{stageCards(board, stage).some((c) => c.id !== drag?.card.id) ? t('No cards match the filter', 'Под отбор карточек нет') : t('Empty', 'Пусто')}</p>
         ) : (
           visible.map((card) => (

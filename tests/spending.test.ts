@@ -115,8 +115,18 @@ describe('what the subscription costs', () => {
   });
 });
 
+it('the price of a subscription is divided by the tokens between the projects and the work outside them', () => {
+  // Ten days of December cost 100. In them 100 million tokens in the project and 300 outside; the other program and the days before do not count.
+  const parts = { shop: [board(), ledger(session(null, 100, '2026-12-15', 'subscription'))] as [Board, UsageLedger] };
+  const loose = [{ day: '2026-12-16', harness: 'claude-code', tokens: 300e6 }, { day: '2026-12-16', harness: 'codex', tokens: 900e6 }, { day: '2026-11-01', harness: 'claude-code', tokens: 900e6 }];
+  const { money } = spendingOf(book(parts, { loose, subscriptions: [{ harness: 'claude-code', history: [{ since: '2026-12-01', value: 310 }] }] }), { days: 10, project: null });
+  expect(money.programs.map((p) => [p.harness, p.fee, p.outside])).toEqual([['claude-code', 25, 75]]);
+  expect([money.outside, money.real]).toEqual([75, 100]);
+  expect(spendingOf(book(parts, { loose }), { days: 10, project: null }).money).toMatchObject({ outside: 0, real: null }); // no price, nothing is made up
+});
+
 it('the part of the work that is known counts the tokens outside the projects too', () => {
-  const b = book({ shop: [board(null), ledger(session('K-001', 6, '2026-12-05'), session(null, 2, '2026-12-05'))] }, { loose: [{ day: '2026-12-06', tokens: 2e6 }, { day: '2026-10-06', tokens: 50e6 }] });
+  const b = book({ shop: [board(null), ledger(session('K-001', 6, '2026-12-05'), session(null, 2, '2026-12-05'))] }, { loose: [{ day: '2026-12-06', harness: 'claude-code', tokens: 2e6 }, { day: '2026-10-06', harness: 'claude-code', tokens: 50e6 }] });
   expect(spendingOf(b, MONTH).bound).toEqual({ project: 0.8, task: 0.6 });
   expect(spendingOf(book({}), MONTH).bound).toBeNull();
 });
@@ -269,7 +279,7 @@ describe('the board on this computer', () => {
     expect(JSON.stringify(first)).not.toMatch(/secret|without/);
     await collectUsage(store, logs());
     expect(kept()).toEqual(first);
-    expect((await http(port, 'GET', '/api/spending')).data.spending.loose).toEqual([{ day: '2026-12-05', tokens: 300 }]);
+    expect((await http(port, 'GET', '/api/spending')).data.spending.loose).toEqual([{ day: '2026-12-05', harness: 'claude-code', tokens: 300 }]);
     expect(store.readUsage('shop').sessions).toHaveLength(1);
 
     // The folder has got a board: its work is counted there now, and once.

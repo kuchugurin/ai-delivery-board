@@ -13,7 +13,7 @@ import { ApiError, api } from '../api/client';
 import type { ActivityReport, BoardMeta, BoardPayload, CollectReport, EconomicsReport, GitView, Held, PullsReport } from '../api/client';
 import { t } from '../i18n';
 import { isReturn } from '../domain/board';
-import type { AcceptMode, Board, Card, CardFields, CardPatch, ShelfId, StageId, WipStage } from '../domain/board';
+import type { AcceptMode, Board, Card, CardFields, CardPatch, ImportedCard, ShelfId, StageId, WipStage } from '../domain/board';
 import { EVERYTHING } from './abilities';
 import type { Abilities } from './abilities';
 import { tally } from './digest';
@@ -55,7 +55,7 @@ function store(key: string, value: string): void {
 }
 
 /** A dialog over the board: archive, trash or push. */
-export type KanbanShelfView = ShelfId | 'push' | null;
+export type KanbanShelfView = ShelfId | 'push' | 'import' | null;
 
 export interface OperationResult {
   readonly ok: boolean;
@@ -128,6 +128,8 @@ export interface KanbanContextValue {
 
   readonly reload: () => void;
   /** Only the title is needed; the server fills in the rest. */
+  /** Cards from a file, all of them or none. */
+  readonly importCards: (cards: readonly ImportedCard[]) => Promise<OperationResult>;
   readonly createCard: (fields: CardPatch & Pick<CardFields, 'title'>) => Promise<OperationResult>;
   /** `reason` is needed when the patch sends the card back (isReturn). */
   readonly updateCard: (id: string, patch: CardPatch, reason?: string) => Promise<OperationResult>;
@@ -535,6 +537,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       openCardOf,
       projects,
       reload,
+      importCards: (cards) => write((v) => api.importCards(tenant, v, cards)),
       createCard: async (fields) => {
         let made: Card | undefined;
         const r = await write(async (v) => {

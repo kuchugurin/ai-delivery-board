@@ -1,5 +1,5 @@
 // Work outside the projects of the board. Of it the board keeps one number, how many tokens a session took and on which day it ended: with it "My costs"
-// can say which part of all the work it knows about. No folder, no name, no model.
+// can say which part of all the work it knows about, and which part of a subscription it took. No folder, no name, no model.
 import type { BoardDb } from '../db.ts';
 
 export interface LooseSession {
@@ -29,5 +29,8 @@ export function keepLoose(db: BoardDb, read: ReadonlySet<string>, sessions: read
   }
 }
 
-export const looseDays = (db: BoardDb): { day: string; tokens: number }[] =>
-  db.all('SELECT day, sum(tokens) AS tokens FROM usage_loose WHERE tenant_id = 1 GROUP BY day ORDER BY day').map((r) => ({ day: String(r.day), tokens: Number(r.tokens) }));
+/** By the day and the program: the key of a session begins with it. */
+export const looseDays = (db: BoardDb): { day: string; harness: string; tokens: number }[] =>
+  db
+    .all("SELECT day, substr(session, 1, instr(session, ':') - 1) AS harness, sum(tokens) AS tokens FROM usage_loose WHERE tenant_id = 1 GROUP BY 1, 2 ORDER BY 1, 2")
+    .map((r) => ({ day: String(r.day), harness: String(r.harness), tokens: Number(r.tokens) }));

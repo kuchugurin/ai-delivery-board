@@ -71,6 +71,12 @@ There are no roles: whoever has signed in on the page is the human.
 
 All of this changes only what you see, and only in this browser.
 
+## Cards and Excel
+
+The button **Excel** above the board takes the cards away as a table and brings them from one: from the [workbook](../../excel/ai-delivery-board-en.xlsx?raw=true),
+from a table of another board, or from your own. First you see every task of the file, where it will stand and why not where the file says; what is
+ticked becomes new cards. Nothing on the board changes, and a file accepts nothing. No table yet? "Empty table" in the same window gives one to fill in.
+
 ## Once a week
 
 - Archive what was released. Write one line in Retro: what to do differently.

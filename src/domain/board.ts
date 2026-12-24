@@ -94,6 +94,8 @@ export const LIMITS = {
   /** What was got on a criterion: "287 of 287". The rest belongs to the record and the documents. */
   result: 300,
   criteria: 50,
+  /** Cards that come from a file at once. */
+  imported: 300,
   owner: 100,
   line: 500,
   section: 120,
@@ -340,6 +342,8 @@ export interface CriterionPatch {
 }
 export type CardPatch = Partial<Omit<CardFields, 'criteria'>> & { criteria?: readonly CriterionPatch[]; stage?: StageId };
 export type CardInput = Partial<CardFields> & { stage?: StageId; source?: CardSource | null };
+/** See importCards. */
+export type ImportedCard = Omit<CardInput, 'fixes'> & { fixes?: string | number };
 
 /** Who writes: a human signed in on the board page, or an agent (any script) through the API. */
 export type Actor = 'human' | 'agent';
@@ -1155,6 +1159,32 @@ export function createCard(board: Board, data: unknown, now: string, gate: Gate 
   board.next_number += 1;
   appendToStage(board.cards, card, 'inbox');
   return card;
+}
+
+/**
+ * Cards from a file that a person has looked through, all of them or none. Each is a new card by the rules of a new card; one that says where
+ * it stands is moved there by the rules of a move. A file accepts nothing: that is done by a person, on the board. `fixes` can be the place of an
+ * earlier card in the same list, from 0: their numbers are given out here.
+ */
+export function importCards(board: Board, list: unknown, now: string, gate: Gate = AGENT_GATE): Card[] {
+  if (gate.actor !== 'human') throw humanOnly('Only a human brings cards from a file.', 'Карточки из файла загружает только человек.');
+  if (!Array.isArray(list) || list.length === 0 || list.length > LIMITS.imported) {
+    throw new Refusal('invalid_import', t(`From 1 to ${LIMITS.imported} cards at once.`, `За один раз - от 1 до ${LIMITS.imported} карточек.`), 400);
+  }
+  const made: Card[] = [];
+  for (const sent of list as unknown[]) {
+    const { stage = 'inbox', fixes, ...rest } = isObj(sent) ? sent : {};
+    const fields: Record<string, unknown> = { ...rest, ...(fixes === undefined ? {} : { fixes: typeof fixes === 'number' ? (made[fixes]?.id ?? String(fixes)) : fixes }) };
+    try {
+      if (isAccepted(stage as StageId)) throw new Refusal('import_accepted', t('A file cannot accept work.', 'Файл не может принять работу.'), 403);
+      const card = createCard(board, fields, now, gate);
+      made.push(stage === 'inbox' ? card : moveCard(board, card.id, stage, null, now, gate));
+    } catch (e) {
+      if (!(e instanceof Refusal) || typeof fields.title !== 'string') throw e;
+      throw new Refusal(e.code, `"${fields.title.slice(0, 80)}": ${e.message}`, e.status);
+    }
+  }
+  return made;
 }
 
 export function updateCard(board: Board, id: string, patch: unknown, now: string, gate: Gate = AGENT_GATE): Card {

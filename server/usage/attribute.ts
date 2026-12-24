@@ -7,8 +7,9 @@
 // the last card touched. A session that touched no card is "outside cards" of the project its folder belongs to.
 //
 // A touch is a write to a card through the connector (`mcp__kanban__move_card` with `card: K-NNN`) or the address
-// `/api/tenants/<project>/cards/K-NNN` in a tool call (curl, Invoke-RestMethod, fetch, whatever made it). A project that is
-// not a known tenant (`$t` in a script, a connector named just `kanban`) counts as the project of the folder.
+// `/api/tenants/<project>/cards/K-NNN` in a tool call (curl, Invoke-RestMethod, fetch, whatever made it). When the call does
+// not say which project (`$t` in a script, a connector named just `kanban`), it is the project of the folder. When it names one
+// that is not here, it was some other board, tried out on the way: it is no touch, and the work goes on to the next card.
 
 import { addTokens, zeroTokens } from '../../src/domain/economics.ts';
 import type { Billing, HarnessId, Tokens, UsagePart } from '../../src/domain/economics.ts';
@@ -72,6 +73,18 @@ export function touchOfTool(name: string, input: unknown): { tenant: string; car
   return m && typeof card === 'string' && /^K-\d{3,}$/.test(card) ? { tenant: m[1] ?? '', card, ...(there ? { server: true as const } : {}) } : null;
 }
 
+/** What the connector of a project is called: the page of the server makes the same name. */
+export const connectorName = (project: string): string => project.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'board';
+/** `$t` in a script, `<project>` in a text: only the folder tells which project it was. */
+export const isUnsaid = (tenant: string): boolean => tenant === '' || /[$%{}<>*:]/.test(tenant);
+/** Which of these projects is meant: by its own name, or by the one its connector has. */
+export function projectNamed(tenant: string, projects: Iterable<string>): string | null {
+  const all = [...projects];
+  if (all.includes(tenant)) return tenant;
+  const alike = tenant === connectorName(tenant) ? all.filter((p) => connectorName(p) === tenant) : [];
+  return alike.length === 1 ? (alike[0] ?? null) : null;
+}
+
 export interface AttributedPart extends UsagePart {
   readonly tenant: string;
   /** The hour of the answers, `2026-12-24T09:00:00Z`: only when it was asked for. */
@@ -131,13 +144,13 @@ export function split(trace: SessionTrace, targetOf: (touch: Touch) => Target | 
 
 /**
  * The same for the boards of this computer. `folderTenant` is the project of the session folder (`null` when the folder is
- * not a project with a board); `known` are the existing projects: a touch of any other name counts as the folder's project.
+ * not a project with a board); `known` are the existing projects: a touch of any other name is not a touch.
  * Cards on a server are counted there (send.ts), so a touch of one says nothing here.
  */
 export function attribute(trace: SessionTrace, folderTenant: string | null, known: ReadonlySet<string>): AttributedPart[] {
   const targetOf = (touch: Touch): Target | null => {
     if (touch.server) return null;
-    const tenant = known.has(touch.tenant) ? touch.tenant : folderTenant;
+    const tenant = isUnsaid(touch.tenant) ? folderTenant : projectNamed(touch.tenant, known);
     return tenant === null ? null : { tenant, card: touch.card };
   };
   return split(trace, targetOf, folderTenant === null ? null : { tenant: folderTenant, card: null });

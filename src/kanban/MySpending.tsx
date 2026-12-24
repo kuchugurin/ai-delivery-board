@@ -20,7 +20,7 @@ import { Info } from './CostsParts';
 import { table } from './CostsTable';
 import type { Column, TableLine } from './CostsTable';
 import { Badge, FATE, FateBadge, Read, paintOf, percent, toneOf } from './CostsTiles';
-import { SubscriptionPrice } from './SubscriptionPrice';
+import { SubscriptionPrices } from './SubscriptionPrice';
 import { PAID, changeColumn, changeOf, lengthOf, metricsOf, moneyColumns, sayOf, spending, valuesOf } from './measures';
 import type { Measure } from './measures';
 import { myReport } from './myReport';
@@ -93,8 +93,10 @@ interface MySpendingProps {
   readonly onTake: (get: ((format: Format) => Promise<Taken>) | null) => void;
   /** What is said beside the buttons of the tab. */
   readonly onSay: (words: string | null) => void;
+  /** Opens the window for the price of a subscription that nobody has written down; `null`: none is missing. */
+  readonly onMissing: (open: (() => void) | null) => void;
 }
-export function MySpending({ days, sheet, stamp, onCard, onTake, onSay }: MySpendingProps) {
+export function MySpending({ days, sheet, stamp, onCard, onTake, onSay, onMissing }: MySpendingProps) {
   const { book, setBook, trouble } = useBook(stamp);
   const [project, setProject] = useState<string | null>(null);
   const [measure, setMeasure] = useState<Measure>('usd');
@@ -112,6 +114,11 @@ export function MySpending({ days, sheet, stamp, onCard, onTake, onSay }: MySpen
     onTake(book && now && now.rows.length > 0 ? async () => myReport(book, now, (await api.spendingWork()).work, project) : null);
     return () => onTake(null);
   }, [onTake, book, now, project]);
+  const missing = now?.money.programs.find((p) => p.work > 0 && p.month === null) ?? null;
+  useEffect(() => {
+    onMissing(missing && (() => setFee(missing)));
+    return () => onMissing(null);
+  }, [onMissing, missing]);
   const choose = useCallback((name: string) => (setAt(null), setProject((was) => (was === name ? null : name))), []);
 
   if (!book || !now || !orders) return trouble ? <p className={styles.error}>{trouble}</p> : <CtbLoadingState label={t('Counting the spend…', 'Считаю расход…')} />;
@@ -196,7 +203,7 @@ export function MySpending({ days, sheet, stamp, onCard, onTake, onSay }: MySpen
   });
 
   const { programs, real } = now.money;
-  const money = programs.map((p): TableLine => {
+  const money: TableLine[] = programs.map((p) => {
     const [title, colour] = [harnessTitle(p.harness), colourIn(orders.programs, p.harness)];
     return {
       id: p.harness,
@@ -209,6 +216,16 @@ export function MySpending({ days, sheet, stamp, onCard, onTake, onSay }: MySpen
       open: () => setFee(p),
     };
   });
+  if (now.money.outside > 0)
+    money.push({
+      id: 'outside',
+      lead: <Badge icon="layers" paint={paintOf(null)} />,
+      title: t('Outside the projects', 'Вне проектов'),
+      values: { paid: now.money.outside, fee: now.money.outside, api: null, work: null, times: null },
+      size: 0,
+      paint: toneOf(null),
+      hint: t('The part of the subscriptions that went to work outside the projects of the board. Of that work only the tokens are known, so they divide the price', 'Часть подписок, которая ушла на работу вне проектов доски. О ней известны только токены, поэтому цена делится по ним'),
+    });
   const { price } = now;
   const priceLine = (id: string, title: string, usdNow: number | string | null, hint: string, fate?: Fate): TableLine => ({
     id,
@@ -263,14 +280,14 @@ export function MySpending({ days, sheet, stamp, onCard, onTake, onSay }: MySpen
             head: t('Program', 'Программа'),
             columns: [
               { id: 'paid', title: t('Paid', 'Всего'), wide: 74, say: formatUsdShort, adds: true, hint: t('The price of the subscription and the calculated API cost', 'Цена подписки и расчёт по API вместе') },
-              { id: 'fee', title: t('Subscription price', 'Цена подписки'), wide: 104, say: formatUsdShort, adds: true, hint: t('The part of the month that falls into this time', 'Часть месяца, которая приходится на это время') },
+              { id: 'fee', title: t('Subscription price', 'Цена подписки'), wide: 104, say: formatUsdShort, adds: true, hint: t('The part of the month that falls into this time, divided by the tokens between the projects and the rest of the work', 'Часть месяца, которая приходится на это время. Между проектами и остальной работой делится по токенам') },
               { id: 'api', title: PAID.api.title(), wide: 100, say: formatUsdShort, adds: true, hint: howPaid()[0]?.text ?? '' },
               { id: 'work', title: t('Estimate of work', 'Оценка работы'), wide: 96, say: formatUsdShort, adds: true, rank: 1, hint: `${PAID.subscription.title()}. ${howPaid()[1]?.text ?? ''}` },
               { id: 'times', title: t('Return', 'Отдача'), wide: 52, rank: 2, say: (n) => `x${n.toLocaleString(locale(), { maximumFractionDigits: 1 })}`, hint: t('How many times dearer the same work would be through the API', 'Во сколько раз та же работа дороже по API') },
             ],
             by: 'paid',
             lines: money,
-            total: real === null ? undefined : { paid: real, fee: programs.reduce((n, p) => n + (p.fee ?? 0), 0), api: programs.reduce((n, p) => n + p.api, 0), work: programs.reduce((n, p) => n + p.work, 0) },
+            total: real === null ? undefined : { paid: real, fee: programs.reduce((n, p) => n + (p.fee ?? 0) + p.outside, 0), api: programs.reduce((n, p) => n + p.api, 0), work: programs.reduce((n, p) => n + p.work, 0) },
           }),
           table({ id: 'price', title: t('An accepted task', 'Принятая задача'), about: [about, t(`${price.accepted} accepted`, `принято ${price.accepted}`)].filter(Boolean).join(', '), head: t('What', 'Что'), columns: [{ id: 'usd', title: t('Dollars', 'Доллары'), wide: 70, say: formatUsdShort }], by: 'kept', lines: prices }),
           table({ id: 'projects', title: t('Projects', 'Проекты'), head: t('Project', 'Проект'), columns: [usd, subscription, apiColumn, tokens, accepted, changeColumn()], by: measure === 'accepted' ? 'accepted' : by, lines: projects, total: project === null ? together : undefined }),
@@ -281,16 +298,11 @@ export function MySpending({ days, sheet, stamp, onCard, onTake, onSay }: MySpen
         ]}
       />
       {fee ? (
-        <SubscriptionPrice
-          title={harnessTitle(fee.harness)}
-          about={t('If you pay for this program by subscription: all its subscriptions together, for all the projects. From that day its work is an estimate and not an expense, unless the log of the agent says otherwise. If there is no subscription any more, write 0.', 'Если за программу вы платите подпиской: все её подписки вместе, на все проекты. С этого дня её работа считается оценкой, а не расходом, если журнал агента не говорит иного. Если подписки больше нет, поставьте 0.')}
-          month={fee.month}
-          past={fee.history.map((x) => ({ since: x.since, month: x.value }))}
+        <SubscriptionPrices
+          programs={programs.filter((p) => p.harness === fee.harness || p.work > 0 || p.history.length > 0).map((p) => ({ id: p.harness, title: harnessTitle(p.harness), month: p.month, past: p.history.map((x) => ({ since: x.since, month: x.value })) }))}
+          about={t('For what you pay by subscription: all the subscriptions to a program together, for all the projects. From that day its work is an estimate and not an expense, unless the log of the agent says otherwise. If there is no subscription any more, write 0.', 'За что вы платите подпиской: все подписки на программу вместе, на все проекты. С этого дня её работа считается оценкой, а не расходом, если журнал агента не говорит иного. Если подписки больше нет, поставьте 0.')}
           today={book.today}
-          onSave={async (month, since) => {
-            setBook((await api.setSubscription(fee.harness as HarnessId, month, since)).spending);
-            setFee(null);
-          }}
+          onSave={async (harness, month, since) => setBook((await api.setSubscription(harness as HarnessId, month, since)).spending)}
           onClose={() => setFee(null)}
         />
       ) : null}

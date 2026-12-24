@@ -16,7 +16,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { addTokens, TOKEN_KINDS, totalTokens, zeroTokens } from '../../src/domain/economics.ts';
 import type { Billing, HarnessId, Tokens } from '../../src/domain/economics.ts';
-import { SendProblem, digest, fingerprint, unplacedOf } from './send.ts';
+import { digest } from './mark.ts';
+import { SendProblem, fingerprint, unplacedOf } from './send.ts';
 import type { Link, SentHour, SentSession } from './send.ts';
 
 export interface Gateway {

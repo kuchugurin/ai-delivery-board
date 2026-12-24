@@ -1,7 +1,7 @@
 // Once an hour, by the means of the system: Task Scheduler on Windows, cron elsewhere. What runs is a copy of the program that was started
 // by the person, not whatever is the newest in npm that hour.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { home, shipped } from '../home.ts';
 
@@ -32,6 +32,15 @@ function install(): string {
   mkdirSync(program(), { recursive: true });
   for (const part of ['bin', 'dist-server', 'package.json']) cpSync(shipped(part), join(program(), part), { recursive: true });
   return cli;
+}
+
+const versionIn = (file: string): string => (JSON.parse(readFileSync(file, 'utf8')) as { version: string }).version;
+/** A newer program that is started by hand takes the place of the copy, or the two would count differently in turn. `true`: it did. */
+export function renew(): boolean {
+  const copy = join(program(), 'package.json');
+  if (!existsSync(copy) || versionIn(copy) === versionIn(shipped('package.json'))) return false;
+  install();
+  return true;
 }
 
 /** Returns what the person has to do by themselves, if anything. */

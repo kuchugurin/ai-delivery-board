@@ -36,29 +36,40 @@ export function Past({ lines }: { readonly lines: ReadonlyArray<{ readonly since
   );
 }
 
-interface SubscriptionPriceProps {
+/** A program that is paid by subscription. `month`: dollars as it is now; `null`: it was never written down. */
+export interface Subscribed {
+  readonly id: string;
   readonly title: string;
-  /** Whose subscriptions these are. */
-  readonly about: string;
-  /** Dollars a month as it is now; `null`: it was never written down. */
   readonly month: number | null;
   readonly past: ReadonlyArray<{ readonly since: string; readonly month: number }>;
+}
+interface SubscriptionPricesProps {
+  readonly programs: readonly Subscribed[];
+  /** Whose subscriptions these are. */
+  readonly about: string;
   readonly today: string;
-  /** `since`: `null` when the day was left alone. It throws an `Error` with a sentence for the person. */
-  readonly onSave: (month: number, since: string | null) => Promise<void>;
+  /** Once for every program whose price was changed. `since`: `null` when the day was left alone. It throws an `Error` with a sentence for the person. */
+  readonly onSave: (program: string, month: number, since: string | null) => Promise<void>;
+  /** Everything is written down, or the window was closed. */
   readonly onClose: () => void;
 }
-export function SubscriptionPrice({ title, about, month: now, past, today, onSave, onClose }: SubscriptionPriceProps) {
-  const [value, setValue] = useState(now === null ? '' : String(now));
+const numberIn = (text: string): number => (text.trim() === '' ? NaN : Number(text.replace(/[\s$]/g, '').replace(',', '.')));
+const isPrice = (n: number): boolean => n >= 0 && n <= 1e6;
+/** The prices of all the subscriptions in one window. */
+export function SubscriptionPrices({ programs, about, today, onSave, onClose }: SubscriptionPricesProps) {
+  const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
   const [since, setSince] = useState('');
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const month = value.trim() === '' ? NaN : Number(value.replace(/[\s$]/g, '').replace(',', '.'));
+  const textOf = (p: Subscribed): string => typed[p.id] ?? (p.month === null ? '' : String(p.month));
+  const touched = programs.filter((p) => typed[p.id] !== undefined && textOf(p).trim() !== '');
+  const changed = touched.filter((p) => numberIn(textOf(p)) !== p.month || since !== '');
   const save = async () => {
     setBusy(true);
     setTrouble(null);
     try {
-      await onSave(month, since === '' ? null : since);
+      for (const p of changed) await onSave(p.id, numberIn(textOf(p)), since === '' ? null : since);
+      onClose();
     } catch (e) {
       setTrouble((e as Error).message);
       setBusy(false);
@@ -67,19 +78,25 @@ export function SubscriptionPrice({ title, about, month: now, past, today, onSav
   return (
     <CtbDialog
       isOpen
-      title={t(`Subscription: ${title}`, `Подписка: ${title}`)}
+      title={t('What the subscriptions cost', 'Сколько стоят подписки')}
       onOpenChange={(open) => !open && onClose()}
       footer={
-        <CtbButton variant="primary" isDisabled={!(month >= 0 && month <= 1e6)} isLoading={busy} onPress={() => void save()}>
+        <CtbButton variant="primary" isDisabled={changed.length === 0 || !changed.every((p) => isPrice(numberIn(textOf(p))))} isLoading={busy} onPress={() => void save()}>
           {t('Save', 'Сохранить')}
         </CtbButton>
       }
     >
       <div className={styles.form} data-fee="">
         <p>{about}</p>
-        <CtbTextField label={t('Dollars a month', 'Долларов в месяц')} value={value} onChange={setValue} />
-        <Since value={since} onChange={setSince} today={today} first={past.length === 0} />
-        <Past lines={past.map((x) => ({ since: x.since, text: x.month === 0 ? t('no subscription', 'подписки нет') : t(`${formatUsdShort(x.month)} a month`, `${formatUsdShort(x.month)} в месяц`) }))} />
+        {programs.map((p) => (
+          <div key={p.id} className={styles.program}>
+            <CtbTextField label={t(`${p.title}, dollars a month`, `${p.title}, долларов в месяц`)} value={textOf(p)} onChange={(x) => setTyped((had) => ({ ...had, [p.id]: x }))} />
+            {p.past.length > 1 || (p.past[0]?.since ?? '') !== '' ? (
+              <Past lines={p.past.map((x) => ({ since: x.since, text: x.month === 0 ? t('no subscription', 'подписки нет') : t(`${formatUsdShort(x.month)} a month`, `${formatUsdShort(x.month)} в месяц`) }))} />
+            ) : null}
+          </div>
+        ))}
+        <Since value={since} onChange={setSince} today={today} first={(touched.length > 0 ? touched : programs).every((p) => p.past.length === 0)} />
         {trouble ? <p role="alert" data-trouble="">{trouble}</p> : null}
       </div>
     </CtbDialog>

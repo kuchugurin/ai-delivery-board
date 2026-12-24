@@ -136,6 +136,19 @@ describe('writing to the project file', () => {
     expect([r.status, r.data.error.code]).toEqual([422, 'wip_limit']);
   });
 
+  it('cards from a file: a human brings them all at once, and one refusal stops them all', async () => {
+    const cards = [{ title: 'a', criteria: [{ text: 'ok', done: false }], stage: 'build' }, { title: 'b', fixes: 0 }];
+    let r = await call('POST', `${t('alpha')}/import`, { cards });
+    expect([r.status, r.data.error.code]).toEqual([403, 'human_only']);
+    r = await human('POST', `${t('alpha')}/import`, { base_version: 0, cards: [...cards, { title: 'c', section: 'x'.repeat(41) }] });
+    expect([r.status, r.data.error.code]).toEqual([422, 'section_too_long']);
+    expect(r.data.board.cards).toEqual([]);
+    r = await human('POST', `${t('alpha')}/import`, { base_version: 0, cards });
+    expect([r.status, r.data.board.version, r.data.board.cards.map((c: { id: string; stage: string }) => `${c.id} ${c.stage}`).sort()]).toEqual([201, 1, ['K-001 build', 'K-002 inbox']]);
+    expect((await human('POST', `${t('alpha')}/import`, { base_version: 0, cards })).status).toBe(409);
+    expect((await call('GET', `${t('alpha')}/activity`)).data.activity.entries.filter((e: { action: string; refused: string | null }) => e.action === 'import' && !e.refused)).toHaveLength(1);
+  });
+
   it('a stale version is a 409, and the file is untouched', async () => {
     const created = await call('POST', `${t('alpha')}/cards`, { card: { title: 'x' } });
     const v = created.data.board.version;

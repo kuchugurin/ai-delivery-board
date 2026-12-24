@@ -258,6 +258,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `PATCH /api/tenants/<project>` | `{listed: true \| false}` | show the project in the picker or hide it; access does not change |
 | `GET /api/tenants/<project>/board` | | `{board, meta, git, claims}`; `claims` are the held cards: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<project>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
+| `POST /api/tenants/<project>/import` | `{cards: [{title, …, stage?, fixes?}]}` | 201 `{board, meta, git, claims}`; human only, up to 300 cards, all of them or none (see Cards and Excel) |
 | `PATCH /api/tenants/<project>/cards/<id>` | `{patch: {…fields, stage?}, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
 | `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
 | `POST …/cards/<id>/shelve` | `{shelf: "archive" \| "trash", reason?}` | `{…, card}` |
@@ -309,6 +310,22 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
   `curl --data-binary @card.json`.
 - The server answers only to `Host: 127.0.0.1:7771` or `localhost:7771`. It calls out in three cases: `git push`, started
   by a human, and two questions to GitHub: who can see a repository, and the state of its pull requests (section 9).
+
+### Cards and Excel
+
+The page makes and reads the file itself, in the browser; the server gets cards and not a file.
+
+- **Taken away** is what the board shows, with a filter only its cards: a sheet of tasks with the columns of the
+  [workbook](excel/ai-delivery-board-en.xlsx), and a sheet of returns when there were any. The spend is not in it.
+- **Read** is the table with the most known columns, on any sheet that is not hidden, in English or Russian and in any order. Only the title must be
+  there. Rows folded under a heading take it as their section. Values counted by a formula are not read, except the number, the title, the criteria, the
+  section and the stage.
+- **What a card has no place for** goes into its record: who does it, how it is checked, what was got, your own columns.
+- **A task becomes a new card** by the rules of a new card, and is moved to the stage of the file by the rules of a move. Where they say no, it stays in
+  Inbox. Nothing is accepted by a file: a task that is accepted in it comes to Inbox, and only if you tick it. The marks of checked criteria do not come along.
+- **What is on the board does not change.** A task is known by its title, or by `source`: the name of the file and the number in it, unless the file
+  says another source. A known one is not ticked.
+- In `POST …/import`, `fixes` is the id of a card or the place of an earlier card in the same list, from 0.
 
 ## 8. The task record
 
@@ -405,6 +422,9 @@ An agent touches a card when it takes it, writes to it or leaves it through the 
 comes before the report about it. What is spent after the last touch goes to the last card. A session that touched no
 card counts as spend outside cards. This is a heuristic; it is most precise when the agent reports every step.
 
+A board that is named and is not here (a trial one, somebody else's) is not touched: the work goes on to the next card of a board that is. When
+the name is not said (`$PROJECT`, `<project>`), it is the board of the folder.
+
 ### `board/usage.json`
 
 The form is [`usage.schema.json`](usage.schema.json): `{schema: 1, updated_at, sessions}`, a session is
@@ -464,7 +484,7 @@ entered Release, `null` if it is not accepted; `saved` is the forecast it keeps,
 ### My costs
 
 The sheet of all the projects of this computer. `GET /api/spending` returns `{spending}`: `today`, `projects`, `cards` and `rows` of all the
-projects (`rows` are the `days` above with the name of the project), `loose` (tokens outside the projects by day), `subscriptions`
+projects (`rows` are the `days` above with the name of the project), `loose` (`{day, harness, tokens}` outside the projects), `subscriptions`
 (`{harness, history: [{since, value}]}`, the last first; `since: ""` is always) and `unread`, the projects whose spend cannot be read. The page counts from it:
 
 - **Spend per accepted task**: all the spend of the time divided by the number of different tasks accepted in it. With fewer than 5 of them
@@ -472,6 +492,7 @@ projects (`rows` are the `days` above with the name of the project), `loose` (to
   are of the accepted tasks themselves, with all they have cost since their start.
 - **Bound**: which part of all the tokens belongs to a project, and which to a task. Tokens outside the projects are in the whole.
 - **Price of a subscription** for a time: every day costs a month divided by its days, from the day named or from the first work.
+  The projects and the work outside them share it by tokens, for each month and price apart. The part that went outside is a line of its own.
 
 `PUT /api/subscriptions` with `{harness, month_usd, since?}` writes the price down and returns the same; a human only. A day that has a price
 keeps it, so `since` earlier than today is accepted only where there was none: otherwise `409 price_of_the_past`.
@@ -497,7 +518,7 @@ What FOCUS says here, and what it cannot say:
 - `BilledCost` is always 0. The board sends no invoices, and by the rules of the format an estimate does not go there; load the invoice of the
   provider beside this file, and nothing is counted twice.
 - `ListCost` is the tokens by the API price of their day, also for work by subscription. `EffectiveCost` is money: the same for work paid by the
-  token, a part of the price of the subscription for the rest. The format wants it equal to `BilledCost` where nothing covers the charge;
+  token, a part of the price of the subscription for the rest; what the subscription paid for outside the projects is not in the file. The format wants it equal to `BilledCost` where nothing covers the charge;
   without an invoice it cannot be, so every line has `x_CostSource` "Estimated, not invoiced".
 - Work of a model without a price has an empty price, `x_ListCostKnown` "false" and its tokens in `x_Tokens`.
 - The project is `SubAccountId`, the task and the program are in `Tags`. Titles of tasks are not in this file.
@@ -517,8 +538,9 @@ ends it.
 - **Of any other work** goes one number, how many tokens on which day, with the fingerprint of the session and the agent program: no project, no
   folder, no name, no model, no price. From it the page knows which part of the work it counts.
 - A session that is sent again replaces itself. Work in one session is split by the hour, not by the day it ended.
-- Cards that were moved to the server from a local board take their spend along with `--moved <folder>`, or `--moved <folder>=<project>`
-  when the project has another name there.
+- Cards that were moved to the server from a local board take their spend along, and nobody has to say so. The server gives marks of the first
+  20 cards of a project (SHA-256 of the number and the moment the card was made, 32 characters); the program compares them with the boards in the
+  folders where agents worked, and one equal mark is enough. `--moved <folder>` or `--moved <folder>=<project>` says it by hand.
 - Touches through `onmyok-<project>` never count for a board on this computer, and the other way round.
 
 The address is HTTPS, or this computer. The key is in `config/costs.json`; it can add numbers and read the names of the projects, nothing

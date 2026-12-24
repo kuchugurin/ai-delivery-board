@@ -22,6 +22,7 @@ type ActivityView = 'cards' | 'refused' | 'log';
 // Russian uses nouns: a past tense would guess the gender of the reader, and a refused step was never done.
 const verbs = (): Record<string, string> => ({
   create: t('created', 'новая карточка'),
+  import: t('brought cards from a file', 'карточки из файла'),
   update: t('edited', 'правка'),
   move: t('moved', 'перенос'),
   reorder: t('changed the order', 'смена порядка'),

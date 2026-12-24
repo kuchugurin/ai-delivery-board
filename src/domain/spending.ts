@@ -30,8 +30,8 @@ export interface Book {
   readonly projects: readonly { readonly name: string; readonly days: readonly DaySpend[]; readonly cards: readonly BookCard[] }[];
   /** Projects whose board or ledger cannot be read. */
   readonly unread: readonly { readonly name: string; readonly why: string }[];
-  /** Tokens of the work outside the projects of the board: only how many on which day. */
-  readonly loose: readonly { readonly day: string; readonly tokens: number }[];
+  /** Tokens of the work outside the projects of the board: only how many on which day, by which program. */
+  readonly loose: readonly { readonly day: string; readonly harness: string; readonly tokens: number }[];
   /** Dollars a month. */
   readonly subscriptions: readonly { readonly harness: HarnessId; readonly history: History<number> }[];
   /** How models are called. */
@@ -81,8 +81,10 @@ export interface TaskLine {
 /** What one agent program has cost, the three kinds of money apart. */
 export interface Program {
   readonly harness: HarnessId;
-  /** Price of the subscription: what the days of this time have cost. `null`: on some day of the work by subscription there is no price. */
+  /** Price of the subscription: what the days of this time have cost, without `outside`. `null`: on some day of the work by subscription there is no price. */
   readonly fee: number | null;
+  /** The part of that price which the work outside the projects took. Of that work only tokens are known, so tokens divide it. */
+  readonly outside: number;
   /** Calculated API cost. */
   readonly api: number;
   /** Estimate of the work by subscription. */
@@ -116,8 +118,8 @@ export interface Spending {
     readonly usual: number | null;
     readonly accepted: number;
   };
-  /** Always of all the projects: a subscription is one for them. `real`: `null` while a price is missing. */
-  readonly money: { readonly programs: readonly Program[]; readonly real: number | null };
+  /** Always of all the projects: a subscription is one for them. `real`: all that was paid, also for the work outside them; `null` while a price is missing. */
+  readonly money: { readonly programs: readonly Program[]; readonly real: number | null; readonly outside: number };
   /** The parts of all the tokens that have a project and a card; `null`: there were none, or a project is chosen. */
   readonly bound: { readonly project: number; readonly task: number } | null;
 }
@@ -161,7 +163,10 @@ function programsOf(book: Book, rows: readonly Row[], from: string, to: string):
     const month = onDay(history, book.today)?.value ?? null;
     if (fee === 0 && tokens === 0 && !month) return [];
     const hole = now.some((r) => r.billing === 'subscription' && onDay(history, r.day) === undefined);
-    return [{ harness, fee: hole ? null : fee, api, work: usd - api, tokens, month, history }];
+    const inside = now.reduce((n, r) => n + (r.billing === 'subscription' ? r.tokens : 0), 0);
+    const elsewhere = book.loose.reduce((n, x) => n + (x.harness === harness && since !== undefined && x.day >= since && x.day >= from && x.day <= to ? x.tokens : 0), 0);
+    const outside = hole || elsewhere === 0 ? 0 : (fee * elsewhere) / (inside + elsewhere);
+    return [{ harness, fee: hole ? null : fee - outside, outside, api, work: usd - api, tokens, month, history }];
   }).sort((a, b) => b.work + b.api - a.work - a.api || b.tokens - a.tokens);
 }
 
@@ -226,7 +231,7 @@ export function spendingOf(book: Book, { days, project }: { readonly days: numbe
       .sort((a, b) => b.now.usd - a.now.usd || b.now.tokens - a.now.tokens),
     tasks,
     price: { each: mine.length < FEW ? null : total.usd / mine.length, waiting: on('waiting'), open: on('open'), mean: costs.length > 0 ? costs.reduce((a, b) => a + b, 0) / costs.length : null, usual: total.usual, accepted: mine.length },
-    money: { programs, real: programs.some((p) => p.fee === null) ? null : programs.reduce((n, p) => n + (p.fee ?? 0) + p.api, 0) },
+    money: { programs, real: programs.some((p) => p.fee === null) ? null : programs.reduce((n, p) => n + (p.fee ?? 0) + p.outside + p.api, 0), outside: programs.reduce((n, p) => n + p.outside, 0) },
     bound: project !== null || everything === 0 ? null : { project: sumsOf(now).tokens / everything, task: sumsOf(now.filter((r) => r.card !== null)).tokens / everything },
   };
 }

@@ -15,6 +15,10 @@ export interface Column {
   readonly kind: Kind;
   /** Also on paper, where there is less room. */
   readonly print?: true;
+  /** In a workbook: long texts go into lines in a column of this width. */
+  readonly wide?: number;
+  /** In a workbook: what a cell is chosen from. */
+  readonly choices?: readonly string[];
 }
 export interface Table {
   readonly id: string;

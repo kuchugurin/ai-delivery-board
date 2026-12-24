@@ -12,6 +12,11 @@
     color: var(--semantic-color-status-danger-fg);
   }
 
+  .program {
+    display: grid;
+    gap: var(--space-75);
+  }
+
   .past {
     display: grid;
     gap: var(--space-75);

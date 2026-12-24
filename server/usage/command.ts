@@ -9,7 +9,7 @@ import { home } from '../home.ts';
 import { writeJson } from '../write-json.ts';
 import { firstHour, gatewayAt, placeAll, readGateway, tryGateway } from './gateway.ts';
 import type { GatewayLink } from './gateway.ts';
-import { everyHour, notAnyMore } from './schedule.ts';
+import { everyHour, notAnyMore, renew } from './schedule.ts';
 import { connect, forget, gather, leave, movedOf, placesOf, projectsOf, send, SendProblem, serverOf } from './send.ts';
 import type { Link, SentSession } from './send.ts';
 import { defaultSources } from './sources.ts';
@@ -28,8 +28,8 @@ export const COSTS_HELP = (run: string): string => `Usage: ${run} costs [address
   costs --stop             do not send any more, and forget the server
 
   --once                   when connecting: do not repeat it every hour
-  --moved <folder>         the cards of the local board of this folder were brought to the server with their numbers:
-                           what was spent on them goes too. If the project has another name there: --moved <folder>=<project>
+  --moved <folder>         a local board whose cards were brought to the server is found by itself, and what was spent on them
+                           goes too. If it was not found, name its folder: --moved <folder>, or --moved <folder>=<project>
 
 What goes out: which card, which model, how many tokens, in which hour, and the name of this computer. The logs stay here.
 
@@ -90,9 +90,11 @@ function pairs(raw: readonly string[]): Record<string, string> {
 }
 
 async function sendComputer(link: Link, dry: boolean): Promise<void> {
-  const { sessions, reports, unclear } = await gather({ sources: defaultSources(), cachePath: FILES.logs(), projects: await projectsOf(link), moved: link.moved });
+  const { projects, marks } = await placesOf(link);
+  const { sessions, reports, unclear, brought } = await gather({ sources: defaultSources(), cachePath: FILES.logs(), projects, marks, moved: link.moved });
   for (const r of reports) if (r.error) console.warn(`${harnessTitle(r.harness)}: not everything was read: ${r.error}`);
   for (const name of unclear) console.warn(`Two projects are both called "${name}" by agents. Their costs are not sent.`);
+  for (const x of brought) console.log(`${x.project}: this board used to be in ${x.folder}. The work done there counts too.`);
   console.log(table(sessions, 'Nothing yet: no agent on this computer has worked on cards of that server.'));
   if (dry) return console.log('Nothing was sent.');
   const { sent } = await send(link, sessions, FILES.sent(), (path, data) => writeJson(path, data));
@@ -170,6 +172,7 @@ export async function costs(argv: readonly string[], run: string): Promise<void>
   const dry = values.dry === true;
   for (const go of [link && (() => sendComputer(link as Link, dry)), gateway && (() => sendGateway(gateway as GatewayLink, dry))]) if (go) await go().catch((e: unknown) => troubles.push(e));
   if (code !== undefined && !values.once) console.log(everyHour() ?? `From now on it is sent every hour. To stop: ${run} costs --stop`);
+  else if (!dry && renew()) console.log('The program that sends every hour is of this version now.');
   if (troubles.length > 1) console.error((troubles[0] as Error).message);
   if (troubles.length > 0) throw troubles.at(-1);
 }

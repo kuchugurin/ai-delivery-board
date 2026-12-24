@@ -18,6 +18,7 @@ import { CardMenu } from './CardMenu';
 import type { CardMenuHandle } from './CardMenu';
 import { moneyPhrase } from './EconomicsBlock';
 import { dataClassTitle, formatDate, markStyle, trackTitle } from './KanbanCard';
+import { BringCards } from './CardsFile';
 import { useKanban } from './KanbanProvider';
 import { readClosed, readWidths, trackOf, writeClosed, writeWidths } from './widths';
 import type { Widths } from './widths';
@@ -199,7 +200,7 @@ function headOf(g: Group, closed: boolean): CtbTableRowData {
 }
 
 export function KanbanRegister() {
-  const { board, visibleCards, openDialog, economics, view, filter } = useKanban();
+  const { board, visibleCards, openDialog, economics, view, filter, can } = useKanban();
   const menu = useRef<CardMenuHandle>(null);
   const openMenu = useCallback((card: Card, anchor: Element) => menu.current?.open(card, anchor), []);
   const [widths, setWidths] = useState<Widths | null>(readWidths);
@@ -285,6 +286,7 @@ export function KanbanRegister() {
                 ? t('A new card starts in Inbox.', 'Новая карточка заводится в Inbox.')
                 : t('Reset the filter to see everything.', 'Сбросьте отбор, чтобы увидеть всё.')
             }
+            action={board.cards.length === 0 && can.write ? <BringCards /> : undefined}
           />
         }
       />

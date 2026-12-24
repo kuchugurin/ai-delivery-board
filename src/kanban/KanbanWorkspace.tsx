@@ -1,7 +1,10 @@
 // The workspace: tabs over the same work, with the archive, the trash and push as dialogs on top. The card window lives in
 // the window layer of the shell (App).
+import { useState } from 'react';
 import { CtbButton, CtbErrorState, CtbLoadingState, CtbTabs } from '../design-system';
 import { t } from '../i18n';
+import { CardsFileMenu } from './CardsFile';
+import { ImportDialog } from './ImportDialog';
 import { KanbanActivity } from './KanbanActivity';
 import { KanbanBoard } from './KanbanBoard';
 import { KanbanEconomics } from './KanbanEconomics';
@@ -19,6 +22,8 @@ import styles from './Kanban.module.css';
 export function KanbanWorkspace() {
   const { status, loadError, board, tab, setTab, reload, shelfView, shelfQuery, unseenActivity, can } = useKanban();
   const zoom = useZoom();
+  /** The button whose menu is open. */
+  const [excel, setExcel] = useState<Element | null>(null);
 
   if (status === 'loading' && board === null) {
     return (
@@ -56,11 +61,13 @@ export function KanbanWorkspace() {
         ]}
         selectedKey={tab}
         onSelectionChange={(id) => setTab(id as KanbanTab)}
-        end={<ViewBar zoom={zoom} />}
+        end={<ViewBar zoom={zoom} onExcel={setExcel} />}
         panels={{ board: <KanbanBoard zoom={zoom.value} viewportRef={zoom.viewportRef} />, register: <KanbanRegister />, economics: <KanbanEconomics />, activity: <KanbanActivity /> }}
       />
       {shelfView === 'archive' || shelfView === 'trash' ? <ShelfDialog key={`${shelfView}:${shelfQuery}`} shelf={shelfView} /> : null}
       {shelfView === 'push' ? <PushDialog /> : null}
+      <CardsFileMenu anchor={excel} onClose={() => setExcel(null)} />
+      {shelfView === 'import' ? <ImportDialog /> : null}
       <ReturnDialog />
       <Notice />
     </>

@@ -133,9 +133,18 @@ describe('splitting a session between cards', () => {
     expect(attribute(trace([use('1', 'opus', 5)]), null, known)).toEqual([]);
   });
 
-  it('a touch of another project goes to its ledger; an unknown name in the address means the folder project', () => {
+  it('a touch of another project goes to its ledger; a name that is not said means the folder project, and a board that is not here is no touch', () => {
     const parts = attribute(trace([use('1', 'opus', 1), touch('2', 'K-009', 'beta'), use('3', 'opus', 2), touch('4', 'K-001', '$t')]), 'alpha', known);
     expect(sums(parts)).toEqual({ 'beta/K-009/opus': 1, 'alpha/K-001/opus': 2 });
+    const tried = trace([use('1', 'opus', 1), touch('2', 'K-009', 'demo'), use('3', 'opus', 2), touch('4', 'K-001', 'alpha')]);
+    expect(sums(attribute(tried, 'alpha', known))).toEqual({ 'alpha/K-001/opus': 3 });
+    expect(sums(attribute(trace([use('1', 'opus', 1), touch('2', 'K-009', 'demo')]), 'alpha', known))).toEqual({ 'alpha/null/opus': 1 });
+  });
+
+  it('a connector is named after its project in its own way', () => {
+    const names = new Set(['alpha', 'My Shop', 'One two', 'one-two']);
+    expect(sums(attribute(trace([use('1', 'opus', 1), touch('2', 'K-002', 'my-shop')]), 'alpha', names))).toEqual({ 'My Shop/K-002/opus': 1 });
+    expect(sums(attribute(trace([use('1', 'opus', 1), touch('2', 'K-002', 'one-two')]), 'alpha', names))).toEqual({ 'one-two/K-002/opus': 1 });
   });
 
   it('models and costs add up separately; an unknown cost is a part of its own and leaves the known money alone', () => {

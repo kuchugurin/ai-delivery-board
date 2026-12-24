@@ -77,6 +77,8 @@ export function KanbanEconomics() {
   const [prices, setPrices] = useState(false);
   const [take, setTake] = useState<{ readonly get: (format: Format) => Promise<Taken> } | null>(null);
   const onTake = useCallback((get: ((format: Format) => Promise<Taken>) | null) => setTake(get && { get }), []);
+  const [missing, setMissing] = useState<{ readonly open: () => void } | null>(null);
+  const onMissing = useCallback((open: (() => void) | null) => setMissing(open && { open }), []);
   // One layout for all the projects: what stands where is a habit of the eye.
   const sheet = useSheet('costs', COSTS_SHEET);
   const mySheet = useSheet('my-costs', MY_SHEET);
@@ -131,6 +133,12 @@ export function KanbanEconomics() {
             {said ?? <Age at={economics.ledger_updated_at} />}
             {said === null && about !== null ? `. ${about}` : null}
           </span>
+          {view === 'mine' && missing ? (
+            <CtbButton variant="primary" size="sm" onPress={missing.open} data-kanban-missing-fee="">
+              <CtbIcon name="coins" size="sm" />
+              {t('Write the price of the subscription', 'Вписать цену подписки')}
+            </CtbButton>
+          ) : null}
           {can.folder ? (
             <CtbButton variant="secondary" size="sm" isLoading={collecting} onPress={() => void collect()} data-kanban-collect="">
               <CtbIcon name="inbox" size="sm" />
@@ -149,7 +157,7 @@ export function KanbanEconomics() {
         {failed ? <p className={styles.error}>{failed}</p> : null}
         {economicsError ? <p className={styles.error}>{economicsError}</p> : null}
         <div className={styles.view}>
-          {view === 'mine' ? <MySpending days={days} sheet={mySheet} stamp={economics} onCard={openCardOf} onTake={onTake} onSay={setAbout} /> : null}
+          {view === 'mine' ? <MySpending days={days} sheet={mySheet} stamp={economics} onCard={openCardOf} onTake={onTake} onSay={setAbout} onMissing={onMissing} /> : null}
           {view === 'overview' ? <CostsOverview report={economics} agent={agent} sheet={sheet} onPick={setPicked} /> : null}
           {view === 'cards' ? <CostsCards report={economics} agent={agent} /> : null}
           {view === 'returns' ? <CostsReturns report={economics} /> : null}

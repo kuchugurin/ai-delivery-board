@@ -9,6 +9,25 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## 0.8.0
+
+**What you need to do**: if this computer sends costs to a server, run `npx ai-delivery-board@latest costs` once: the hourly program renews itself and counts
+the past anew by the corrected rules.
+
+**What is new**
+
+- **Cards from Excel and back.** The button Excel above the board brings tasks from the workbook of the board, from a table of another board or from your own:
+  you see every task and where it will stand, and tick what you want. The same button takes the cards away. What is on the board is not changed, and a file
+  accepts nothing.
+- **A board that has moved to a server is found by itself**: its past spend goes along without `--moved`.
+
+**What is fixed**
+
+- Work on a board that is not here, such as a trial one, no longer lands on your cards with the same numbers.
+- The price of a subscription is shared by tokens between your projects and all the other work of the program. Before, the projects carried all of it, also
+  when most of the work was elsewhere. What went outside is a line of its own.
+- The prices of all your subscriptions are written down in one window.
+
 ## 0.7.0
 
 **What you need to do**: nothing.
