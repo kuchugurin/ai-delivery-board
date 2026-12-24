@@ -15,12 +15,13 @@
 //
 // WHAT IT DOES NOT STOP: a program under the same OS account that replaces the file and makes the board restart. The file is read
 // only at the start, and every change is said in the terminal. See SECURITY.md.
-import { createHash, createHmac, createPublicKey, randomBytes, scrypt, timingSafeEqual, verify } from 'node:crypto';
-import type { KeyObject } from 'node:crypto';
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Refusal } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import { home } from './home.ts';
+import { answered, bytes, keyOf, newDevice, questionIn, refused } from './webauthn.ts';
+import type { Site } from './webauthn.ts';
 import { writeJson } from './write-json.ts';
 
 /** WebAuthn knows sites by name, and an address like 127.0.0.1 is not one. */
@@ -61,25 +62,10 @@ export const defaultSignInPath = (): string => process.env.KANBAN_SIGN_IN ?? hom
 const NONE: Saved = { password: null, devices: [] };
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const allText = (v: unknown, ...keys: string[]) => isObj(v) && keys.every((k) => typeof v[k] === 'string');
-const sha256 = (b: Buffer | string) => createHash('sha256').update(b).digest();
-const bytes = (v: unknown): Buffer => Buffer.from(typeof v === 'string' ? v : '', 'base64url');
+const siteOf = (origin: string): Site => ({ host: DEVICE_HOST, origin });
 
 const hashOf = (password: string, salt: Buffer) =>
   new Promise<Buffer>((done, fail) => scrypt(password.normalize('NFKC'), salt, HASH, COST, (e, key) => (e ? fail(e) : done(key))));
-
-const refused = () => new Refusal('device_refused', t('The device did not confirm that it is you. Try again or use another way.', 'Устройство не подтвердило, что это вы. Попробуйте ещё раз или войдите другим способом.'), 401);
-
-/** The three kinds of keys the page asks for: ES256, RS256, EdDSA. */
-function keyOf(der: Buffer): KeyObject | null {
-  try {
-    const key = createPublicKey({ key: der, format: 'der', type: 'spki' });
-    const { namedCurve, modulusLength } = key.asymmetricKeyDetails ?? {};
-    const fits = key.asymmetricKeyType === 'ed25519' || (key.asymmetricKeyType === 'ec' && namedCurve === 'prime256v1') || (key.asymmetricKeyType === 'rsa' && (modulusLength ?? 0) >= 2048);
-    return fits ? key : null;
-  } catch {
-    return null;
-  }
-}
 
 export class SignInMethods {
   readonly #path: string | null;
@@ -195,30 +181,16 @@ export class SignInMethods {
     this.#used.set(bytes(challenge).toString('base64url'), this.#now() + CHALLENGE_MS);
   }
 
-  /** The answer is to our question, from our page, and the device has checked the human. Returns what follows the header. */
-  #confirmed(type: 'webauthn.create' | 'webauthn.get', client: Buffer, authenticator: Buffer, origin: string): { count: number; rest: Buffer; attested: boolean; challenge: string } {
-    let said: unknown;
-    try {
-      said = JSON.parse(client.toString('utf8'));
-    } catch {
-      throw refused();
-    }
-    if (!isObj(said) || said.type !== type || said.origin !== origin || said.crossOrigin === true || typeof said.challenge !== 'string') throw refused();
-    if (this.#goodUntil(said.challenge) === 0) throw refused();
-    if (authenticator.length < 37 || !authenticator.subarray(0, 32).equals(sha256(DEVICE_HOST))) throw refused();
-    const flags = authenticator[32];
-    const [present, checked] = [0x01, 0x04];
-    if ((flags & present) === 0 || (flags & checked) === 0) throw refused();
-    return { count: authenticator.readUInt32BE(33), rest: authenticator.subarray(37), attested: (flags & 0x40) !== 0, challenge: said.challenge };
+  /** The question that was answered, if it is ours and still good. */
+  #question(given: unknown): string {
+    const challenge = questionIn(given);
+    if (this.#goodUntil(challenge) === 0) throw refused();
+    return challenge;
   }
 
   addDevice(given: unknown, origin: string): void {
-    const d = isObj(given) ? given : {};
-    const { count, rest, attested, challenge } = this.#confirmed('webauthn.create', bytes(d.client_data), bytes(d.authenticator_data), origin);
-    // After the header: 16 bytes of the model, 2 of the length, the id.
-    const id = attested && rest.length > 18 ? rest.subarray(18, 18 + rest.readUInt16BE(16)).toString('base64url') : '';
-    const key = bytes(d.public_key);
-    if (id === '' || id !== d.id || keyOf(key) === null) throw refused();
+    const challenge = this.#question(given);
+    const { id, key, count } = newDevice(given, siteOf(origin));
     this.#spend(challenge);
     const others = this.#saved.devices.filter((x) => x.id !== id);
     if (others.length >= MAX_DEVICES) throw new Refusal('too_many_devices', t(`No more than ${MAX_DEVICES} devices.`, `Не больше ${MAX_DEVICES} устройств.`), 422);
@@ -235,15 +207,10 @@ export class SignInMethods {
 
   /** Returns the id of the device. */
   checkDevice(given: unknown, origin: string): string {
-    const d = isObj(given) ? given : {};
-    const [client, authenticator] = [bytes(d.client_data), bytes(d.authenticator_data)];
-    const { count, challenge } = this.#confirmed('webauthn.get', client, authenticator, origin);
-    const device = this.#saved.devices.find((x) => x.id === d.id);
-    const key = device ? keyOf(bytes(device.key)) : null;
-    if (!device || !key) throw refused();
-    if (!verify(key.asymmetricKeyType === 'ed25519' ? null : 'sha256', Buffer.concat([authenticator, sha256(client)]), key, bytes(d.signature))) throw refused();
-    // A device that counts never counts backwards; a copy of it would.
-    if ((count > 0 || device.count > 0) && count <= device.count) throw refused();
+    const challenge = this.#question(given);
+    const device = this.#saved.devices.find((x) => x.id === (given as { id?: unknown }).id);
+    const count = answered(given, device && { ...device, key: bytes(device.key) }, siteOf(origin));
+    if (!device) throw refused();
     this.#spend(challenge);
     if (count !== device.count) {
       const next = { ...this.#saved, devices: this.#saved.devices.map((x) => (x === device ? { ...x, count } : x)) };

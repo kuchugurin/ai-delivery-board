@@ -14,6 +14,8 @@ import type { ActivityReport, BoardMeta, BoardPayload, CollectReport, EconomicsR
 import { t } from '../i18n';
 import { isReturn } from '../domain/board';
 import type { AcceptMode, Board, Card, CardFields, CardPatch, ShelfId, StageId, WipStage } from '../domain/board';
+import { EVERYTHING } from './abilities';
+import type { Abilities } from './abilities';
 import { tally } from './digest';
 import { pullTrouble } from './pulls';
 import { reuse, sameFields } from './reuse';
@@ -78,6 +80,7 @@ export interface Returning {
 
 export interface KanbanContextValue {
   readonly tenant: string;
+  readonly can: Abilities;
   readonly status: 'loading' | 'ready' | 'error';
   readonly loadError: string | null;
   readonly board: Board | null;
@@ -197,12 +200,14 @@ export interface KanbanProviderProps {
   readonly signedIn?: boolean;
   /** The card from the address (`?card=K-...`): opened as soon as the board is read. */
   readonly initialCard?: string | null;
+  /** What the person may do here. Give the same object every time. */
+  readonly can?: Abilities;
   /** The board was written, so the project list should recount cards. */
   readonly onChanged?: () => void;
   readonly children: ReactNode;
 }
 
-export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, onChanged, children }: KanbanProviderProps) {
+export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, children }: KanbanProviderProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payload, setPayload] = useState<BoardPayload | null>(null);
@@ -286,11 +291,14 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const loadPulls = useCallback(() => {
     latestPulls(api.pulls(tenant), ({ pulls: next }) => setPulls(next), () => undefined);
   }, [latestPulls, tenant]);
+  const { folder } = can;
   const loadAround = useCallback(() => {
-    loadEconomics();
-    loadPulls();
+    if (folder) {
+      loadEconomics();
+      loadPulls();
+    }
     loadActivity();
-  }, [loadActivity, loadEconomics, loadPulls]);
+  }, [folder, loadActivity, loadEconomics, loadPulls]);
 
   const latestBoard = useLatest();
   /** The board alone. `onNew`: it is not the version this page has shown. An older one counts too: git may bring back an old file. */
@@ -488,6 +496,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const value = useMemo<KanbanContextValue>(() => {
     return {
       tenant,
+      can,
       status,
       loadError,
       board,
@@ -573,7 +582,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, board, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
+  }, [activity, activityError, board, can, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

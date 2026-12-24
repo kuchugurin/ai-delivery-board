@@ -1,13 +1,13 @@
 // The board on a canvas: eight stages in a row, cards moved by hand. Grouped, it gets a row for every section, track, data
 // class or person who says OK; a drag then changes the stage, and the card stays in its row.
 //
-// THE RULES ARE THE SERVER'S, FROM THE SAME MODULE (`moveRefusal`). While a card is carried, a column that will not take it
+// THE RULES ARE THE SERVER'S, FROM THE SAME MODULE (`whyNot`). While a card is carried, a column that will not take it
 // says why before it is dropped. The server still decides; the board only warns.
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { CtbFieldInfo, CtbIcon } from '../design-system';
-import { HUMAN_GATE, STAGES, acceptMode, isWipStage, moveRefusal, stageCards } from '../domain/board';
+import { STAGES, acceptMode, isWipStage, stageCards } from '../domain/board';
 import type { Card, CardFields, StageId } from '../domain/board';
 import { t } from '../i18n';
 import { CanvasWorkspace } from '../workspace/CanvasWorkspace';
@@ -15,6 +15,7 @@ import { CardMenu } from './CardMenu';
 import type { CardMenuHandle, Place } from './CardMenu';
 import { KanbanCard, markStyle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import { mayChange, whyNot } from './abilities';
 import { AcceptEditor } from './AcceptEditor';
 import { QuickAdd } from './QuickAdd';
 import { WipEditor } from './WipEditor';
@@ -51,7 +52,7 @@ interface DragState {
 }
 
 export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; readonly viewportRef: RefObject<HTMLDivElement> }) {
-  const { board, meta, git, claims, pulls, dialog, visibleCards, view, moveCard, openDialog, showNotice, saving } = useKanban();
+  const { board, meta, git, claims, pulls, dialog, visibleCards, view, moveCard, openDialog, showNotice, saving, can } = useKanban();
   const menu = useRef<CardMenuHandle>(null);
   const openMenu = useCallback((card: Card, anchor: Element) => menu.current?.open(card, anchor), []);
   const openLinks = useCallback((card: Card, anchor: Element) => menu.current?.links(card, anchor), []);
@@ -105,7 +106,7 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
     const stage = column?.getAttribute('data-kanban-column') as StageId | null | undefined;
     if (column == null || stage == null) return null;
     const away = (column.getAttribute('data-kanban-row') ?? '') !== rowOf(moving);
-    const refusal = moveRefusal(board, moving, stage, HUMAN_GATE)?.message ?? null;
+    const refusal = whyNot(board, moving, stage, can);
     if (refusal !== null || away) return { stage, beforeId: null, away, refusal };
     // The place in a stage goes by the middle of a card: above it means "before".
     for (const el of column.querySelectorAll('[data-kanban-card]')) {
@@ -121,6 +122,7 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
     const g = gesture.current;
     if (g === null) return;
     if (!g.started) {
+      if (!mayChange(can, g.card)) return;
       if (Math.abs(event.clientX - g.x) < DRAG_THRESHOLD && Math.abs(event.clientY - g.y) < DRAG_THRESHOLD) return;
       g.started = true;
     }
@@ -231,12 +233,12 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
             {wip === null ? all.length : t(`${all.length} of ${wip}`, `${all.length} из ${wip}`)}
           </span>
           <CtbFieldInfo label={stage.title} meaning={stage.hint} />
-          {wip !== null && isWipStage(stage.id) ? (
+          {wip !== null && isWipStage(stage.id) && can.lead ? (
             <span className={styles.columnActions}>
               <WipEditor stage={stage.id} limit={wip} />
             </span>
           ) : null}
-          {stage.id === 'release' ? (
+          {stage.id === 'release' && can.folder ? (
             <span className={styles.columnActions}>
               <AcceptEditor mode={acceptMode(board)} />
             </span>
@@ -271,7 +273,7 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
         <section key={stage.id} className={styles.column} data-kanban-column={stage.id} data-kanban-row="" {...tone(stage.id, '')} aria-label={stage.title}>
           {head(stage)}
           {cardsIn(stage.id, '')}
-          {stage.id === 'inbox' ? addTo('') : null}
+          {stage.id === 'inbox' && can.write ? addTo('') : null}
         </section>
       ))}
     </div>
@@ -318,7 +320,7 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
                   {STAGES.map((stage) => (
                     <div key={stage.id} className={styles.laneCell} data-kanban-column={stage.id} data-kanban-row={row} {...tone(stage.id, row)} role="group" aria-label={`${valueTitle(field, row)}, ${stage.title}`}>
                       {cardsIn(stage.id, row)}
-                      {stage.id === 'inbox' ? addTo(row) : null}
+                      {stage.id === 'inbox' && can.write ? addTo(row) : null}
                     </div>
                   ))}
                 </div>

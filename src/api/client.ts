@@ -45,7 +45,16 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Another way to the server: a page that keeps its boards elsewhere sends the same requests by its own rules and answers in the same shape. */
+export type Network = <T>(method: string, path: string, body?: unknown) => Promise<T>;
+let network: Network | null = null;
+export const setNetwork = (next: Network | null): void => {
+  network = next;
+};
+
+const request = <T>(method: string, path: string, body?: unknown): Promise<T> => (network === null ? here<T>(method, path, body) : network<T>(method, path, body));
+
+async function here<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   const token = sessionToken();
   try {

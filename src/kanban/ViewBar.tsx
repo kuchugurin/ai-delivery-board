@@ -14,7 +14,7 @@ import type { Zoom } from './useZoom';
 import styles from './Kanban.module.css';
 
 export function ViewBar({ zoom }: { readonly zoom: Zoom }) {
-  const { board, tab, filter, setFilter, visibleCards, openDialog } = useKanban();
+  const { board, tab, filter, setFilter, visibleCards, openDialog, can } = useKanban();
   const cards = tab === 'board' || tab === 'register';
   const all = board?.cards.length ?? 0;
   return (
@@ -28,7 +28,7 @@ export function ViewBar({ zoom }: { readonly zoom: Zoom }) {
       ) : null}
       {cards ? (
         <>
-          <CtbIconButton icon="plus" label={t('New card in Inbox', 'Новая карточка в Inbox')} data-kanban-new-card="" onPress={() => openDialog({ kind: 'create' })} />
+          {can.write ? <CtbIconButton icon="plus" label={t('New card in Inbox', 'Новая карточка в Inbox')} data-kanban-new-card="" onPress={() => openDialog({ kind: 'create' })} /> : null}
           <FilterPopover />
         </>
       ) : null}

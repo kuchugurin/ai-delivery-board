@@ -8,13 +8,13 @@ import styles from './Shell.module.css';
 export function ShelfButtons() {
   const kanban = useKanbanOptional();
   if (kanban === null || kanban.board === null) return null;
-  const { board, git, openShelfView } = kanban;
+  const { board, git, openShelfView, can } = kanban;
   const ahead = git?.ahead.length ?? 0;
   return (
     <span className={styles.shelfButtons} data-kanban-shelf-buttons="">
       <CtbIconButton icon="archive" label={`${t('Archive', 'Архив')}: ${board.archive.length}`} data-kanban-open-archive="" onPress={() => openShelfView('archive')} />
       <CtbIconButton icon="delete" label={`${t('Trash', 'Корзина')}: ${board.trash.length}`} data-kanban-open-trash="" onPress={() => openShelfView('trash')} />
-      <CtbIconButton icon="push" badge={ahead} label={`${t('Push to GitHub, commits', 'Отправить на GitHub, коммитов')}: ${ahead}`} data-kanban-open-push="" onPress={() => openShelfView('push')} />
+      {can.folder ? <CtbIconButton icon="push" badge={ahead} label={`${t('Push to GitHub, commits', 'Отправить на GitHub, коммитов')}: ${ahead}`} data-kanban-open-push="" onPress={() => openShelfView('push')} /> : null}
     </span>
   );
 }

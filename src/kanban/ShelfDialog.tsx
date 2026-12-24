@@ -4,6 +4,7 @@
 import { useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { CtbButton, CtbDialog, CtbEmptyState, CtbTextField } from '../design-system';
+import { ACCEPTED_STAGES } from '../domain/board';
 import type { ShelfId, ShelvedCard as Shelved } from '../domain/board';
 import { t } from '../i18n';
 import { formatDate } from './KanbanCard';
@@ -34,7 +35,7 @@ const matches = (c: Shelved, q: string) =>
   q === '' || [c.id, c.title, c.shelf.reason ?? '', c.state, c.record, c.source?.ref ?? ''].some((s) => s.toLowerCase().includes(q));
 
 export function ShelfDialog({ shelf }: { readonly shelf: ShelfId }) {
-  const { board, openShelfView, shelfQuery, restoreCard, deleteCard, saving } = useKanban();
+  const { board, openShelfView, shelfQuery, restoreCard, deleteCard, saving, can } = useKanban();
   const [query, setQuery] = useState(shelfQuery);
   const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,10 +135,12 @@ export function ShelfDialog({ shelf }: { readonly shelf: ShelfId }) {
                   shelf={shelf}
                   actions={
                     <>
-                      <CtbButton variant="secondary" size="sm" isDisabled={saving} onPress={() => void leave(restoreCard(card.id), card)} data-kanban-shelf-restore="">
-                        {t('Return to board', 'Вернуть на доску')}
-                      </CtbButton>
-                      {shelf === 'trash' ? (
+                      {can.lead || (can.write && !ACCEPTED_STAGES.includes(card.shelf.from)) ? (
+                        <CtbButton variant="secondary" size="sm" isDisabled={saving} onPress={() => void leave(restoreCard(card.id), card)} data-kanban-shelf-restore="">
+                          {t('Return to board', 'Вернуть на доску')}
+                        </CtbButton>
+                      ) : null}
+                      {shelf === 'trash' && can.lead ? (
                         <CtbButton
                           variant={confirm === card.id ? 'destructive' : 'quiet'}
                           size="sm"

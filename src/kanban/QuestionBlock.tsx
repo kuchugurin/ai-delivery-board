@@ -15,12 +15,12 @@ const OWN = 'own';
 const SHOWN = 3;
 
 function Ask({ card, question: q }: { readonly card: Card; readonly question: Question }) {
-  const { answerQuestion, saving } = useKanban();
+  const { answerQuestion, saving, can } = useKanban();
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   const [own, setOwn] = useState('');
   const [error, setError] = useState<string | null>(null);
   const answer = chosen === undefined ? '' : chosen === OWN ? own : (q.options[Number(chosen)] ?? '');
-  const ready = answer.trim() !== '' && !saving;
+  const ready = answer.trim() !== '' && !saving && can.write;
   const send = () =>
     void answerQuestion(card.id, q.id, answer).then((r) => {
       if (!r.ok) return setError(r.message);
@@ -48,7 +48,7 @@ function Ask({ card, question: q }: { readonly card: Card; readonly question: Qu
         label={q.text}
         labelHidden
         value={chosen}
-        isDisabled={saving}
+        isDisabled={saving || !can.write}
         onChange={(v) => {
           setChosen(v);
           setError(null);

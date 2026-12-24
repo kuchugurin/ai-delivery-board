@@ -5,6 +5,14 @@ import { t } from '../i18n';
 import { PRODUCT } from '../product';
 
 const HOST = 'localhost';
+/** Whose keys these are, and for whom. The device shows both when it asks. */
+export interface DeviceSite {
+  readonly host: string;
+  readonly user?: { readonly id: Uint8Array<ArrayBuffer>; readonly name: string };
+  /** The device remembers the person, so they can sign in without typing who they are. */
+  readonly remembers?: boolean;
+}
+const HERE: DeviceSite = { host: HOST };
 
 export interface DeviceAnswer {
   readonly id: string;
@@ -48,15 +56,15 @@ async function ask(run: () => Promise<Credential | null>): Promise<PublicKeyCred
   }
 }
 
-export async function newDevice(challenge: string, known: readonly string[]): Promise<NewDevice | null> {
+export async function newDevice(challenge: string, known: readonly string[], site: DeviceSite = HERE): Promise<NewDevice | null> {
   const made = await ask(() =>
     navigator.credentials.create({
       publicKey: {
         challenge: unpack(challenge),
-        rp: { id: HOST, name: PRODUCT },
-        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: PRODUCT, displayName: PRODUCT },
+        rp: { id: site.host, name: PRODUCT },
+        user: { id: site.user?.id ?? crypto.getRandomValues(new Uint8Array(16)), name: site.user?.name ?? PRODUCT, displayName: site.user?.name ?? PRODUCT },
         pubKeyCredParams: [-7, -257, -8].map((alg) => ({ type: 'public-key' as const, alg })),
-        authenticatorSelection: { userVerification: 'required', residentKey: 'discouraged' },
+        authenticatorSelection: { userVerification: 'required', residentKey: site.remembers ? 'preferred' : 'discouraged' },
         excludeCredentials: known.map((id) => ({ type: 'public-key' as const, id: unpack(id) })),
         attestation: 'none',
       },
@@ -68,10 +76,10 @@ export async function newDevice(challenge: string, known: readonly string[]): Pr
   return { id: made.id, client_data: pack(r.clientDataJSON), authenticator_data: pack(r.getAuthenticatorData()), public_key: key === null ? '' : pack(key) };
 }
 
-export async function askDevice(challenge: string, known: readonly string[]): Promise<DeviceAnswer | null> {
+export async function askDevice(challenge: string, known: readonly string[], site: DeviceSite = HERE): Promise<DeviceAnswer | null> {
   const given = await ask(() =>
     navigator.credentials.get({
-      publicKey: { challenge: unpack(challenge), rpId: HOST, userVerification: 'required', allowCredentials: known.map((id) => ({ type: 'public-key' as const, id: unpack(id) })) },
+      publicKey: { challenge: unpack(challenge), rpId: site.host, userVerification: 'required', allowCredentials: known.map((id) => ({ type: 'public-key' as const, id: unpack(id) })) },
     }),
   );
   if (given === null) return null;

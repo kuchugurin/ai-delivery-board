@@ -17,7 +17,7 @@ import { useZoom } from './useZoom';
 import styles from './Kanban.module.css';
 
 export function KanbanWorkspace() {
-  const { status, loadError, board, tab, setTab, reload, shelfView, shelfQuery, unseenActivity } = useKanban();
+  const { status, loadError, board, tab, setTab, reload, shelfView, shelfQuery, unseenActivity, can } = useKanban();
   const zoom = useZoom();
 
   if (status === 'loading' && board === null) {
@@ -51,7 +51,7 @@ export function KanbanWorkspace() {
         tabs={[
           { id: 'board', label: t('Board', 'Доска') },
           { id: 'register', label: `${t('List', 'Реестр')} · ${board.cards.length}` },
-          { id: 'economics', label: t('Costs', 'Экономика') },
+          ...(can.folder ? [{ id: 'economics', label: t('Costs', 'Экономика') }] : []),
           { id: 'activity', label: `${t("What's new", 'Что нового')}${unseenActivity > 0 && tab !== 'activity' ? ` · ${unseenActivity}` : ''}` },
         ]}
         selectedKey={tab}

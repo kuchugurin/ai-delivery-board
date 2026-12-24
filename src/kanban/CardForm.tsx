@@ -17,11 +17,12 @@ import {
   CtbTextArea,
   CtbTextField,
 } from '../design-system';
-import { HUMAN_GATE, CHECKERS, DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isReturn, isValidDate, moveRefusal } from '../domain/board';
+import { CHECKERS, DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isReturn, isValidDate } from '../domain/board';
 import { t } from '../i18n';
 import type { Board, Card, CardFields, CheckerId, Criterion, DataClassId, StageId, TrackId } from '../domain/board';
 import { changed, cleanCriteria, emptyRow, fieldName, follow, formOf, marked, newForm, parseEstimate, parsePulls, patchOf } from './form';
 import type { FormKey, FormState } from './form';
+import { whyNot } from './abilities';
 import { useKanban } from './KanbanProvider';
 import styles from './Kanban.module.css';
 
@@ -37,7 +38,7 @@ export interface CardFormProps {
 }
 
 export function CardForm({ card, fields: known, board, onDone, onCancel }: CardFormProps) {
-  const { createCard, updateCard, saving, setUnsaved } = useKanban();
+  const { createCard, updateCard, saving, setUnsaved, can } = useKanban();
   const [form, setForm] = useState<FormState>(() => (card === null ? newForm(known) : formOf(card)));
   const [seen, setSeen] = useState(card);
   /** Fields that the person and somebody else have both changed. */
@@ -79,10 +80,10 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
     if (card === null) return [];
     const probe = { id: card.id, stage: card.stage, criteria: cleanCriteria(form.criteria), track: form.track, data_class: form.data_class };
     return STAGES.map((s) => {
-      const refusal = s.id === card.stage ? null : moveRefusal(board, probe, s.id, HUMAN_GATE);
-      return { id: s.id, label: refusal ? `${s.title} - ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal?.message ?? s.hint };
+      const refusal = s.id === card.stage ? null : whyNot(board, probe, s.id, can);
+      return { id: s.id, label: refusal ? `${s.title} - ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal ?? s.hint };
     });
-  }, [board, card, form.criteria, form.data_class, form.track]);
+  }, [board, can, card, form.criteria, form.data_class, form.track]);
 
   const cancel = () => {
     if (dirty && !confirmCancel) {

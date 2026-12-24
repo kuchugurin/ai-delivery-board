@@ -6,12 +6,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { CtbButton, CtbCheckbox, CtbIconButton, CtbSelect, CtbServicePanel, CtbTextField } from '../design-system';
 import type { CtbWindowGeometry } from '../design-system';
-import { HUMAN_GATE, ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, checkerTitle, decisionsOf, hasCriteria, moveRefusal, ownDecisionsOf } from '../domain/board';
+import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, checkerTitle, decisionsOf, hasCriteria, ownDecisionsOf } from '../domain/board';
 import type { Board, Card, Criterion, StageId } from '../domain/board';
 import { returnsOf } from '../domain/insights';
 import type { BoardMeta, GitView } from '../api/client';
 import { ago, holderName, pullTrouble, pullWords } from './pulls';
 import { t } from '../i18n';
+import { mayChange, whyNot } from './abilities';
 import { inStage } from './age';
 import { CheckerRow } from './CheckerRow';
 import { CardForm } from './CardForm';
@@ -95,7 +96,7 @@ function useFocusInWindow(shown: string | null, id: string | null) {
 }
 
 export function CardPanel() {
-  const { dialog, openDialog, board, meta, git, shelveCard, saving } = useKanban();
+  const { dialog, openDialog, board, meta, git, shelveCard, saving, can } = useKanban();
   const { geometry, place } = useGeometry(dialog !== null);
   const [editing, setEditing] = useState<string | null>(null);
   // Trash and archive are icons in the header; the reason form and a refusal show in the body of their own card.
@@ -160,7 +161,7 @@ export function CardPanel() {
       onClose={close}
       closeLabel={t('Close the card', 'Закрыть карточку')}
       headActions={
-        card !== null && !isEditing ? (
+        card !== null && !isEditing && mayChange(can, card) ? (
           <>
             {ACCEPTED_STAGES.includes(card.stage) ? (
               <CtbIconButton
@@ -213,7 +214,8 @@ interface CardViewProps {
 }
 
 function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: CardViewProps) {
-  const { moveCard, updateCard, shelveCard, freeCard, claims, pulls, saving, economics, economicsError } = useKanban();
+  const { moveCard, updateCard, shelveCard, freeCard, claims, pulls, saving, economics, economicsError, can } = useKanban();
+  const mine = mayChange(can, card);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const accepted = ACCEPTED_STAGES.includes(card.stage);
@@ -225,8 +227,8 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
   const report = (r: { ok: boolean; message: string | null }) => setError(r.ok ? null : r.message);
 
   const stageItems = STAGES.map((s) => {
-    const refusal = s.id === card.stage ? null : moveRefusal(board, card, s.id, HUMAN_GATE);
-    return { id: s.id, label: refusal ? `${s.title} - ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal?.message ?? s.hint };
+    const refusal = s.id === card.stage ? null : whyNot(board, card, s.id, can);
+    return { id: s.id, label: refusal ? `${s.title} - ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal ?? s.hint };
   });
   const done = card.criteria.filter((c) => c.done).length;
   const held = claims[card.id];
@@ -259,7 +261,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
                     variant="toolbar"
                     items={stageItems}
                     selectedKey={card.stage}
-                    isDisabled={saving}
+                    isDisabled={saving || !mine}
                     onSelectionChange={(key) => {
                       if (key !== card.stage) void moveCard(card.id, key as StageId, null).then(report);
                     }}
@@ -276,9 +278,11 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
                   <span className={styles.stageCell}>
                     <span>{holderName(held)}</span>
                     <span className={styles.factNote}>{t(`last write ${ago(held.last_write)}`, `последняя запись ${ago(held.last_write)}`)}</span>
-                    <CtbButton variant="quiet" size="sm" isDisabled={saving} onPress={() => void freeCard(card.id).then(report)}>
-                      {t('Free the card', 'Освободить')}
-                    </CtbButton>
+                    {can.write ? (
+                      <CtbButton variant="quiet" size="sm" isDisabled={saving} onPress={() => void freeCard(card.id).then(report)}>
+                        {t('Free the card', 'Освободить')}
+                      </CtbButton>
+                    ) : null}
                   </span>
                 </td>
               </tr>
@@ -451,7 +455,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
               <div key={i} className={styles.criterionView} data-failed={c.failed ? '' : undefined}>
                 <CtbCheckbox
                   isSelected={c.done}
-                  isDisabled={saving}
+                  isDisabled={saving || !mine}
                   // Only the marks are sent: the old result does not stay under a new mark.
                   onChange={(next) => void updateCard(card.id, { criteria: card.criteria.map((x, j) => ({ text: x.text, done: j === i ? next : x.done })) }).then(report)}
                 >
@@ -460,7 +464,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
                 <CriterionNote criterion={c} apart={card.criteria.some((x) => x.check_by !== c.check_by)} />
               </div>
             ))}
-            {accepted ? null : <CheckerRow card={card} onAnswer={report} />}
+            {accepted || !mine ? null : <CheckerRow card={card} onAnswer={report} />}
           </div>
         ) : (
           <p className={styles.gateNote}>{t('No criteria, so the card will not leave Inbox. Add them with the pencil above.', 'Критериев нет - карточка не уйдёт дальше Inbox. Добавить - карандашом вверху окна.')}</p>
@@ -469,9 +473,9 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
 
       <HandOverBlock key={`hand-over-${card.id}`} card={card} />
 
-      <EconomicsBlock data={economics?.cards.find((c) => c.id === card.id) ?? null} config={economics?.config ?? null} error={economicsError} />
+      {can.folder ? <EconomicsBlock data={economics?.cards.find((c) => c.id === card.id) ?? null} config={economics?.config ?? null} error={economicsError} /> : null}
 
-      {accepted && git ? <CommitBlock key={card.id} id={card.id} commit={git.cards[card.id] ?? { kind: 'none', reason: t('git was not read.', 'git не прочитан.') }} /> : null}
+      {accepted && git && can.folder ? <CommitBlock key={card.id} id={card.id} commit={git.cards[card.id] ?? { kind: 'none', reason: t('git was not read.', 'git не прочитан.') }} /> : null}
 
       {/* The task record in sections; an empty one is not shown. */}
       {card.record ? (
