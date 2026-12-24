@@ -9,7 +9,8 @@ import type { HarnessId } from '../domain/economics';
 import { FATES, fateOf } from '../domain/insights';
 import type { Fate } from '../domain/insights';
 import { FEW, groupBy, spendingOf } from '../domain/spending';
-import type { Book, Program, Row, Spending, Sums } from '../domain/spending';
+import type { Book, Program, Row, Sums } from '../domain/spending';
+import type { Format } from '../export/report';
 import { count, locale, t } from '../i18n';
 import { CostsCanvas } from './CostsCanvas';
 import type { Sheet } from './CostsCanvas';
@@ -22,9 +23,12 @@ import { Badge, FATE, FateBadge, Read, paintOf, percent, toneOf } from './CostsT
 import { SubscriptionPrice } from './SubscriptionPrice';
 import { PAID, changeColumn, changeOf, lengthOf, metricsOf, moneyColumns, sayOf, spending, valuesOf } from './measures';
 import type { Measure } from './measures';
+import { myReport } from './myReport';
+import type { Taken } from './formats';
 import { rows, under } from './layout';
 import type { Layout } from './layout';
 import { bucketName, bucketShort } from './scale';
+import { boundWords } from './words';
 import styles from './Economics.module.css';
 
 /** The numbers of a task are all seen at once: that tile is a row higher than the one over it. */
@@ -46,13 +50,6 @@ export const PeriodPicker = ({ value, onChange }: { readonly value: Period; read
     onChange={(x) => onChange(PERIODS.find((p) => String(p) === x) ?? null)}
   />
 );
-
-/** How much of the work the page knows about: with little of it bound, the numbers of tasks say little too. */
-export function boundWords({ bound }: Spending): string | null {
-  if (bound === null) return null;
-  const say = (n: number) => (n > 0.99 && n < 1 ? '99%' : `${Math.round(n * 100)}%`);
-  return t(`Bound to a project ${say(bound.project)}, to a task ${say(bound.task)}`, `Привязано к проекту ${say(bound.project)}, к задаче ${say(bound.task)}`);
-}
 
 const COLOURS = 7;
 const colourIn = (order: readonly string[], id: string): number | null => ((n) => (n < 0 || n >= COLOURS ? null : n + 1))(order.indexOf(id));
@@ -92,10 +89,12 @@ interface MySpendingProps {
   /** The logs or a board were read again when it changes. */
   readonly stamp: unknown;
   readonly onCard: (project: string, id: string) => void;
+  /** How the sheet is taken away as a file; the button stands among those of the tab. */
+  readonly onTake: (get: ((format: Format) => Promise<Taken>) | null) => void;
   /** What is said beside the buttons of the tab. */
   readonly onSay: (words: string | null) => void;
 }
-export function MySpending({ days, sheet, stamp, onCard, onSay }: MySpendingProps) {
+export function MySpending({ days, sheet, stamp, onCard, onTake, onSay }: MySpendingProps) {
   const { book, setBook, trouble } = useBook(stamp);
   const [project, setProject] = useState<string | null>(null);
   const [measure, setMeasure] = useState<Measure>('usd');
@@ -109,6 +108,10 @@ export function MySpending({ days, sheet, stamp, onCard, onSay }: MySpendingProp
     onSay(words);
     return () => onSay(null);
   }, [onSay, words]);
+  useEffect(() => {
+    onTake(book && now && now.rows.length > 0 ? async () => myReport(book, now, (await api.spendingWork()).work, project) : null);
+    return () => onTake(null);
+  }, [onTake, book, now, project]);
   const choose = useCallback((name: string) => (setAt(null), setProject((was) => (was === name ? null : name))), []);
 
   if (!book || !now || !orders) return trouble ? <p className={styles.error}>{trouble}</p> : <CtbLoadingState label={t('Counting the spend…', 'Считаю расход…')} />;

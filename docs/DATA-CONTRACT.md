@@ -282,6 +282,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `GET /api/economics` | | `{config}` |
 | `GET /api/tenants/<project>/economics` | | `{report}` (section 12) |
 | `GET /api/spending` | | `{spending}`: the spend of all the projects (section 12) |
+| `GET /api/spending/work` | | `{work}`: the same work line by line, for a file (section 12) |
 | `PUT /api/subscriptions` | `{harness, month_usd, since?}` | `{spending}`; human only |
 | `POST /api/usage/collect` | `{}` | `{collected}`: read agent logs and update every ledger |
 | `GET /api/session` · `POST {code}`, `{password}` or `{device}` · `DELETE` | | sign-in of a human, from the board page only |
@@ -474,6 +475,34 @@ projects (`rows` are the `days` above with the name of the project), `loose` (to
 
 `PUT /api/subscriptions` with `{harness, month_usd, since?}` writes the price down and returns the same; a human only. A day that has a price
 keeps it, so `since` earlier than today is accepted only where there was none: otherwise `409 price_of_the_past`.
+
+#### As a file
+
+"Export" makes a file in the browser of what is on the sheet: the same time, the same project, the same sums. For it
+`GET /api/spending/work` returns the `rows` once more with `project`, `kinds` (the five kinds of tokens), `price` (dollars for a million of each on
+that day, or `null`) and `hole` (`true`: a part has no price).
+
+| File | What is in it |
+|---|---|
+| Excel | the summary, a sheet for every table, and all the work line by line |
+| PDF | the same report on paper: the browser prints it, and you choose "Save as PDF" |
+| CSV | all the work line by line, with the separators of your language |
+| JSON | the summary, every table and the work; `schema` is 1, the names do not depend on the language |
+| FOCUS 1.5 | a line for each kind of tokens in the columns of the [open format](https://focus.finops.org/) of FinOps tools |
+
+In a file for a spreadsheet a title that begins like a formula gets an apostrophe in front, and in Excel text is always text.
+
+What FOCUS says here, and what it cannot say:
+
+- `BilledCost` is always 0. The board sends no invoices, and by the rules of the format an estimate does not go there; load the invoice of the
+  provider beside this file, and nothing is counted twice.
+- `ListCost` is the tokens by the API price of their day, also for work by subscription. `EffectiveCost` is money: the same for work paid by the
+  token, a part of the price of the subscription for the rest. The format wants it equal to `BilledCost` where nothing covers the charge;
+  without an invoice it cannot be, so every line has `x_CostSource` "Estimated, not invoiced".
+- Work of a model without a price has an empty price, `x_ListCostKnown` "false" and its tokens in `x_Tokens`.
+- The project is `SubAccountId`, the task and the program are in `Tags`. Titles of tasks are not in this file.
+- The provider is named by the name of the model: the logs do not say who sold it. A day is the day of your clock, written as midnight UTC.
+- The price of a subscription in a time without any work is not in the file: there is no line it could belong to.
 
 ### A board on a server
 

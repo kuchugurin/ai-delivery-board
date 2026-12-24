@@ -236,6 +236,18 @@ describe('the board on this computer', () => {
       expect(spendingOf(data.spending, { days: null, project: name }).total.usd).toBe(own);
     }
   });
+  it('gives the same work with the kinds of its tokens, for a file', async () => {
+    write('shop', ledger(session('K-001', 9, '2026-12-05'), session(null, 1, '2026-12-05', 'api', 'codex', 'unknown')));
+    write('torn', ledger());
+    writeFileSync(path('root', 'torn', 'board', 'usage.json'), '{');
+    const { data } = await http(port, 'GET', '/api/spending/work');
+    expect(data.work).toMatchObject([
+      { project: 'shop', day: '2026-12-05', card: 'K-001', api_usd: 9, tokens: 9e6, kinds: { ...zeroTokens(), input: 9e6 }, price: { output: 1 }, hole: false },
+      { project: 'shop', card: null, model: 'unknown', api_usd: 0, tokens: 1e6, price: null, hole: true },
+    ]);
+    // The page itself is not made heavier by it.
+    expect(Object.keys((await http(port, 'GET', '/api/spending')).data.spending.projects[0].days[0])).toEqual(['day', 'card', 'model', 'harness', 'billing', 'api_usd', 'tokens']);
+  });
   it('the price of a subscription is written down by the person, into the database', async () => {
     const say = { harness: 'claude-code', month_usd: 100 };
     expect(await http(port, 'PUT', '/api/subscriptions', say)).toMatchObject({ status: 403, data: { error: { code: 'human_only' } } });

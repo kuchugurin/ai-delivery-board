@@ -629,24 +629,37 @@ export function mondayOf(iso: string): string {
   return day.toISOString().slice(0, 10);
 }
 
-function daysOf(ledger: UsageLedger, config: EconomicsConfig, tenant: string): DaySpend[] {
-  const days = new Map<string, DaySpend>();
+/** The same line with everything it was counted from: for a file that somebody will count anew. */
+export interface DayWork extends DaySpend {
+  readonly kinds: Tokens;
+  /** Dollars for a million tokens of each kind on that day; `null`: the model had no price. */
+  readonly price: Tokens | null;
+  /** A part of it has no price, so `api_usd` is too low. */
+  readonly hole: boolean;
+}
+export function workOf(ledger: UsageLedger, config: EconomicsConfig, tenant: string): DayWork[] {
+  const days = new Map<string, DayWork>();
   for (const s of ledger.sessions) {
     const day = endOf(s);
     if (!DATE_RE.test(day)) continue;
     for (const part of s.parts) {
       const { card, model } = part;
-      const usd = costOf(s, part, config) ?? 0;
+      const cost = costOf(s, part, config);
+      const usd = cost ?? 0;
       const all = totalTokens(part.tokens);
       if (usd <= 0 && all <= 0) continue;
       const billing = resolveBilling(config.billing_rules, s, model, tenant);
       const key = JSON.stringify([day, card, model, s.harness, billing]);
       const had = days.get(key);
-      days.set(key, { day, card, model, harness: s.harness, billing, api_usd: (had?.api_usd ?? 0) + usd, tokens: (had?.tokens ?? 0) + all });
+      days.set(key, {
+        day, card, model, harness: s.harness, billing, api_usd: (had?.api_usd ?? 0) + usd, tokens: (had?.tokens ?? 0) + all,
+        kinds: addTokens(addTokens(zeroTokens(), had?.kinds ?? zeroTokens()), part.tokens), price: priceOn(config, model, day) ?? null, hole: (had?.hole ?? false) || cost === null,
+      });
     }
   }
   return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
+const daysOf = (ledger: UsageLedger, config: EconomicsConfig, tenant: string): DaySpend[] => workOf(ledger, config, tenant).map(({ kinds: _k, price: _p, hole: _h, ...day }) => day);
 
 function weeksOf(days: readonly DaySpend[]): WeekSpend[] {
   const weeks = new Map<string, number>();

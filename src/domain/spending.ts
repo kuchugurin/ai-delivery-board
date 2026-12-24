@@ -7,7 +7,7 @@
 //   - estimate of work by subscription: the same count for work that is not paid by the token;
 //   - price of the subscription: what is really paid for it in a month, as the person has written it down. A day costs its part of the month.
 import { dayOf, median } from './economics.ts';
-import type { CardEconomics, DaySpend, EconomicsReport, HarnessId } from './economics.ts';
+import type { CardEconomics, DaySpend, DayWork, EconomicsReport, HarnessId } from './economics.ts';
 import { onDay } from './dated.ts';
 import type { History } from './dated.ts';
 import { after, fateOf, plus, startOf, stepFor } from './insights.ts';
@@ -37,6 +37,9 @@ export interface Book {
   /** How models are called. */
   readonly titles: Readonly<Record<string, string>>;
 }
+
+/** The same work with the kinds of its tokens and their prices. It is asked for only when it is taken away as a file. */
+export type BookWork = DayWork & { readonly project: string };
 
 export const bookOf = (reports: readonly EconomicsReport[], rest: Omit<Book, 'projects' | 'titles' | 'counted_at'>): Book => ({
   ...rest,

@@ -1,0 +1,146 @@
+@layer components {
+  .paper {
+    display: none;
+  }
+
+  @media print {
+    @page {
+      size: A4;
+      margin: 14mm 12mm;
+    }
+
+    /* Only the report goes to paper, and it goes on for as many pages as it needs. */
+    :global(html:has([data-paper])),
+    :global(html:has([data-paper]) body) {
+      block-size: auto !important;
+      min-block-size: 0 !important;
+      overflow: visible !important;
+      background: none !important;
+    }
+    :global(body:has(> [data-paper]) > :not([data-paper])) {
+      display: none !important;
+    }
+
+    .paper {
+      display: grid;
+      gap: var(--space-300);
+      color: var(--semantic-color-text-primary);
+      font-size: 9pt;
+      line-height: 1.35;
+      print-color-adjust: exact;
+    }
+    .paper h1 {
+      font-size: 18pt;
+      line-height: 1.2;
+    }
+    .paper h2 {
+      margin-block-end: var(--space-75);
+      font-size: 11pt;
+      break-after: avoid;
+    }
+    .paper header p,
+    .paper footer,
+    .table > p {
+      color: var(--semantic-color-text-secondary);
+    }
+    .table > p {
+      margin-block-start: var(--space-75);
+    }
+    .paper footer {
+      display: grid;
+      gap: var(--space-50);
+      padding-block-start: var(--space-150);
+      border-block-start: 0.5pt solid var(--semantic-color-border-default);
+      font-size: 8pt;
+      break-inside: avoid;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: var(--space-200) var(--space-150);
+      margin: 0;
+      break-inside: avoid;
+    }
+    .summary > div {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1pt;
+    }
+    .summary dt {
+      color: var(--semantic-color-text-secondary);
+      font-size: 8pt;
+    }
+    .summary dd {
+      margin: 0;
+      font-size: 12pt;
+      font-weight: 600;
+    }
+
+    .figure {
+      margin: 0;
+      break-inside: avoid;
+    }
+    .figure figcaption {
+      display: flex;
+      gap: var(--space-200);
+      margin-block-end: var(--space-75);
+      font-size: 8pt;
+    }
+    .figure figcaption span {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-75);
+    }
+    .figure i {
+      inline-size: 8pt;
+      block-size: 8pt;
+      border-radius: 2px;
+    }
+    .figure svg {
+      inline-size: 100%;
+      block-size: auto;
+    }
+    .figure text {
+      fill: var(--semantic-color-text-secondary);
+      font-size: 9px;
+    }
+    .grid {
+      stroke: var(--semantic-color-border-default);
+      stroke-width: 0.5;
+    }
+
+    .table table {
+      inline-size: 100%;
+      border-collapse: collapse;
+    }
+    .table :is(th, td) {
+      padding: 2.5pt 4pt;
+      border-block-end: 0.5pt solid var(--semantic-color-border-default);
+      text-align: start;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+    .table th {
+      color: var(--semantic-color-text-secondary);
+      font-size: 8pt;
+      font-weight: 500;
+      vertical-align: bottom;
+    }
+    .table :is(th, td)[data-number] {
+      text-align: end;
+      overflow-wrap: normal;
+    }
+    .table td[data-number] {
+      white-space: nowrap;
+    }
+    .table tr {
+      break-inside: avoid;
+    }
+    .table [data-total] td {
+      border-block-end: 0;
+      font-weight: 600;
+    }
+  }
+}

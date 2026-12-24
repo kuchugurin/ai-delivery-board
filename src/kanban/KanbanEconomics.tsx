@@ -2,10 +2,11 @@
 // behind it: the cards one by one, and what was done twice and why.
 // The numbers come from the usage ledger (board/usage.json), collected from the agent logs with the button here. A board on a server gets them from
 // the computers where the agents work (server/usage/send.ts).
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { CtbButton, CtbIcon, CtbIconButton, CtbLoadingState, CtbRadioGroup } from '../design-system';
 import { harnessTitle } from '../domain/economics';
 import type { CollectReport } from '../api/client';
+import type { Format } from '../export/report';
 import { count, t } from '../i18n';
 import { CanvasWorkspace } from '../workspace/CanvasWorkspace';
 import { useSheet } from './CostsCanvas';
@@ -17,6 +18,8 @@ import { formatDate } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import { MY_SHEET, MySpending, PeriodPicker } from './MySpending';
 import type { Period } from './MySpending';
+import { TakeAway } from './TakeAway';
+import type { Taken } from './formats';
 import styles from './Economics.module.css';
 
 type View = 'mine' | 'overview' | 'cards' | 'returns';
@@ -72,6 +75,8 @@ export function KanbanEconomics() {
   const [said, setSaid] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [prices, setPrices] = useState(false);
+  const [take, setTake] = useState<{ readonly get: (format: Format) => Promise<Taken> } | null>(null);
+  const onTake = useCallback((get: ((format: Format) => Promise<Taken>) | null) => setTake(get && { get }), []);
   // One layout for all the projects: what stands where is a habit of the eye.
   const sheet = useSheet('costs', COSTS_SHEET);
   const mySheet = useSheet('my-costs', MY_SHEET);
@@ -128,7 +133,7 @@ export function KanbanEconomics() {
           </span>
           {can.folder ? (
             <CtbButton variant="secondary" size="sm" isLoading={collecting} onPress={() => void collect()} data-kanban-collect="">
-              <CtbIcon name="download" size="sm" />
+              <CtbIcon name="inbox" size="sm" />
               {t('Count again', 'Пересчитать')}
             </CtbButton>
           ) : null}
@@ -138,12 +143,13 @@ export function KanbanEconomics() {
               {t('Prices and billing', 'Цены и оплата')}
             </CtbButton>
           ) : null}
+          {view === 'mine' ? <TakeAway get={take?.get ?? null} onTrouble={setFailed} /> : null}
           {[view === 'overview' ? sheet : view === 'mine' ? mySheet : null].map((x) => (x?.own ? <CtbIconButton key={view} icon="reset" label={t('Put the tiles back as they were', 'Вернуть плитки как были')} onPress={x.reset} /> : null))}
         </div>
         {failed ? <p className={styles.error}>{failed}</p> : null}
         {economicsError ? <p className={styles.error}>{economicsError}</p> : null}
         <div className={styles.view}>
-          {view === 'mine' ? <MySpending days={days} sheet={mySheet} stamp={economics} onCard={openCardOf} onSay={setAbout} /> : null}
+          {view === 'mine' ? <MySpending days={days} sheet={mySheet} stamp={economics} onCard={openCardOf} onTake={onTake} onSay={setAbout} /> : null}
           {view === 'overview' ? <CostsOverview report={economics} agent={agent} sheet={sheet} onPick={setPicked} /> : null}
           {view === 'cards' ? <CostsCards report={economics} agent={agent} /> : null}
           {view === 'returns' ? <CostsReturns report={economics} /> : null}

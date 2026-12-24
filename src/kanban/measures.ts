@@ -1,6 +1,7 @@
 // What the costs are counted in. All of it at API prices, the part done by subscription, the part paid by the token, tokens, accepted tasks, the
 // price of one. The same six stand on top of a sheet, in the columns of its tables and on its chart. Here is how they are named, said and compared.
 import { formatTokens, formatUsdShort } from '../domain/economics';
+import { PAID_WORDS } from '../export/work';
 import { t } from '../i18n';
 import type { Metric } from './CostsChart';
 import type { Column } from './CostsTable';
@@ -38,8 +39,8 @@ export const changeColumn = (): Column => ({ id: 'change', title: t('Change', '�
 
 /** The two ways to pay, on a chart. */
 export const PAID = {
-  subscription: { title: () => t('Estimate of work by subscription', 'Оценка работы по подписке'), paint: toneOf(1) },
-  api: { title: () => t('Calculated API cost', 'Расчёт по API'), paint: `color-mix(in oklab, ${toneOf(1)} 42%, var(--component-canvas-bg))` },
+  subscription: { title: PAID_WORDS.subscription, paint: toneOf(1) },
+  api: { title: PAID_WORDS.api, paint: `color-mix(in oklab, ${toneOf(1)} 42%, var(--component-canvas-bg))` },
 } as const;
 
 /** The numbers on top. `before`: the same time before this one, called `ago`. */

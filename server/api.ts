@@ -58,10 +58,10 @@ import { error, fromBrowser, localOnly, readBody, send } from './http.ts';
 import type { Json } from './http.ts';
 import { handleMcp } from './mcp-local.ts';
 import { SESSION_MS, Sessions } from './session.ts';
-import { economicsReport } from '../src/domain/economics.ts';
-import type { EconomicsReport } from '../src/domain/economics.ts';
+import { economicsReport, workOf } from '../src/domain/economics.ts';
+import type { EconomicsConfig, EconomicsReport, UsageLedger } from '../src/domain/economics.ts';
 import { bookOf } from '../src/domain/spending.ts';
-import type { Book } from '../src/domain/spending.ts';
+import type { Book, BookWork } from '../src/domain/spending.ts';
 import { defaultConfigPath, loadEconomicsConfig } from './economics.ts';
 import { Prices } from './prices.ts';
 import { looseDays } from './usage/loose.ts';
@@ -177,18 +177,21 @@ function humanOnly(actor: Actor): void {
   }
 }
 
-function reportOf(store: Store, options: ApiOptions, tenant: string): EconomicsReport {
+function countedBy(store: Store, options: ApiOptions, tenant: string): { readonly ledger: UsageLedger; readonly config: EconomicsConfig } {
   const ledger = store.readUsage(tenant);
-  const config = new Prices(store.db).dated(loadEconomicsConfig(options.economicsConfig ?? defaultConfigPath()), ledger);
+  return { ledger, config: new Prices(store.db).dated(loadEconomicsConfig(options.economicsConfig ?? defaultConfigPath()), ledger) };
+}
+function reportOf(store: Store, options: ApiOptions, tenant: string): EconomicsReport {
+  const { ledger, config } = countedBy(store, options, tenant);
   return economicsReport(tenant, store.read(tenant), ledger, config);
 }
 
 /** Every project with a board, whether it is in the list of the page or not: the money was spent all the same. */
-function spending(store: Store, options: ApiOptions): Book {
+function everywhere<T>(store: Store, of: (tenant: string) => T): { readonly read: T[]; readonly unread: { readonly name: string; readonly why: string }[] } {
   const unread: { name: string; why: string }[] = [];
-  const reports = store.tenants().filter((x) => x.has_board).flatMap(({ name }) => {
+  const read = store.tenants().filter((x) => x.has_board).flatMap(({ name }) => {
     try {
-      return [reportOf(store, options, name)];
+      return [of(name)];
     } catch (e) {
       // One broken file must not hide the costs of the other projects. Without the settings there is nothing to count at all.
       if (!(e instanceof Refusal) || e.code.endsWith('_economics_config') || e.code === 'broken_db') throw e;
@@ -196,7 +199,11 @@ function spending(store: Store, options: ApiOptions): Book {
       return [];
     }
   });
-  return bookOf(reports, { today: localIso(new Date()).slice(0, 10), unread, loose: looseDays(store.db), subscriptions: new Prices(store.db).subscriptions() });
+  return { read, unread };
+}
+function spending(store: Store, options: ApiOptions): Book {
+  const { read, unread } = everywhere(store, (name) => reportOf(store, options, name));
+  return bookOf(read, { today: localIso(new Date()).slice(0, 10), unread, loose: looseDays(store.db), subscriptions: new Prices(store.db).subscriptions() });
 }
 
 const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
@@ -208,6 +215,18 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     async ({ store, args: [t], options }) => [200, { report: reportOf(store, options, t) }],
   ],
   ['GET', /^\/api\/spending$/, async ({ store, options }) => [200, { spending: spending(store, options) }]],
+  [
+    'GET',
+    /^\/api\/spending\/work$/,
+    async ({ store, options }) => {
+      const { read } = everywhere(store, (project) => {
+        store.read(project); // A project the book has not counted is not here either.
+        const { ledger, config } = countedBy(store, options, project);
+        return workOf(ledger, config, project).map((x): BookWork => ({ ...x, project }));
+      });
+      return [200, { work: read.flat() }];
+    },
+  ],
   [
     'PUT',
     /^\/api\/subscriptions$/,

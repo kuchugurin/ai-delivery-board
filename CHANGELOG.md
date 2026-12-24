@@ -9,6 +9,16 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## 0.7.0
+
+**What you need to do**: nothing.
+
+**What is new**
+
+- **Take your costs away as a file.** The button "Export" on the sheet "My costs" gives a book of Excel with a sheet for every table, a report on
+  paper (PDF, from the print window), a CSV with all the work line by line, a JSON for your own programs, and FOCUS 1.5, the open format FinOps
+  tools read. It takes what you look at: the same time and the same project. The file is made in your browser and goes nowhere else.
+
 ## 0.6.0
 
 **What you need to do**: nothing.
