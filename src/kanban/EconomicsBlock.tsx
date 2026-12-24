@@ -163,7 +163,7 @@ export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
       : []),
     {
       term: t('Amounts', 'Суммы'),
-      text: t('At API prices. A subscription does not pay per token, so its number is only for comparison.', 'По цене API. По подписке за токены не платят, поэтому её цифра - только для сравнения.'),
+      text: t('Tokens by their API price on the day of the work. By subscription it is an estimate of the work and not money: the money there is the price of the subscription.', 'Токены по цене API в день работы. По подписке это оценка работы, а не деньги: деньги там - цена подписки.'),
     },
   ];
   return (
@@ -270,7 +270,7 @@ function AgentsTable({ data, config, forecast }: { readonly data: CardEconomics;
                   {t('Tokens', 'Токенов')}
                 </th>
                 <th scope="col" className={kanban.gridNum}>
-                  {t('API price', 'По API')}
+                  {t('Estimate', 'Расчёт')}
                 </th>
                 {paid ? (
                   <th scope="col" className={kanban.gridNum}>
@@ -356,7 +356,7 @@ function KindsTable({ data, config }: { readonly data: CardEconomics; readonly c
               {t('Share', 'Доля')}
             </th>
             <th scope="col" className={kanban.gridNum}>
-              {t('API price', 'По API')}
+              {t('Estimate', 'Расчёт')}
             </th>
           </tr>
         </thead>

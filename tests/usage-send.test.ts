@@ -53,12 +53,25 @@ describe('what is collected for a server', () => {
     log('d', 'other', [['12:00', '7', 'mcp__onmyok-other__update_card', 'K-001']]); // a project this computer may not send to
     const { sessions } = await collected(['shop']);
     expect(rows(sessions)).toEqual(['shop 10h K-001 2', 'shop 11h K-001 1', 'shop 11h K-002 1', 'shop 12h - 1']);
-    expect(sessions[0].hours[0].tokens).toEqual([20, 0, 0, 0, 10]);
+    expect(sessions.find((s) => s.hours.length === 3)?.hours[0].tokens).toEqual([20, 0, 0, 0, 10]);
+  });
+
+  it('is one number a day of all the other work, and nothing else about it', async () => {
+    log('a', 'shop', [['10:00', '1', 'mcp__onmyok-shop__update_card', 'K-001']]);
+    log('c', 'diary', [['09:00', '6'], ['12:00', '7']]);
+    const other = (await collected(['shop'])).sessions.filter((s) => s.hours.length === 0);
+    expect(other).toEqual([{ key: expect.stringMatching(/^claude-code:[0-9a-f]{32}$/), harness: 'claude-code', paid: null, hours: [], unplaced: [{ day: '2026-12-24', tokens: 30 }] }]);
+    // When its project appears, the same session is sent with it, and the number is there no more.
+    log('c', 'diary', [['09:00', '6'], ['12:00', '7', 'mcp__onmyok-diary__update_card', 'K-001']]);
+    const again = (await collected(['shop', 'diary'])).sessions.find((s) => s.key === other[0].key);
+    expect([again?.hours.length, again?.unplaced]).toEqual([2, []]);
   });
 
   it('says nothing about folders, files and sessions', async () => {
     log('my-session-id', 'shop', [['10:05', '1', 'mcp__onmyok-shop__update_card', 'K-001', undefined]]);
     const text = JSON.stringify((await collected(['shop'])).sessions);
+    log('c', 'secret diary', [['12:00', '6']]);
+    expect(JSON.stringify((await collected(['shop'])).sessions)).not.toMatch(/secret|diary/);
     expect(text).not.toMatch(/my-session-id|jsonl|cwd/);
     expect(text).not.toContain(JSON.stringify(place).slice(1, -1));
   });

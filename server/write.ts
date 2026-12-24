@@ -11,6 +11,7 @@ import { cleanTakeOver } from './claims.ts';
 import type { Claimant, Claims } from './claims.ts';
 import { OWNER } from './db.ts';
 import { defaultConfigPath, loadEconomicsConfig } from './economics.ts';
+import { Prices } from './prices.ts';
 import type { Caller, Desk } from './desk.ts';
 import type { Pulls } from './pulls.ts';
 import type { Store } from './store.ts';
@@ -73,7 +74,8 @@ const placeOf = (board: Board, id: string | undefined): { card: Card; place: str
 /** Prices or a spend log that cannot be read stop the forecast, not the work: the Costs page says what is wrong with them. */
 function forecastNow(who: Writer, board: Board, card: Card): SavedForecast | null {
   try {
-    return forecastToSave(who.tenant, board, card, who.store.readUsage(who.tenant), loadEconomicsConfig(who.economicsConfig ?? defaultConfigPath()), now());
+    const config = new Prices(who.store.db).history(loadEconomicsConfig(who.economicsConfig ?? defaultConfigPath()));
+    return forecastToSave(who.tenant, board, card, who.store.readUsage(who.tenant), config, now());
   } catch {
     return null;
   }

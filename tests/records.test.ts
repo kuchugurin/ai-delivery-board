@@ -277,7 +277,7 @@ describe('whose the data is and who may see it', () => {
     await accepted();
     // What the first version made: its tables without the ones that came later.
     run(
-      'DROP VIEW project_access; DROP TABLE records; DROP TABLE team_members; ALTER TABLE hand_overs DROP COLUMN outcome_by; DROP TABLE users',
+      'DROP TABLE model_prices; DROP TABLE subscriptions; DROP TABLE usage_loose; DROP VIEW project_access; DROP TABLE records; DROP TABLE team_members; ALTER TABLE hand_overs DROP COLUMN outcome_by; DROP TABLE users',
       'CREATE TABLE old (team_id INTEGER NOT NULL REFERENCES teams, project_id INTEGER NOT NULL REFERENCES projects, PRIMARY KEY (team_id, project_id)) WITHOUT ROWID',
       'INSERT INTO old SELECT team_id, project_id FROM team_projects; DROP TABLE team_projects; ALTER TABLE old RENAME TO team_projects',
       'DROP TABLE roles; DROP INDEX teams_of_tenant; DROP INDEX projects_of_tenant; PRAGMA user_version = 1',

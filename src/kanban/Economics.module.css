@@ -17,10 +17,17 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-150);
+    flex: none;
     min-block-size: 28px;
   }
 
+  /* It gives way before the buttons go to a second line. */
   .barNote {
+    flex: 1 1 14rem;
+    max-inline-size: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--semantic-color-text-secondary);
     font-size: var(--font-size-200);
   }

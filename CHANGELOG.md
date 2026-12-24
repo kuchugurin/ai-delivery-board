@@ -16,13 +16,18 @@ again. Boards of an older schema are upgraded when they are read.
 **What is new**
 
 - **Costs for a board on a server.** `npx ai-delivery-board@latest costs <address> <code>` reads the logs of the agents on this computer once an
-  hour and sends numbers only: the card, the model, the tokens and the hour. `costs --dry` shows them first, `costs --stop` ends it.
+  hour and sends numbers only: the card, the model, the tokens and the hour, and of work outside its projects just the tokens of a day. `costs --dry` shows them first, `costs --stop` ends it.
 - **LiteLLM can send the costs too**, for those whose agents already work through it: `costs <address> <code> --litellm <address>`. One program beside
   it sends the numbers of everybody, and a session that a computer has sent as well is counted once.
 - **The Costs tab begins with a chart of all the spend**, by days, weeks or months, and you divide it by models, by results or by sections. Point at a
   column to read its day. The lists under it wear the same colours, and the dearest tasks open with a click.
 - **Subscription, API and tokens stand side by side.** The six numbers over the chart choose what the whole tab is about. In the lists a full tone is
   work done by subscription, a light one is paid by the token; the name of a column sorts by it.
+- **My costs: all your projects on one sheet**, first on the Costs tab. What the money went to by projects, models and programs, what one accepted
+  task takes, what is waiting for you, and which part of all the work the board could count at all. Tasks open with a click, also of another project.
+- **Write down what your subscription costs**, and see it beside an estimate of the work done with it. A program with a price counts as paid by
+  subscription, so there is no rule to write in a file.
+- **A new price does not count the past anew.** The board remembers what the prices were: a change begins on the day it comes.
 - **You lay out its tiles yourself.** Drag a tile anywhere, also to an empty place, and pull any edge or corner for the size. The others make way
   as you go. Your browser remembers it, for all the projects, and for a narrow window apart. The agents and the returns are tiles of the same sheet now.
 

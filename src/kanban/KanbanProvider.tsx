@@ -121,6 +121,8 @@ export interface KanbanContextValue {
    * number; if there is none, a notice.
    */
   readonly openCardRef: (id: string) => void;
+  /** The same for a card of any project; another project opens with it. */
+  readonly openCardOf: (project: string, id: string) => void;
   /** Projects in the root: a card number of another project becomes a link only if that project exists. */
   readonly projects: readonly string[];
 
@@ -204,10 +206,12 @@ export interface KanbanProviderProps {
   readonly can?: Abilities;
   /** The board was written, so the project list should recount cards. */
   readonly onChanged?: () => void;
+  /** A card of another project was asked for. */
+  readonly onOpenCard?: (project: string, id: string) => void;
   readonly children: ReactNode;
 }
 
-export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, children }: KanbanProviderProps) {
+export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, onOpenCard, children }: KanbanProviderProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payload, setPayload] = useState<BoardPayload | null>(null);
@@ -452,6 +456,13 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
     },
     [board, openDialog, openShelfView, tenant],
   );
+  const openCardOf = useCallback(
+    (project: string, id: string) => {
+      if (project === tenant) openCardRef(id);
+      else if (mayLeave()) onOpenCard?.(project, id);
+    },
+    [mayLeave, onOpenCard, openCardRef, tenant],
+  );
 
   // The card from the address opens once, when the board is first read.
   const initialDone = useRef(false);
@@ -521,6 +532,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       openShelfView,
       shelfQuery,
       openCardRef,
+      openCardOf,
       projects,
       reload,
       createCard: async (fields) => {
@@ -580,7 +592,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, board, can, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
+  }, [activity, activityError, board, can, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, openCardOf, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

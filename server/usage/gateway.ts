@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { addTokens, TOKEN_KINDS, totalTokens, zeroTokens } from '../../src/domain/economics.ts';
 import type { Billing, HarnessId, Tokens } from '../../src/domain/economics.ts';
-import { SendProblem, digest, fingerprint } from './send.ts';
+import { SendProblem, digest, fingerprint, unplacedOf } from './send.ts';
 import type { Link, SentHour, SentSession } from './send.ts';
 
 export interface Gateway {
@@ -244,19 +244,23 @@ export function placeAll(portions: readonly Portion[], gateway: Pick<Gateway, 'm
   };
 
   const homeless = new Map<string, { tokens: number; cost_usd: number }>();
-  const sessions = new Map<string, { paid: Map<Billing, number>; harness: HarnessId; person: string | null; hours: Map<string, SentHour & { messages: number; tokens: number[]; cost_usd: number | null }> }>();
+  const sessions = new Map<string, { paid: Map<Billing, number>; harness: HarnessId; person: string | null; hours: Map<string, SentHour & { messages: number; tokens: number[]; cost_usd: number | null }>; lost: Map<string, number> }>();
   for (const p of portions) {
     const to = projectOf(p);
     if (to === null) {
       const name = p.team ?? p.key ?? '';
       const sum = homeless.get(name) ?? { tokens: 0, cost_usd: 0 };
       homeless.set(name, { tokens: sum.tokens + totalTokens(p.tokens), cost_usd: sum.cost_usd + (p.cost_usd ?? 0) });
-      continue;
     }
     // Without a session it is the day of one key.
     const key = p.harness !== 'litellm' && p.session !== null ? fingerprint(`${p.harness}:${p.session}`) : `litellm:${digest(JSON.stringify([p.harness, p.person, p.key, p.session ?? p.hour.slice(0, 10)]))}`;
-    const s = sessions.get(key) ?? { paid: new Map(), harness: p.harness, person: p.person, hours: new Map() };
+    const s = sessions.get(key) ?? { paid: new Map(), harness: p.harness, person: p.person, hours: new Map(), lost: new Map() };
     sessions.set(key, s);
+    if (to === null) {
+      // The name of its team or key is told here, to the one who runs this; what goes is the number.
+      if (totalTokens(p.tokens) > 0) s.lost.set(p.hour.slice(0, 10), (s.lost.get(p.hour.slice(0, 10)) ?? 0) + totalTokens(p.tokens));
+      continue;
+    }
     s.paid.set(p.paid, (s.paid.get(p.paid) ?? 0) + totalTokens(p.tokens));
     const at = JSON.stringify([to, p.hour, p.card, p.model, p.cost_usd !== null]);
     const h = s.hours.get(at) ?? { project: to, hour: p.hour, card: p.card, model: p.model, messages: 0, tokens: TOKEN_KINDS.map(() => 0), cost_usd: p.cost_usd === null ? null : 0 };
@@ -266,9 +270,10 @@ export function placeAll(portions: readonly Portion[], gateway: Pick<Gateway, 'm
     if (h.cost_usd !== null) h.cost_usd += p.cost_usd ?? 0;
   }
   return {
-    sessions: [...sessions].map(([key, s]) => ({
+    sessions: [...sessions].filter(([, s]) => s.hours.size + s.lost.size > 0).map(([key, s]) => ({
       key, harness: s.harness, person: s.person,
-      paid: [...s.paid].sort((a, b) => b[1] - a[1])[0][0],
+      paid: [...s.paid].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+      unplaced: unplacedOf(s.lost),
       hours: [...s.hours.values()].map((h) => ({ ...h, cost_usd: h.cost_usd === null ? null : Math.round(h.cost_usd * 1e6) / 1e6 })),
     })),
     homeless,

@@ -68,9 +68,10 @@ describe('a project', () => {
     expect(where([lost], { rest: 'shop' })).toEqual(['shop']);
   });
 
-  it('that is not known is said aloud and sent nowhere', () => {
+  it('that is not known is said aloud, and only its tokens are sent, without a name', () => {
     const { sessions, homeless } = place([portion(), portion({ request_tags: ['project:secret'] })]);
-    expect(sessions).toEqual([]);
+    expect(sessions).toMatchObject([{ hours: [], paid: null, unplaced: [{ day: '2026-12-24', tokens: 2 * 23150 }] }]);
+    expect(JSON.stringify(sessions)).not.toMatch(/secret|Shop team|anna-key/);
     expect([...homeless]).toEqual([['Shop team', { tokens: 2 * 23150, cost_usd: 0.0456 }]]);
     expect(where([portion()], { rest: 'no such project' })).toEqual([]);
   });

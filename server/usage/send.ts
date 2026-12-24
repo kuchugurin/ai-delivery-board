@@ -2,7 +2,8 @@
 // card, which model, how many tokens, in which hour. No text, no path, no file name; the id of a session goes as its fingerprint.
 //
 // WHOSE WORK GOES. Only sessions that worked on cards of that server, seen by the connector `onmyok-<project>`, and sessions without a card
-// in the folders where such work was done. Any other folder of this computer is not mentioned at all.
+// in the folders where such work was done. Of any other work on this computer goes one number: how many tokens on which day, without a folder,
+// a name, a model or a price. With it the page can say how much of the work it knows about.
 //
 // `moved`: the cards of a local board now live on the server under the same numbers. What was spent on them goes too, also what only the
 // ledger of that board remembers.
@@ -31,6 +32,12 @@ export interface SentHour {
   readonly cost_usd: number | null;
 }
 
+/** Work that belongs to no project of the server: only how much of it there was on a day of UTC. */
+export interface Unplaced {
+  readonly day: string;
+  readonly tokens: number;
+}
+
 /** All of a session: sent again it replaces what was sent before. */
 export interface SentSession {
   readonly key: string;
@@ -40,6 +47,7 @@ export interface SentSession {
   /** Whose it is, when it is not the one who connected the computer (gateway.ts). */
   readonly person?: string | null;
   readonly hours: readonly SentHour[];
+  readonly unplaced: readonly Unplaced[];
 }
 
 /** A session as the cache keeps it: whose it is on the server is decided later, when all of them are known. */
@@ -67,6 +75,7 @@ export const connectorName = (project: string): string => project.toLowerCase().
 /** Not the session itself: nobody finds the log by it, and the same session is the same everywhere. */
 export const digest = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32);
 export const fingerprint = (key: string): string => `${key.split(':', 1)[0]}:${digest(key)}`;
+export const unplacedOf = (days: ReadonlyMap<string, number>): Unplaced[] => [...days].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, tokens]) => ({ day, tokens }));
 const plainPath = (path: string): string => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
 
 export interface GatherOptions {
@@ -120,8 +129,13 @@ export async function gather({ sources, cachePath, projects, moved = {} }: Gathe
   const sessions: SentSession[] = [];
   const add = (s: Pick<Seen, 'key' | 'harness' | 'paid'>, parts: ReadonlyArray<Omit<AttributedPart, 'tenant' | 'hour'> & { project: string | null; hour?: string | undefined }>) => {
     const hours = new Map<string, Omit<SentHour, 'tokens' | 'messages' | 'cost_usd'> & { messages: number; tokens: Tokens; cost_usd: number | null }>();
+    const lost = new Map<string, number>();
     for (const p of parts) {
-      if (p.project === null || p.hour === undefined || totalTokens(p.tokens) === 0) continue;
+      if (p.hour === undefined || totalTokens(p.tokens) === 0) continue;
+      if (p.project === null) {
+        lost.set(p.hour.slice(0, 10), (lost.get(p.hour.slice(0, 10)) ?? 0) + totalTokens(p.tokens));
+        continue;
+      }
       const key = JSON.stringify([p.project, p.hour, p.card, p.model, p.cost_usd !== null]);
       const h = hours.get(key) ?? { project: p.project, hour: p.hour, card: p.card, model: p.model, messages: 0, tokens: zeroTokens(), cost_usd: p.cost_usd === null ? null : 0 };
       hours.set(key, h);
@@ -129,7 +143,9 @@ export async function gather({ sources, cachePath, projects, moved = {} }: Gathe
       addTokens(h.tokens, p.tokens);
       if (h.cost_usd !== null) h.cost_usd += p.cost_usd ?? 0;
     }
-    if (hours.size > 0) sessions.push({ key: fingerprint(s.key), harness: s.harness, paid: s.paid, hours: [...hours.values()].map((h) => ({ ...h, tokens: TOKEN_KINDS.map((k) => h.tokens[k]) })) });
+    if (hours.size + lost.size === 0) return;
+    // Of a session without a project it is not said how it was paid either.
+    sessions.push({ key: fingerprint(s.key), harness: s.harness, paid: hours.size > 0 ? s.paid : null, hours: [...hours.values()].map((h) => ({ ...h, tokens: TOKEN_KINDS.map((k) => h.tokens[k]) })), unplaced: unplacedOf(lost) });
   };
   for (const s of scanned) add(s, s.parts.map((p) => ({ ...p, project: projectOf(p.tenant, s.cwd) })));
   // Logs are cleaned up after a while, and the ledger of the local board remembers.

@@ -38,8 +38,8 @@ export function CostsPrices({ report, isOpen: open, onClose }: { readonly report
       size="wide"
       title={t('Prices and billing', 'Цены и оплата')}
       description={t(
-        `Prices checked ${formatDate(config.checked)}. They are kept in config/economics.json of the board: edit it by hand, the board reads it on every request.`,
-        `Цены сверены ${formatDate(config.checked)}. Они лежат в config/economics.json доски: файл правят руками, доска читает его на каждый запрос.`,
+        `Prices checked ${formatDate(config.checked)}. They are kept in config/economics.json of the board: edit it by hand. A new price counts from the day the board sees it, and what was spent before stays as it was.`,
+        `Цены сверены ${formatDate(config.checked)}. Они лежат в config/economics.json доски: файл правят руками. Новая цена считает с того дня, когда доска её увидит, а прежний расход остаётся каким был.`,
       )}
     >
       <div className={styles.prices} data-kanban-prices-window="">
@@ -54,6 +54,7 @@ export function CostsPrices({ report, isOpen: open, onClose }: { readonly report
                 r.projects ? t(`projects ${r.projects.join(', ')}`, `проекты ${r.projects.join(', ')}`) : null,
                 r.from ? t(`from ${formatDate(r.from)}`, `с ${formatDate(r.from)}`) : null,
                 r.to ? t(`through ${formatDate(r.to)}`, `по ${formatDate(r.to)}`) : null,
+                r.unsaid ? t('its price is written down in "My costs"', 'её цена вписана в "Моих расходах"') : null,
               ]
                 .filter(Boolean)
                 .join(', ')}{' '}

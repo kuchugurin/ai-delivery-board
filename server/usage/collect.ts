@@ -8,15 +8,18 @@
 //   - A log that has not changed since the last run is not read again: fingerprints and parsed sessions are cached in the
 //     board's `.cache/usage-scan.json`. The cache can be deleted: the next run just reads everything again.
 //   - Only the ledger of a project with a board is written, and only if something in it changed.
+//   - Of the sessions outside these projects the board keeps how many tokens they took and on which day (loose.ts), and nothing else.
 
 import { relative, resolve, sep } from 'node:path';
 import { localIso } from '../../src/domain/board.ts';
+import { addTokens, dayOf, totalTokens, zeroTokens } from '../../src/domain/economics.ts';
 import type { UsageLedger, UsageSession } from '../../src/domain/economics.ts';
 import { home } from '../home.ts';
 import type { Store } from '../store.ts';
 import { attribute } from './attribute.ts';
 import type { AttributedPart, SessionTrace } from './attribute.ts';
 import { keyOf, readLogs } from './logs.ts';
+import { keepLoose } from './loose.ts';
 import type { SourceReport } from './logs.ts';
 import { defaultSources } from './sources.ts';
 import type { UsageSources } from './sources.ts';
@@ -25,6 +28,8 @@ import type { UsageSources } from './sources.ts';
 interface ScannedSession {
   readonly meta: Omit<UsageSession, 'parts'>;
   readonly parts: AttributedPart[];
+  /** Tokens that belong to no project of the board. */
+  readonly loose: number;
 }
 
 export interface CollectReport {
@@ -50,7 +55,9 @@ export function folderOf(root: string, cwd: string): string {
 function scan(trace: SessionTrace, root: string, known: ReadonlySet<string>, withBoard: ReadonlySet<string>): ScannedSession {
   const folder = folderOf(root, trace.cwd);
   const parts = attribute(trace, withBoard.has(folder) ? folder : null, known);
+  const all = trace.events.reduce((n, e) => (e.kind === 'usage' ? n + totalTokens(e.tokens) : n), 0);
   return {
+    loose: all - totalTokens(parts.reduce((n, p) => addTokens(n, p.tokens), zeroTokens())),
     meta: {
       key: keyOf(trace),
       harness: trace.harness,
@@ -81,7 +88,7 @@ async function run(store: Store, options: CollectOptions): Promise<CollectReport
   const known = new Set(tenantInfo.map((t) => t.name));
   const withBoard = new Set(tenantInfo.filter((t) => t.has_board && !t.broken).map((t) => t.name));
   // What the ledger has of a session whose log is here is replaced.
-  const { scanned, keys: readKeys, reports } = await readLogs(options.sources ?? defaultSources(), store.root, cachePath, [...withBoard].sort().join('|'), (trace) => scan(trace, store.root, known, withBoard));
+  const { scanned, keys: readKeys, reports } = await readLogs(options.sources ?? defaultSources(), '', cachePath, `2 ${[...withBoard].sort().join('|')}`, (trace) => scan(trace, store.root, known, withBoard));
 
   // Split by project: a session goes to the ledger of every project whose cards (or folder) it touched.
   const now = localIso(new Date());
@@ -111,5 +118,7 @@ async function run(store: Store, options: CollectOptions): Promise<CollectReport
     }
     tenants.push({ name, sessions: sessions.length, written: changed, error: null });
   }
+  const loose = scanned.flatMap(({ meta, loose: tokens }) => (tokens > 0 ? [{ key: meta.key, day: dayOf(meta.ended_at || meta.started_at), tokens }] : []));
+  keepLoose(store.db, readKeys, loose.filter((x) => x.day !== ''));
   return { at: now, took_ms: Date.now() - started, sources: reports, tenants };
 }

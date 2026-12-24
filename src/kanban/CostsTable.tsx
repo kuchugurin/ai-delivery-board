@@ -22,6 +22,8 @@ export interface Column {
   readonly rank?: number;
   /** The part of the length that this column is: the full tone or the light one. One without the other says nothing. */
   readonly tone?: 'full' | 'light';
+  /** What it is, said when the pointer stands on its name. */
+  readonly hint?: string;
 }
 export interface TableLine {
   readonly id: string;
@@ -53,9 +55,9 @@ const order = (by: string, up: boolean) => (a: TableLine, b: TableLine) => {
   return up ? -n : n;
 };
 
-/** The columns there is room for, and whether there is room for the length too. */
-function fitting(columns: readonly Column[], by: string, wide: number): { readonly shown: readonly Column[]; readonly long: boolean; readonly taken: number } {
-  const long = wide >= NAME + LENGTH + 90;
+/** The columns there is room for, and whether there is room for the length too. Lines without a size (`sized`) leave its room to the columns. */
+function fitting(columns: readonly Column[], by: string, wide: number, sized: boolean): { readonly shown: readonly Column[]; readonly long: boolean; readonly taken: number } {
+  const long = sized && wide >= NAME + LENGTH + 90;
   let left = wide - NAME - (long ? LENGTH + GAP : 0);
   const first = columns.find((c) => c.id === by) ?? columns[0];
   const fits = new Set<string>();
@@ -80,21 +82,28 @@ interface TableThing {
   /** All of them together, where there is a line to spare. */
   readonly total?: Values;
   readonly empty: string;
+  /** The names of the columns stand in a line of their own: the head of the tile has something else in it. */
+  readonly apart?: boolean;
 }
 
-function Table({ head, columns, by, lines, total, empty, room }: TableThing & { readonly room: Room }) {
+/** Long names take more of the room than the length does. */
+const LONG = 18;
+
+function Table({ head, columns, by, lines, total, empty, apart = false, room }: TableThing & { readonly room: Room }) {
   const { at } = useContext(Read);
   const [all, setAll] = useState(false);
   const [asked, setAsked] = useState<{ readonly of: string; readonly by: string; readonly up: boolean } | null>(null);
   if (lines.length === 0) return <p className={styles.empty}>{empty}</p>;
 
-  const { shown, long } = fitting(columns, by, room.wide);
+  const filled = columns.filter((c) => c.id === by || lines.some((x) => !isNone(x.values[c.id])));
+  const { shown, long } = fitting(filled, by, room.wide, lines.some((x) => x.size > 0));
+  const name = lines.some((x) => x.title.length > LONG) ? 2 : 1;
   const tones = shown.some((c) => c.tone === 'light');
 
   const sort = asked?.of === by && shown.some((c) => c.id === asked.by) ? asked : { of: by, by, up: false };
   const sorted = [...lines].sort(order(sort.by, sort.up));
   // A line is a row of the sheet; the head of the tile and the space under the lines take two.
-  const fit = Math.max(1, room.rows - 2);
+  const fit = Math.max(1, room.rows - (apart ? 3 : 2));
   const open = all && lines.length > fit;
   const listed = open || lines.length <= fit ? sorted : sorted.slice(0, fit - 1);
   const rest = sorted.slice(listed.length);
@@ -108,15 +117,15 @@ function Table({ head, columns, by, lines, total, empty, room }: TableThing & { 
       </span>
     ));
   return (
-    <div className={styles.table} role="table" style={{ '--columns': [`minmax(${NAME - 40}px, 1fr)`, ...(long ? [`minmax(${LENGTH}px, 0.8fr)`] : []), ...shown.map((c) => `${c.wide}px`)].join(' ') } as CSSProperties}>
-      <div className={styles.head} role="row">
+    <div className={styles.table} role="table" style={{ '--columns': [`minmax(${NAME - 40}px, ${name}fr)`, ...(long ? [`minmax(${LENGTH}px, 0.8fr)`] : []), ...shown.map((c) => `${c.wide}px`)].join(' ') } as CSSProperties}>
+      <div className={styles.head} role="row" data-apart={apart ? '' : undefined}>
         <span role="columnheader" className={styles.said}>
           {head}
         </span>
         {long ? <span role="presentation" /> : null}
         {shown.map((c) => (
           <span key={c.id} role="columnheader" data-words={c.say ? undefined : ''} aria-sort={c.id === sort.by ? (sort.up ? 'ascending' : 'descending') : undefined}>
-            <button type="button" title={t(`Sort: ${c.title}`, `Упорядочить: ${c.title}`)} onClick={() => setAsked({ of: by, by: c.id, up: c.id === sort.by && !sort.up })}>
+            <button type="button" title={c.hint ?? t(`Sort: ${c.title}`, `Упорядочить: ${c.title}`)} onClick={() => setAsked({ of: by, by: c.id, up: c.id === sort.by && !sort.up })}>
               {tones && c.tone ? <i data-tone={c.tone} aria-hidden /> : null}
               {c.title}
             </button>
@@ -166,7 +175,7 @@ function Table({ head, columns, by, lines, total, empty, room }: TableThing & { 
               </button>
             </span>
             {long ? <span role="presentation" /> : null}
-            {open ? null : cells(Object.fromEntries(columns.filter((c) => c.adds).map((c) => [c.id, at === null ? rest.reduce((n, x) => n + (Number(x.values[c.id]) || 0), 0) : null])), true)}
+            {open ? null : cells(Object.fromEntries(filled.filter((c) => c.adds).map((c) => [c.id, at === null ? rest.reduce((n, x) => n + (Number(x.values[c.id]) || 0), 0) : null])), true)}
           </div>
         ) : total && at === null && lines.length > 1 && lines.length < fit ? (
           <div className={styles.line} role="row" data-line="total">
@@ -182,9 +191,11 @@ function Table({ head, columns, by, lines, total, empty, room }: TableThing & { 
   );
 }
 
-export const table = ({ head, columns, by, lines, total, empty = '', ...rest }: Omit<Widget, 'body' | 'need' | 'side' | 'taken'> & Omit<TableThing, 'empty'> & { readonly empty?: string }): Widget => ({
+export const table = ({ head, columns, by, lines, total, empty = '', apart = false, side, ...rest }: Omit<Widget, 'body' | 'need' | 'taken'> & Omit<TableThing, 'empty'> & { readonly empty?: string }): Widget => ({
   ...rest,
-  need: Math.min(8, Math.max(2, lines.length)) + 2,
-  taken: (room) => (lines.length === 0 ? 0 : fitting(columns, by, room.wide).taken),
-  body: (room) => <Table head={head} columns={columns} by={by} lines={lines} total={total} empty={empty} room={room} />,
+  // Without a line of their own the names of the columns stand there.
+  side: apart ? side : undefined,
+  need: Math.min(8, Math.max(2, lines.length)) + (apart ? 3 : 2),
+  taken: (room) => (lines.length === 0 || apart ? 0 : fitting(columns, by, room.wide, lines.some((x) => x.size > 0)).taken),
+  body: (room) => <Table head={head} columns={columns} by={by} lines={lines} total={total} empty={empty} apart={apart} room={room} />,
 });

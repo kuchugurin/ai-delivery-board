@@ -12,6 +12,7 @@ import type { ActivityFacts, AgentIdentity } from './activity.ts';
 import { BoardDb } from './db.ts';
 import { HandOvers } from './hand-overs.ts';
 import { shipped } from './home.ts';
+import { Prices } from './prices.ts';
 
 /** The demo is always about the last days: `days` ago at `time`. */
 const ago = (days: number, time = '10:00'): string => {
@@ -143,6 +144,12 @@ const spent: readonly (readonly [card: string | null, model: string, millions: n
   ['K-006', 'claude-haiku-5-5', 2],
   [null, 'claude-opus-5-6', 6],
 ];
+// The same for the second project, which works through the API and has its own agent.
+const spentOnBilling: typeof spent = [
+  ['K-001', 'claude-haiku-5-5', 24],
+  ['K-001', 'claude-sonnet-5-6', 7],
+  [null, 'claude-haiku-5-5', 3],
+];
 const session = ([id, model, millions]: (typeof spent)[number], i: number): UsageSession => {
   const all = millions * 1_000_000;
   const tokens = { input: all * 0.01, cache_write_5m: all * 0.04, cache_write_1h: 0, cache_read: all * 0.94, output: all * 0.01 };
@@ -152,6 +159,8 @@ const session = ([id, model, millions]: (typeof spent)[number], i: number): Usag
     parts: [{ card: id, model, messages: 40, tokens, cost_usd: null }],
   };
 };
+
+const byToken = (x: UsageSession): UsageSession => ({ ...x, key: x.key.replace('claude-code', 'opencode'), harness: 'opencode', folder: 'billing', billing_hint: 'api' });
 
 const claude = { name: 'Claude Code', model: 'claude-opus-5-6', session: 'demo' };
 const codex = { name: 'Codex', model: 'gpt-6-astra', session: 'demo' };
@@ -177,7 +186,8 @@ const done: readonly (readonly [days: number, time: string, agent: AgentIdentity
 export function makeDemo(root: string): Record<string, string> {
   const example = shipped('config/economics.example.json');
   const prices = JSON.parse(readFileSync(example, 'utf8')) as EconomicsConfig;
-  const ledger: UsageLedger = { schema: 1, updated_at: ago(1, '18:00'), sessions: spent.map(session) };
+  const ledgerOf = (sessions: UsageSession[]): UsageLedger => ({ schema: 1, updated_at: ago(1, '18:00'), sessions });
+  const ledger = ledgerOf(spent.map(session));
   // Work that has started keeps the forecast of its first day, made from the other cards.
   for (const c of boards.shop) {
     if (!['build', 'verify', 'release'].includes(c.stage)) continue;
@@ -194,8 +204,8 @@ export function makeDemo(root: string): Record<string, string> {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       continue;
     }
+    writeFileSync(join(root, name, 'board', 'usage.json'), `${JSON.stringify(name === 'shop' ? ledger : ledgerOf(spentOnBilling.map(session).map(byToken)), null, 2)}\n`);
     if (name !== 'shop') continue;
-    writeFileSync(join(root, name, 'board', 'usage.json'), `${JSON.stringify(ledger, null, 2)}\n`);
     for (const [days, time, agent, action, id, more] of done) {
       appendActivity(join(root, name), { at: ago(days, time), actor: agent ? 'agent' : 'human', agent, action, card: id, from: null, to: null, fields: [], refused: null, board_version: 1, ...more });
     }
@@ -219,6 +229,8 @@ export function makeDemo(root: string): Record<string, string> {
       risks: 'The email of a guest could stay after delivery. The job deletes it within 24 hours, and a test counts what is left. A stranger could open the order by its number: the link has a random key.',
     });
   }
+  const kept = new Prices(db);
+  if (kept.subscriptions().length === 0) kept.setSubscription('claude-code', 100, null);
   db.close();
   return {
     KANBAN_PROJECTS_ROOT: root,

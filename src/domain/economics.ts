@@ -7,6 +7,7 @@
 //     through the board API (`/api/tenants/<project>/cards/K-NNN`). The rule is in server/usage/attribute.ts.
 //   - PRICES AND BILLING: the board's `config/economics.json`: the price per 1M tokens by model, and the billing rules
 //     (subscription or API). A subscription does not pay per token; for it the board shows the API price for comparison.
+//     A session is counted at the price of the day it ended on: the board remembers what the prices were (server/prices.ts).
 //   - FORECAST: the median of accepted cards on the same track; an estimate can also be set by hand (`estimate_tokens`).
 //     When a card enters Build for the first time, the board writes its forecast on it, to be held against the actual spend.
 //
@@ -14,6 +15,8 @@
 
 import { locale, t } from '../i18n/index.ts';
 import { ACCEPTED_STAGES, localIso } from './board.ts';
+import { onDay } from './dated.ts';
+import type { History } from './dated.ts';
 import type { Board, Card, ForecastSpan, SavedForecast, ShelvedCard, TrackId } from './board.ts';
 
 // ---------------------------------------------------------------------------------------------- tokens and prices
@@ -80,6 +83,8 @@ export interface BillingRule {
   readonly projects?: readonly string[];
   readonly from?: string;
   readonly to?: string;
+  /** Only for a session whose log does not say it. The board makes such rules itself, from the prices of subscriptions; they are not in the file. */
+  readonly unsaid?: true;
   readonly billing: BillingRuleValue;
 }
 
@@ -89,10 +94,14 @@ export interface EconomicsConfig {
   readonly models: Readonly<Record<string, ModelPrice>>;
   readonly agents: readonly AgentProfile[];
   readonly billing_rules: readonly BillingRule[];
+  /** What the prices were and since when. Without it, and for a model it does not know, `models` holds for all the time. */
+  readonly history?: Readonly<Record<string, History<Tokens>>>;
 }
+/** The price of a model on a day. */
+export const priceOn = (config: Pick<EconomicsConfig, 'models' | 'history'>, model: string, day: string): Tokens | undefined => onDay(config.history?.[model], day)?.value ?? config.models[model];
 
 /** The cost of tokens at the model's price. `null` when the model has no price: prices are never made up. */
-export function priceTokens(t: Tokens, price: ModelPrice | undefined): number | null {
+export function priceTokens(t: Tokens, price: Tokens | undefined): number | null {
   if (!price) return null;
   return TOKEN_KINDS.reduce((s, k) => s + (t[k] * price[k]) / 1_000_000, 0);
 }
@@ -221,10 +230,28 @@ export function resolveBilling(rules: readonly BillingRule[], session: Pick<Usag
       (r.model === undefined || modelMatches(r.model, model)) &&
       (r.projects === undefined || r.projects.includes(tenant)) &&
       (r.from === undefined || day >= r.from) &&
-      (r.to === undefined || day <= r.to),
+      (r.to === undefined || day <= r.to) &&
+      (r.unsaid === undefined || session.billing_hint === null),
   );
   const value = rule?.billing ?? 'auto';
   return value === 'auto' ? (session.billing_hint ?? 'api') : value;
+}
+
+/**
+ * Who writes down what a subscription costs says that the program is paid by it, from that day and while the price is not 0. That is said before the
+ * general rule of the file about this program, and after its rules about a project, a model or a time: those know better.
+ */
+export function withSubscriptions(rules: readonly BillingRule[], subscriptions: readonly { readonly harness: HarnessId; readonly history: History<number> }[]): BillingRule[] {
+  const isGeneral = (r: BillingRule, harness: HarnessId) => (r.harness === undefined || r.harness === harness) && [r.model, r.projects, r.from, r.to].every((x) => x === undefined);
+  return subscriptions.reduce<BillingRule[]>((list, { harness, history }) => {
+    const said = history.flatMap(({ since, value }, i): BillingRule[] => {
+      const next = history[i - 1]?.since;
+      const to = next === undefined ? {} : { to: new Date(Date.parse(`${next}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) };
+      return value > 0 ? [{ harness, ...(since === '' ? {} : { from: since }), ...to, unsaid: true, billing: 'subscription' }] : [];
+    });
+    const at = list.findIndex((r) => isGeneral(r, harness));
+    return at < 0 ? [...list, ...said] : [...list.slice(0, at), ...said, ...list.slice(at)];
+  }, [...rules]);
 }
 
 // ---------------------------------------------------------------------------------------------- summary
@@ -262,18 +289,17 @@ interface SpendAcc {
   sessions: Set<string>;
   messages: number;
   tokens: Tokens;
-  recorded: number;
-  /** Tokens of the parts without a recorded cost: they are priced from the list. */
-  unrecorded: Tokens;
+  usd: number;
+  /** Some of the tokens have no price. */
+  hole: boolean;
 }
 
-function finishSpend(accs: Iterable<SpendAcc>, config: EconomicsConfig): Spend {
+function finishSpend(accs: Iterable<SpendAcc>): Spend {
   const lines: SpendLine[] = [];
   const sessions = new Set<string>();
   for (const a of accs) {
     a.sessions.forEach((s) => sessions.add(s));
-    const fromPrice = totalTokens(a.unrecorded) === 0 ? 0 : priceTokens(a.unrecorded, config.models[a.model]);
-    const api = fromPrice === null ? null : a.recorded + fromPrice;
+    const api = a.hole ? null : a.usd;
     lines.push({
       harness: a.harness,
       model: a.model,
@@ -297,7 +323,7 @@ function finishSpend(accs: Iterable<SpendAcc>, config: EconomicsConfig): Spend {
   };
 }
 
-function addPart(accs: Map<string, SpendAcc>, s: UsageSession, part: UsagePart, billing: Billing): void {
+function addPart(accs: Map<string, SpendAcc>, s: UsageSession, part: UsagePart, billing: Billing, usd: number | null): void {
   const key = `${s.harness}|${part.model}|${billing}`;
   const acc = accs.get(key) ?? {
     harness: s.harness,
@@ -306,15 +332,45 @@ function addPart(accs: Map<string, SpendAcc>, s: UsageSession, part: UsagePart, 
     sessions: new Set<string>(),
     messages: 0,
     tokens: zeroTokens(),
-    recorded: 0,
-    unrecorded: zeroTokens(),
+    usd: 0,
+    hole: false,
   };
   accs.set(key, acc);
   acc.sessions.add(s.key);
   acc.messages += part.messages;
   addTokens(acc.tokens, part.tokens);
-  if (part.cost_usd !== null) acc.recorded += part.cost_usd;
-  else addTokens(acc.unrecorded, part.tokens);
+  acc.usd += usd ?? 0;
+  if (usd === null) acc.hole = true;
+}
+
+/** A log cut short may have no time of its last answer. */
+const endOf = (s: Pick<UsageSession, 'started_at' | 'ended_at'>): string => dayOf(s.ended_at || s.started_at);
+/** What a part of a session has cost: as the harness has written it down, or by the price of that day. `null`: neither is known. */
+function costOf(s: UsageSession, part: UsagePart, config: EconomicsConfig): number | null {
+  return part.cost_usd ?? (totalTokens(part.tokens) === 0 ? 0 : priceTokens(part.tokens, priceOn(config, part.model, endOf(s))));
+}
+/** The same money by what it was paid for: the context read again, the context read for the first time, the answers. */
+export interface KindsSpend {
+  readonly again: number;
+  readonly fresh: number;
+  readonly answers: number;
+}
+function kindsOf(ledger: UsageLedger, config: EconomicsConfig): KindsSpend {
+  const kinds = { again: 0, fresh: 0, answers: 0 };
+  for (const s of ledger.sessions) {
+    for (const part of s.parts) {
+      const price = priceOn(config, part.model, endOf(s));
+      const list = priceTokens(part.tokens, price);
+      if (!price || !list) continue;
+      // A cost that was written down is one number: it is divided the way the price would divide it.
+      const each = (costOf(s, part, config) ?? 0) / list / 1_000_000;
+      const { input, cache_write_5m, cache_write_1h, cache_read, output } = part.tokens;
+      kinds.again += cache_read * price.cache_read * each;
+      kinds.fresh += (input * price.input + cache_write_5m * price.cache_write_5m + cache_write_1h * price.cache_write_1h) * each;
+      kinds.answers += output * price.output * each;
+    }
+  }
+  return kinds;
 }
 
 /** Project spend by card, and the total. The key `''` is work outside cards. */
@@ -327,13 +383,14 @@ export function spendOf(ledger: UsageLedger, config: EconomicsConfig, tenant: st
       const card = part.card ?? '';
       const accs = byCard.get(card) ?? new Map<string, SpendAcc>();
       byCard.set(card, accs);
-      addPart(accs, s, part, billing);
-      addPart(total, s, part, billing);
+      const usd = costOf(s, part, config);
+      addPart(accs, s, part, billing, usd);
+      addPart(total, s, part, billing, usd);
     }
   }
   return {
-    byCard: new Map([...byCard].map(([card, accs]) => [card, finishSpend(accs.values(), config)])),
-    total: finishSpend(total.values(), config),
+    byCard: new Map([...byCard].map(([card, accs]) => [card, finishSpend(accs.values())])),
+    total: finishSpend(total.values()),
   };
 }
 
@@ -525,12 +582,13 @@ export interface TrackStat {
   readonly median_api_usd: number;
 }
 
-/** What one model, paid one way, has spent on one card in the sessions that ended on this day. */
+/** What one model in one program, paid one way, has spent on one card in the sessions that ended on this day. */
 export interface DaySpend {
   readonly day: string;
   /** `null`: outside cards. */
   readonly card: string | null;
   readonly model: string;
+  readonly harness: HarnessId;
   readonly billing: Billing;
   /** 0 also when the model has no price. */
   readonly api_usd: number;
@@ -557,6 +615,8 @@ export interface EconomicsReport {
   readonly weeks: WeekSpend[];
   /** Oldest first, only the days with spend. */
   readonly days: DaySpend[];
+  /** What the tokens were paid for. */
+  readonly kinds: KindsSpend;
 }
 
 /** The day by the clock of this computer. Agents write their logs in UTC, the board in local time: at night these are two days. */
@@ -572,18 +632,17 @@ export function mondayOf(iso: string): string {
 function daysOf(ledger: UsageLedger, config: EconomicsConfig, tenant: string): DaySpend[] {
   const days = new Map<string, DaySpend>();
   for (const s of ledger.sessions) {
-    // A log cut short may have no time of its last answer.
-    const at = s.ended_at || s.started_at;
-    if (!DATE_RE.test(at.slice(0, 10))) continue;
-    const day = dayOf(at);
-    for (const { card, model, tokens, cost_usd } of s.parts) {
-      const usd = cost_usd ?? priceTokens(tokens, config.models[model]) ?? 0;
-      const all = totalTokens(tokens);
+    const day = endOf(s);
+    if (!DATE_RE.test(day)) continue;
+    for (const part of s.parts) {
+      const { card, model } = part;
+      const usd = costOf(s, part, config) ?? 0;
+      const all = totalTokens(part.tokens);
       if (usd <= 0 && all <= 0) continue;
       const billing = resolveBilling(config.billing_rules, s, model, tenant);
-      const key = JSON.stringify([day, card, model, billing]);
+      const key = JSON.stringify([day, card, model, s.harness, billing]);
       const had = days.get(key);
-      days.set(key, { day, card, model, billing, api_usd: (had?.api_usd ?? 0) + usd, tokens: (had?.tokens ?? 0) + all });
+      days.set(key, { day, card, model, harness: s.harness, billing, api_usd: (had?.api_usd ?? 0) + usd, tokens: (had?.tokens ?? 0) + all });
     }
   }
   return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
@@ -650,6 +709,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     tracks,
     weeks: weeksOf(days),
     days,
+    kinds: kindsOf(ledger, config),
   };
 }
 

@@ -1,4 +1,5 @@
-// The Costs tab: a sheet of tiles that answers the questions, and two lists behind it: the cards one by one, and what was done twice and why.
+// The Costs tab. "My costs" is a sheet of all the projects of this computer; then a sheet of this project that answers the questions, and two lists
+// behind it: the cards one by one, and what was done twice and why.
 // The numbers come from the usage ledger (board/usage.json), collected from the agent logs with the button here. A board on a server gets them from
 // the computers where the agents work (server/usage/send.ts).
 import { useState } from 'react';
@@ -14,9 +15,30 @@ import { CostsPrices } from './CostsPrices';
 import { CostsReturns } from './CostsReturns';
 import { formatDate } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import { MY_SHEET, MySpending, PeriodPicker } from './MySpending';
+import type { Period } from './MySpending';
 import styles from './Economics.module.css';
 
-type View = 'overview' | 'cards' | 'returns';
+type View = 'mine' | 'overview' | 'cards' | 'returns';
+const VIEW_KEY = 'kanban-costs-view';
+const PERIOD_KEY = 'kanban-costs-days';
+function kept(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function keep(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* a convenience, not data */
+  }
+}
+/** The sheet a person looks at stays from project to project: a choice of the eye, like the places of the tiles. */
+const viewFrom = (word: string | null, all: boolean): View => (word === 'mine' ? (all ? 'mine' : 'overview') : word === 'cards' || word === 'returns' ? word : 'overview');
+const daysFrom = (word: string | null): Period => ([7, 30, 90, 365] as const).find((x) => String(x) === word) ?? (word === 'null' ? null : 30);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function whatWasRead(c: CollectReport): string {
@@ -41,14 +63,18 @@ function Age({ at }: { readonly at: string }) {
 }
 
 export function KanbanEconomics() {
-  const { economics, economicsError, collecting, collectUsage, can } = useKanban();
-  const [view, setView] = useState<View>('overview');
+  const { economics, economicsError, collecting, collectUsage, can, tenant, openCardOf } = useKanban();
+  // A board on a server has the costs of all the projects on a page of its own.
+  const [view, setView] = useState<View>(() => viewFrom(kept(VIEW_KEY), can.folder));
+  const [days, setDays] = useState<Period>(() => daysFrom(kept(PERIOD_KEY)));
+  const [about, setAbout] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [prices, setPrices] = useState(false);
   // One layout for all the projects: what stands where is a habit of the eye.
   const sheet = useSheet('costs', COSTS_SHEET);
+  const mySheet = useSheet('my-costs', MY_SHEET);
 
   const collect = async () => {
     setSaid(null);
@@ -76,15 +102,29 @@ export function KanbanEconomics() {
             variant="segmented"
             orientation="horizontal"
             items={[
-              { value: 'overview', label: t('Overview', 'Главное') },
+              ...(can.folder ? [{ value: 'mine', label: t('My costs', 'Мои расходы') }] : []),
+              { value: 'overview', label: can.folder ? tenant : t('Overview', 'Главное') },
               { value: 'cards', label: t('Cards', 'Карточки') },
               { value: 'returns', label: t('Returns', 'Возвраты') },
             ]}
             value={view}
-            onChange={(v) => setView(v as View)}
+            onChange={(v) => {
+              setView(v as View);
+              keep(VIEW_KEY, v);
+            }}
           />
-          <span className={styles.barNote} role="status">
+          {view === 'mine' ? (
+            <PeriodPicker
+              value={days}
+              onChange={(x) => {
+                setDays(x);
+                keep(PERIOD_KEY, String(x));
+              }}
+            />
+          ) : null}
+          <span className={styles.barNote} role="status" title={(said === null ? about : said) ?? undefined}>
             {said ?? <Age at={economics.ledger_updated_at} />}
+            {said === null && about !== null ? `. ${about}` : null}
           </span>
           {can.folder ? (
             <CtbButton variant="secondary" size="sm" isLoading={collecting} onPress={() => void collect()} data-kanban-collect="">
@@ -98,11 +138,12 @@ export function KanbanEconomics() {
               {t('Prices and billing', 'Цены и оплата')}
             </CtbButton>
           ) : null}
-          {view === 'overview' && sheet.own ? <CtbIconButton icon="reset" label={t('Put the tiles back as they were', 'Вернуть плитки как были')} onPress={sheet.reset} /> : null}
+          {[view === 'overview' ? sheet : view === 'mine' ? mySheet : null].map((x) => (x?.own ? <CtbIconButton key={view} icon="reset" label={t('Put the tiles back as they were', 'Вернуть плитки как были')} onPress={x.reset} /> : null))}
         </div>
         {failed ? <p className={styles.error}>{failed}</p> : null}
         {economicsError ? <p className={styles.error}>{economicsError}</p> : null}
         <div className={styles.view}>
+          {view === 'mine' ? <MySpending days={days} sheet={mySheet} stamp={economics} onCard={openCardOf} onSay={setAbout} /> : null}
           {view === 'overview' ? <CostsOverview report={economics} agent={agent} sheet={sheet} onPick={setPicked} /> : null}
           {view === 'cards' ? <CostsCards report={economics} agent={agent} /> : null}
           {view === 'returns' ? <CostsReturns report={economics} /> : null}

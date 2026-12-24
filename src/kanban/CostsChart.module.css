@@ -75,8 +75,13 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    min-inline-size: 0;
     color: var(--quiet);
     white-space: nowrap;
+  }
+  .metric > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .metrics > button[aria-pressed='true'] .metric {
     color: var(--semantic-color-text-primary);

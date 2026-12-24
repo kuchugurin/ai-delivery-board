@@ -210,8 +210,8 @@ it('what is done by subscription is counted, and is not paid by the token', () =
   const day = '2026-11-18T10:00:00Z';
   const report = economicsReport('shop', emptyBoard(), { ...ledger(session(null, 5, day), { ...session('K-001', 2, day), billing_hint: 'subscription' }), updated_at: day }, CONFIG);
   expect(report.days).toEqual([
-    { day: '2026-11-18', card: null, model: 'm', billing: 'api', api_usd: 5, tokens: 5e6 },
-    { day: '2026-11-18', card: 'K-001', model: 'm', billing: 'subscription', api_usd: 2, tokens: 2e6 },
+    { day: '2026-11-18', card: null, model: 'm', harness: 'claude-code', billing: 'api', api_usd: 5, tokens: 5e6 },
+    { day: '2026-11-18', card: 'K-001', model: 'm', harness: 'claude-code', billing: 'subscription', api_usd: 2, tokens: 2e6 },
   ]);
   const { time } = insightsOf(report, '');
   expect(time.buckets.at(-1)).toMatchObject({ usd: 7, api: 5, tokens: 7e6 });

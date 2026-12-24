@@ -281,6 +281,8 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `POST /api/tenants/<project>/push` | `{head}` | human only |
 | `GET /api/economics` | | `{config}` |
 | `GET /api/tenants/<project>/economics` | | `{report}` (section 12) |
+| `GET /api/spending` | | `{spending}`: the spend of all the projects (section 12) |
+| `PUT /api/subscriptions` | `{harness, month_usd, since?}` | `{spending}`; human only |
 | `POST /api/usage/collect` | `{}` | `{collected}`: read agent logs and update every ledger |
 | `GET /api/session` · `POST {code}`, `{password}` or `{device}` · `DELETE` | | sign-in of a human, from the board page only |
 | `GET /api/sign-in` | | the ways that are switched on: `{password, devices}` |
@@ -292,11 +294,11 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 
 | Status | `code` |
 |---|---|
-| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_accept_by`, `invalid_word` |
+| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_accept_by`, `invalid_word`, `invalid_subscription`, `invalid_day` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
 | 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `word_required`, `other_agent_required` |
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found` |
-| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board` |
+| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past` |
 | 415 | `content_type` |
 | 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
@@ -392,8 +394,9 @@ numbers come from agent logs on this machine.
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl[.zst]` | growth of `total_token_usage`; `rate_limits` means a subscription |
 | opencode | `~/.local/share/opencode/opencode.db` | tokens and `cost` of each answer |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_DATA_HOME` change the paths. Only sessions that worked inside the projects root
-are read. Collect with the button on the Costs tab, `npm run usage:collect` or `POST /api/usage/collect`.
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_DATA_HOME` change the paths. Of a session that worked outside the projects root two
+things are kept, in the database of the board: how many tokens and on which day. No folder, no name, no model, no price. From them the
+board knows which part of all the work it counts. Collect with the button on the Costs tab, `npm run usage:collect` or `POST /api/usage/collect`.
 
 ### Which card
 
@@ -417,11 +420,18 @@ The form is [`usage.schema.json`](usage.schema.json): `{schema: 1, updated_at, s
 Until you make your own file, the board uses `config/economics.example.json`. Copy it and edit the copy: git ignores it.
 
 - `models`: dollars per 1 million tokens of each kind. A model without a price still has its tokens counted.
+  **A day that has a price keeps it.** The file says what a model costs now; what it said before the board keeps in its database. A changed
+  price counts from the day the board sees it, the first price of a model counts for all the time before. A slip put right within a day
+  replaces the wrong number.
 - `agents`: `{id, title, harness, model, billing}`. Each gets a forecast.
 - `billing_rules`: the first matching rule wins: `{harness?, model?, projects?, from?, to?, billing}`. `billing` is
   `subscription`, `api` or `auto` (trust the log). Without a match the log decides, and without that it is `api`.
 
-With a subscription "paid" is $0 and the API price is shown for comparison. Claude Code does not log how it was paid for,
+There are three kinds of money, and they are never added up in silence: **calculated API cost** (`paid_usd`: tokens paid by the token),
+**estimate of work by subscription** (the rest of `api_usd`: what the same tokens would cost through the API) and **price of the
+subscription**. The last one is in no file: a person writes it down on the page "My costs", for a program and from a day, and the database
+keeps it with its history. While it is not 0, the program counts as paid by subscription wherever its log is silent; this goes before the
+general rule about the program and after the rules with a model, a project or a time. Claude Code does not log how it was paid for,
 so a rule sets it: `{"harness": "claude-code", "projects": ["shop"], "from": "2026-11-01", "billing": "api"}`.
 
 ### Forecast
@@ -446,9 +456,24 @@ or whose prices or spend log cannot be read.
 
 `GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total`, `tracks`,
 `weeks` (spend by the week a session ended in, from its Monday) and `days` (the same by day, card, model and
-way of paying: `{day, card, model, billing, api_usd, tokens}`; `card: null` outside cards, `api_usd: 0` also where the model has no price). A card there has `section` and `accepted_at`: when it last
+way of paying: `{day, card, model, harness, billing, api_usd, tokens}`; `card: null` outside cards, `api_usd: 0` also where the model has no price). A card there has `section` and `accepted_at`: when it last
 entered Release, `null` if it is not accepted; `saved` is the forecast it keeps, or `null`. Set an estimate with
 `PATCH …/cards/<id>` and `{patch: {estimate_tokens}}`; a wrong value gets `422 invalid_estimate`.
+
+### My costs
+
+The sheet of all the projects of this computer. `GET /api/spending` returns `{spending}`: `today`, `projects`, `cards` and `rows` of all the
+projects (`rows` are the `days` above with the name of the project), `loose` (tokens outside the projects by day), `subscriptions`
+(`{harness, history: [{since, value}]}`, the last first; `since: ""` is always) and `unread`, the projects whose spend cannot be read. The page counts from it:
+
+- **Spend per accepted task**: all the spend of the time divided by the number of different tasks accepted in it. With fewer than 5 of them
+  there is a dash. Beside it stands what the same time took for tasks that wait for acceptance and for those in work. The mean and the median
+  are of the accepted tasks themselves, with all they have cost since their start.
+- **Bound**: which part of all the tokens belongs to a project, and which to a task. Tokens outside the projects are in the whole.
+- **Price of a subscription** for a time: every day costs a month divided by its days, from the day named or from the first work.
+
+`PUT /api/subscriptions` with `{harness, month_usd, since?}` writes the price down and returns the same; a human only. A day that has a price
+keeps it, so `since` earlier than today is accepted only where there was none: otherwise `409 price_of_the_past`.
 
 ### A board on a server
 
@@ -459,7 +484,9 @@ ends it.
 - **What goes**: the project, the card, the hour, the model, the number of answers, the tokens by kind, the cost if the agent has written it
   down, the agent program and how it is paid, a fingerprint of the session, and the name of the computer. No text, no path, no file name.
 - **Which work**: sessions that touched cards through the connector `onmyok-<project>`, and sessions without a card in the same folder; when
-  the folder is a git repository, also in the folders inside it. Work anywhere else is not mentioned.
+  the folder is a git repository, also in the folders inside it.
+- **Of any other work** goes one number, how many tokens on which day, with the fingerprint of the session and the agent program: no project, no
+  folder, no name, no model, no price. From it the page knows which part of the work it counts.
 - A session that is sent again replaces itself. Work in one session is split by the hour, not by the day it ended.
 - Cards that were moved to the server from a local board take their spend along with `--moved <folder>`, or `--moved <folder>=<project>`
   when the project has another name there.
@@ -476,8 +503,9 @@ everybody: `ai-delivery-board costs <address> <code> --litellm <address of LiteL
 - **What goes**: the same numbers as from a computer, the cost as LiteLLM has counted it, and the person as a fingerprint of their address
   (SHA-256), by which the server finds only its own people. Names of keys, of teams and of strangers stay here.
 - **Which project**, the first that fits: the tag `project:<name>` of a request; `--map "<team or key>=<project>"`; a team or a key called like
-  the project; the only project of a team called the same on the board; `--rest <project>`. What fits nowhere is not sent, and is named on
-  the screen. A card is known only by the tag `card:K-012`. LiteLLM takes tags from the header `x-litellm-tags`.
+  the project; the only project of a team called the same on the board; `--rest <project>`. What fits nowhere goes as a number of tokens a
+  day without any name, and is named on the screen. A card is known only by the tag `card:K-012`. LiteLLM takes tags from the header
+  `x-litellm-tags`.
 - **Nothing twice**: Claude Code, Codex and opencode tell the gateway the same session as they write into their logs. When a computer has
   sent it as well, the computer is believed. Any other program is one session a day for each key, unless it names its own.
 - The first run reads the last 90 days, the next ones only what is new.

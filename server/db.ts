@@ -1,5 +1,5 @@
 // The database of the board: one SQLite file for all projects, next to the settings of the board and not in the projects. It
-// keeps what was said at the hand-overs (hand-overs.ts) and the texts of accepted cards (records.ts).
+// keeps what was said at the hand-overs (hand-overs.ts), the texts of accepted cards (records.ts), and what the prices were (prices.ts).
 //
 // WHOSE THE DATA IS AND WHO MAY SEE IT is in the tables from the start. A tenant (an organisation) has people and teams; a
 // person has a role in a team, a team has a role in a project, and a person may do in a project what both allow
@@ -116,6 +116,40 @@ const STEPS = [
   );
   CREATE INDEX records_text ON records (card, sha256);
   `,
+  `
+  -- What holds from a day on: YYYY-MM-DD, or '' for always. A day that has a price keeps it.
+  CREATE TABLE model_prices (
+    tenant_id INTEGER NOT NULL REFERENCES tenants,
+    name TEXT NOT NULL,
+    since TEXT NOT NULL,
+    set_at TEXT NOT NULL,
+    -- Dollars for a million tokens.
+    input REAL NOT NULL,
+    cache_write_5m REAL NOT NULL,
+    cache_write_1h REAL NOT NULL,
+    cache_read REAL NOT NULL,
+    output REAL NOT NULL,
+    PRIMARY KEY (tenant_id, name, since)
+  ) WITHOUT ROWID;
+  CREATE TABLE subscriptions (
+    tenant_id INTEGER NOT NULL REFERENCES tenants,
+    -- The agent program.
+    name TEXT NOT NULL,
+    since TEXT NOT NULL,
+    set_at TEXT NOT NULL,
+    -- 0: there is no subscription any more.
+    month_usd REAL NOT NULL CHECK (month_usd >= 0),
+    PRIMARY KEY (tenant_id, name, since)
+  ) WITHOUT ROWID;
+  -- Work outside the projects of the board: only how much of it there was.
+  CREATE TABLE usage_loose (
+    tenant_id INTEGER NOT NULL REFERENCES tenants,
+    session TEXT NOT NULL,
+    day TEXT NOT NULL,
+    tokens INTEGER NOT NULL CHECK (tokens > 0),
+    PRIMARY KEY (tenant_id, session)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 const START = `
@@ -175,11 +209,16 @@ export class BoardDb {
     return { commit: () => db.exec('COMMIT'), rollback: () => db.exec('ROLLBACK') };
   }
 
+  /** The one who works here: made before the first thing that belongs to them. */
+  start(): void {
+    this.open().exec(START);
+  }
+
   /** The project and its team; both are made when they are met for the first time. */
   owner(project: string): { project: number; team: number } {
     const db = this.open();
     const idOf = (sql: string, ...values: (string | number)[]) => Number((db.prepare(sql).get(...values) as { id: number }).id);
-    db.exec(START);
+    this.start();
     db.prepare('INSERT OR IGNORE INTO projects (tenant_id, name) VALUES (1, ?)').run(project);
     const id = idOf('SELECT id FROM projects WHERE tenant_id = 1 AND name = ?', project);
     db.prepare("INSERT OR IGNORE INTO team_projects (tenant_id, team_id, project_id, role) SELECT 1, 1, ?, 'lead' WHERE NOT EXISTS (SELECT 1 FROM team_projects WHERE project_id = ?)").run(id, id);

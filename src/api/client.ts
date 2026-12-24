@@ -11,7 +11,8 @@ import type { CommitState, GitView } from '../../server/git';
 import type { Held } from '../../server/claims';
 import type { HandOver } from '../../server/hand-overs';
 import type { PullRef, PullsReport } from '../../server/pulls';
-import type { EconomicsReport } from '../domain/economics';
+import type { EconomicsReport, HarnessId } from '../domain/economics';
+import type { Book } from '../domain/spending';
 import type { CollectReport } from '../../server/usage/collect';
 import type { SignInWays } from '../../server/sign-in';
 
@@ -133,5 +134,8 @@ export const api = {
   pulls: (tenant: string) => request<{ pulls: PullsReport }>('GET', `${tenantPath(tenant)}/pulls`),
   freeCard: (tenant: string, id: string) => request<BoardPayload>('DELETE', `${cardPath(tenant, id)}/claim`),
   economics: (tenant: string) => request<{ report: EconomicsReport }>('GET', `${tenantPath(tenant)}/economics`),
+  spending: () => request<{ spending: Book }>('GET', '/api/spending'),
+  /** `since`: `null` is as usual, from today or for always. */
+  setSubscription: (harness: HarnessId, month: number, since: string | null) => request<{ spending: Book }>('PUT', '/api/subscriptions', { harness, month_usd: month, since }),
   collectUsage: () => request<{ collected: CollectReport }>('POST', '/api/usage/collect', {}),
 };

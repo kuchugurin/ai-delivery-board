@@ -59,7 +59,11 @@ function table(sessions: readonly SentSession[], nothing: string): string {
       row.tokens += h.tokens.reduce((a, b) => a + b, 0);
     }
   }
-  return [...rows].map(([project, r]) => `  ${project}: sessions ${r.sessions.size}, cards ${r.cards.size}, tokens ${formatTokens(r.tokens)}`).join('\n') || `  ${nothing}`;
+  const lost = sessions.flatMap((s) => s.unplaced).reduce((n, x) => n + x.tokens, 0);
+  return [
+    ...([...rows].map(([project, r]) => `  ${project}: sessions ${r.sessions.size}, cards ${r.cards.size}, tokens ${formatTokens(r.tokens)}`).join('\n') || `  ${nothing}`).split('\n'),
+    ...(lost > 0 ? [`  Outside these projects: tokens ${formatTokens(lost)}. Only this number goes, by the day: no folder, no name, no model.`] : []),
+  ].join('\n');
 }
 
 /** A key is not a word for the command line: it would stay in its history. */
@@ -104,7 +108,7 @@ async function sendGateway({ gateway, ...link }: GatewayLink, dry: boolean): Pro
   console.log(`LiteLLM, ${gateway.address}\n${table(sessions, 'Nothing yet that belongs to a project of the board.')}`);
   if (homeless.size > 0) {
     const list = [...homeless].sort((a, b) => b[1].tokens - a[1].tokens).slice(0, 10).map(([name, x]) => `  ${name || '(a key without a name)'}: tokens ${formatTokens(x.tokens)}, ${formatUsdShort(x.cost_usd)}`);
-    console.log(`Not sent, it is not known which project this is:\n${list.join('\n')}\n  Say it: costs --map "<name>=<project>", or costs --rest <project> for all of it.`);
+    console.log(`It is not known which project this is, so only the number of tokens goes, without the name:\n${list.join('\n')}\n  Say it: costs --map "<name>=<project>", or costs --rest <project> for all of it.`);
   }
   if (dry) return console.log('Nothing was sent.');
   const { sent } = await send(link, sessions, GATEWAY.sent(), (path, data) => writeJson(path, data));

@@ -66,7 +66,8 @@ function Chart({ metrics, metric, onMetric, span, cut, say, under, room }: Chart
   const numbers = few ? metrics.filter((m) => m.id === metric) : metrics;
   const low = height < NUMBERS + PLOT;
   const plot = !low || (height >= 70 && room.wide >= 280);
-  const legend = height - (few ? 1 : Math.ceil(metrics.length / beside)) * NUMBERS >= PLOT + 40;
+  // One series without a name of its own is what the number over it is, and the averages of days cannot be added up.
+  const legend = (cut.title !== '' || cut.series.length > 1) && height - (few ? 1 : Math.ceil(metrics.length / beside)) * NUMBERS >= PLOT + 40;
   return (
     <div className={styles.chart} data-low={low ? '' : undefined}>
       <div className={styles.metrics} role="group" aria-label={t('What to show', 'Что показать')} style={{ '--beside': few ? 1 : beside } as CSSProperties}>
@@ -74,7 +75,7 @@ function Chart({ metrics, metric, onMetric, span, cut, say, under, room }: Chart
           <button key={m.id} type="button" data-first={i % beside === 0 ? '' : undefined} aria-pressed={m.id === metric} title={m.hint} onClick={() => onMetric(m.id)}>
             <span className={styles.metric}>
               {m.tone ? <i data-tone={m.tone} aria-hidden /> : null}
-              {m.title}
+              <span>{m.title}</span>
             </span>
             <span className={styles.sum}>
               <span className={styles.value}>{at === null ? m.value : m.on(at)}</span>
@@ -156,11 +157,12 @@ function Cuts({ cuts, cut, onCut, room }: { readonly cuts: readonly ChartCut[]; 
 }
 
 /** The tile with the chart. `chosen`: the way to divide that the person has asked for, if it is among these; otherwise the first one. */
-export function chart({ id, title, info, busy, cuts, chosen, onCut, ...thing }: Omit<ChartThing, 'cut'> & { readonly id: string; readonly title: string; readonly info?: ReactNode; readonly busy?: boolean; readonly cuts: readonly ChartCut[]; readonly chosen: string | null; readonly onCut: (id: string) => void }): Widget {
+export function chart({ id, title, about, info, busy, cuts, chosen, onCut, ...thing }: Omit<ChartThing, 'cut'> & { readonly id: string; readonly title: string; readonly about?: string; readonly info?: ReactNode; readonly busy?: boolean; readonly cuts: readonly ChartCut[]; readonly chosen: string | null; readonly onCut: (id: string) => void }): Widget {
   const cut = cuts.find((x) => x.id === chosen) ?? cuts[0] ?? { id: '', title: '', series: [] };
   return {
     id,
     title,
+    about,
     info,
     busy,
     need: 12,

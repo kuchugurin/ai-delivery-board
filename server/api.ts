@@ -35,6 +35,7 @@ import {
   createCard,
   deleteCard,
   findCard,
+  localIso,
   moveCard,
   answerQuestion,
   askQuestion,
@@ -58,7 +59,12 @@ import type { Json } from './http.ts';
 import { handleMcp } from './mcp-local.ts';
 import { SESSION_MS, Sessions } from './session.ts';
 import { economicsReport } from '../src/domain/economics.ts';
+import type { EconomicsReport } from '../src/domain/economics.ts';
+import { bookOf } from '../src/domain/spending.ts';
+import type { Book } from '../src/domain/spending.ts';
 import { defaultConfigPath, loadEconomicsConfig } from './economics.ts';
+import { Prices } from './prices.ts';
+import { looseDays } from './usage/loose.ts';
 import { commitCard, gitView, pushProject, readGit } from './git.ts';
 import { Pulls } from './pulls.ts';
 import { projectFile } from './project-file.ts';
@@ -171,15 +177,45 @@ function humanOnly(actor: Actor): void {
   }
 }
 
+function reportOf(store: Store, options: ApiOptions, tenant: string): EconomicsReport {
+  const ledger = store.readUsage(tenant);
+  const config = new Prices(store.db).dated(loadEconomicsConfig(options.economicsConfig ?? defaultConfigPath()), ledger);
+  return economicsReport(tenant, store.read(tenant), ledger, config);
+}
+
+/** Every project with a board, whether it is in the list of the page or not: the money was spent all the same. */
+function spending(store: Store, options: ApiOptions): Book {
+  const unread: { name: string; why: string }[] = [];
+  const reports = store.tenants().filter((x) => x.has_board).flatMap(({ name }) => {
+    try {
+      return [reportOf(store, options, name)];
+    } catch (e) {
+      // One broken file must not hide the costs of the other projects. Without the settings there is nothing to count at all.
+      if (!(e instanceof Refusal) || e.code.endsWith('_economics_config') || e.code === 'broken_db') throw e;
+      unread.push({ name, why: e.message });
+      return [];
+    }
+  });
+  return bookOf(reports, { today: localIso(new Date()).slice(0, 10), unread, loose: looseDays(store.db), subscriptions: new Prices(store.db).subscriptions() });
+}
+
 const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
   ['GET', /^\/api\/config$/, async () => [200, apiConfig()]],
   ['GET', /^\/api\/economics$/, async ({ options }) => [200, { config: loadEconomicsConfig(options.economicsConfig ?? defaultConfigPath()) }]],
   [
     'GET',
     new RegExp(`^${T}/economics$`),
-    async ({ store, args: [t], options }) => {
-      const config = loadEconomicsConfig(options.economicsConfig ?? defaultConfigPath());
-      return [200, { report: economicsReport(t, store.read(t), store.readUsage(t), config) }];
+    async ({ store, args: [t], options }) => [200, { report: reportOf(store, options, t) }],
+  ],
+  ['GET', /^\/api\/spending$/, async ({ store, options }) => [200, { spending: spending(store, options) }]],
+  [
+    'PUT',
+    /^\/api\/subscriptions$/,
+    async ({ store, options, body, actor }) => {
+      if (actor !== 'human') throw new Refusal('human_only', t('What a subscription costs is written down by a human on the board page.', 'Цену подписки записывает человек на странице доски.'), 403);
+      const b = await body();
+      new Prices(store.db).setSubscription(b.harness, b.month_usd, b.since);
+      return [200, { spending: spending(store, options) }];
     },
   ],
   ['POST', /^\/api\/usage\/collect$/, async ({ store, options }) => [200, { collected: await collectUsage(store, options.usage) }]],

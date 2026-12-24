@@ -31,10 +31,15 @@ export const moneyColumns = (): readonly [Column, Column, Column, Column] => [
   { id: 'tokens', title: t('Tokens', 'Токены'), wide: 72, say: formatTokens, adds: true, rank: 1 },
 ];
 
+/** By which part more or less than it was; `null` when there is nothing to compare with, or nothing has changed. */
+export const changeOf = (now: number, was: number | undefined): number | null => (was === undefined || was <= 0 || Math.abs(now / was - 1) < 0.005 ? null : now / was - 1);
+const signed = (n: number): string => (n >= 10 ? t('10 times', 'в 10 раз') : `${n > 0 ? '+' : '-'}${Math.round(Math.abs(n) * 100)}%`);
+export const changeColumn = (): Column => ({ id: 'change', title: t('Change', 'К прошлому'), wide: 76, say: signed, rank: 5 });
+
 /** The two ways to pay, on a chart. */
 export const PAID = {
-  subscription: { title: () => t('By subscription', 'По подписке'), paint: toneOf(1) },
-  api: { title: () => t('Through the API', 'По API'), paint: `color-mix(in oklab, ${toneOf(1)} 42%, var(--component-canvas-bg))` },
+  subscription: { title: () => t('Estimate of work by subscription', 'Оценка работы по подписке'), paint: toneOf(1) },
+  api: { title: () => t('Calculated API cost', 'Расчёт по API'), paint: `color-mix(in oklab, ${toneOf(1)} 42%, var(--component-canvas-bg))` },
 } as const;
 
 /** The numbers on top. `before`: the same time before this one, called `ago`. */
@@ -56,11 +61,11 @@ export function metricsOf(total: Spent, on: (at: number) => Spent, before?: Spen
     };
   };
   return [
-    one('usd', t('All the work', 'Вся работа'), t('What all of it would cost at API prices', 'Сколько стоило бы всё по ценам API')),
-    one('subscription', t('By subscription', 'По подписке'), t('Not paid by the token: what the same work would cost through the API', 'За токены не платят: сколько эта работа стоила бы по API'), 'full'),
-    one('api', t('Through the API', 'По API'), t('Paid in money, by the token', 'Оплачено деньгами, за токены'), 'light'),
+    one('usd', t('All the work', 'Вся работа'), t('The calculated API cost and the estimate of work by subscription together', 'Расчёт по API вместе с оценкой работы по подписке')),
+    one('subscription', PAID.subscription.title(), t('Not paid by the token: what the same work would cost through the API', 'За токены не платят: сколько эта работа стоила бы по API'), 'full'),
+    one('api', PAID.api.title(), t('Paid by the token: the tokens by their price. Not compared with invoices', 'Оплата за токены: токены по их цене. Со счетами не сверено'), 'light'),
     one('tokens', t('Tokens', 'Токены'), t('All of them, those read from the cache too', 'Все, вместе с прочитанными из кэша')),
     one('accepted', t('Accepted', 'Принято'), t('Tasks accepted by a person', 'Задачи, которые принял человек')),
-    one('usual', t('A task costs', 'Цена задачи'), t('Half of the accepted tasks cost less, half cost more', 'Половина принятых задач обошлась дешевле, половина дороже')),
+    one('usual', t('Median task', 'Медиана задачи'), t('Half of the accepted tasks cost less, half cost more', 'Половина принятых задач обошлась дешевле, половина дороже')),
   ];
 }

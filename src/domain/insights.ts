@@ -2,8 +2,8 @@
 // A pure module like economics.ts: it reads the report and adds no facts of its own, so every number here can be traced to it.
 import { isReturn } from './board.ts';
 import type { Board, Card, StageMove } from './board.ts';
-import { MIN_HISTORY, dayOf, isAccepted, median, mondayOf, priceTokens, remainingOf, totalTokens, zeroTokens } from './economics.ts';
-import type { CardEconomics, DaySpend, EconomicsReport } from './economics.ts';
+import { MIN_HISTORY, dayOf, isAccepted, median, mondayOf, remainingOf, totalTokens } from './economics.ts';
+import type { CardEconomics, DaySpend, EconomicsReport, KindsSpend } from './economics.ts';
 
 /** The returns of a card, newest first. */
 export const returnsOf = (card: Pick<Card, 'history'>): StageMove[] => card.history.filter((h) => isReturn(h.from, h.to)).reverse();
@@ -66,7 +66,7 @@ export interface Insights {
   /** `usd` is `null` when the model of the agent has no price. */
   readonly ahead: { readonly usd: number | null; readonly tokens: number; readonly known: number; readonly open: number };
   /** What the tokens were paid for: the context read again, the context read for the first time, the answers. */
-  readonly kinds: { readonly again: number; readonly fresh: number; readonly answers: number };
+  readonly kinds: KindsSpend;
 }
 
 /** From this many times the usual cost a card is worth a look. */
@@ -100,9 +100,15 @@ export function aheadOf(report: EconomicsReport, agentId: string): ReadonlyMap<s
   );
 }
 
-const plus = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
-const startOf = (day: string, step: Timeline['step']): string => (step === 'day' ? day : step === 'week' ? mondayOf(day) : `${day.slice(0, 7)}-01`);
-const after = (start: string, step: Timeline['step']): string => (step === 'month' ? startOf(plus(start, 31), 'month') : plus(start, step === 'week' ? 7 : 1));
+export const plus = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+export const startOf = (day: string, step: Timeline['step']): string => (step === 'day' ? day : step === 'week' ? mondayOf(day) : `${day.slice(0, 7)}-01`);
+export const after = (start: string, step: Timeline['step']): string => (step === 'month' ? startOf(plus(start, 31), 'month') : plus(start, step === 'week' ? 7 : 1));
+
+/** Days, while there are few enough of them to be told apart. */
+export function stepFor(first: string, last: string): Timeline['step'] {
+  const long = (Date.parse(last) - Date.parse(first)) / DAY_MS + 1;
+  return long <= MOST_DAYS ? 'day' : long <= MOST_WEEKS * 7 ? 'week' : 'month';
+}
 
 function timelineOf(report: EconomicsReport): Timeline {
   const spent = report.days;
@@ -111,8 +117,7 @@ function timelineOf(report: EconomicsReport): Timeline {
   const counted = report.ledger_updated_at === '' ? newest : dayOf(report.ledger_updated_at);
   const last = counted > newest ? counted : newest;
   const first = [spent[0]?.day ?? newest, plus(last, 1 - LEAST_DAYS)].sort()[0] ?? newest;
-  const long = (Date.parse(last) - Date.parse(first)) / DAY_MS + 1;
-  const step = long <= MOST_DAYS ? 'day' : long <= MOST_WEEKS * 7 ? 'week' : 'month';
+  const step = stepFor(first, last);
   const sums = new Map<string, { usd: number; api: number; tokens: number; accepted: number; costs: number[] }>();
   for (let start = startOf(first, step); start <= last; start = after(start, step)) sums.set(start, { usd: 0, api: 0, tokens: 0, accepted: 0, costs: [] });
   for (const x of spent) {
@@ -171,15 +176,6 @@ export function insightsOf(report: EconomicsReport, agentId: string): Insights {
     })
     .sort((a, b) => b.card.actual.api_usd - b.usual - (a.card.actual.api_usd - a.usual));
 
-  const kinds = { again: 0, fresh: 0, answers: 0 };
-  for (const l of report.total.lines) {
-    const price = report.config.models[l.model];
-    const of = (part: Partial<typeof l.tokens>) => priceTokens({ ...zeroTokens(), ...part }, price) ?? 0;
-    kinds.again += of({ cache_read: l.tokens.cache_read });
-    kinds.fresh += of({ input: l.tokens.input, cache_write_5m: l.tokens.cache_write_5m, cache_write_1h: l.tokens.cache_write_1h });
-    kinds.answers += of({ output: l.tokens.output });
-  }
-
   const left = [...ahead.values()];
   const agent = report.config.agents.find((a) => a.id === agentId);
   const priced = agent !== undefined && report.config.models[agent.model] !== undefined;
@@ -191,6 +187,6 @@ export function insightsOf(report: EconomicsReport, agentId: string): Insights {
     usual: history.length >= MIN_HISTORY ? median(history.map((c) => c.actual.api_usd)) : null,
     above,
     ahead: { usd: priced ? left.reduce((s, x) => s + (x.api_usd ?? 0), 0) : null, tokens: left.reduce((s, x) => s + x.tokens, 0), known: left.length, open: report.cards.filter(isOpen).length },
-    kinds,
+    kinds: report.kinds,
   };
 }

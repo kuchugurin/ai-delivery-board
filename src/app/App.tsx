@@ -140,6 +140,11 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
     if (tenant !== null && cardFromUrl !== null && tenant !== cardFromUrl.project) setCardFromUrl(null);
   }, [tenant, tenants, cardFromUrl]);
 
+  const openCard = useCallback((project: string, card: string) => {
+    setCardFromUrl({ project, card });
+    setTenant(project);
+  }, []);
+
   const toggleTheme = () => {
     const next = nextTheme(theme);
     applyTheme(next);
@@ -262,6 +267,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
           signedIn={session === 'in'}
           initialCard={cardFromUrl !== null && cardFromUrl.project === tenant ? cardFromUrl.card : null}
           onChanged={loadTenants}
+          onOpenCard={openCard}
         >
           {shell}
         </KanbanProvider>
