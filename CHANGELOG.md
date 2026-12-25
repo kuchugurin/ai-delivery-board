@@ -33,6 +33,7 @@ Release yourself. Boards that had it switched on open as before.
 
 - A time is compared only with one that the work filled. A project that began in the middle of the last month showed growth that was not there.
 - On a phone the search field covered the button that fits the board to the screen. It now has a row of its own.
+- In What's new the button of refusals counted lines, not refusals, and could differ from the number above it.
 
 ## 0.9.0
 

@@ -8,7 +8,7 @@ import type { ActivityEntry } from '../api/client';
 import { localIso, placeTitle, stamp } from '../domain/board';
 import type { Place } from '../domain/board';
 import { t, word } from '../i18n';
-import { chainOf, digest, refusalWords, ruleHints, tally } from './digest';
+import { chainOf, digest, refusalWords, refusalsIn, ruleHints, tally } from './digest';
 import type { DigestItem, DigestStep } from './digest';
 import { modelTitle } from './EconomicsBlock';
 import { formatDate } from './KanbanCard';
@@ -168,7 +168,7 @@ export function KanbanActivity() {
           className={trust.views}
           items={[
             { value: 'cards', label: t('By card', 'По карточкам') },
-            { value: 'refused', label: `${t('Refusals', 'Отказы')} · ${refused.length}` },
+            { value: 'refused', label: `${t('Refusals', 'Отказы')} · ${refusalsIn(refused)}` },
             { value: 'log', label: `${t('Full log', 'Весь журнал')} · ${report.total}` },
           ]}
           value={view}

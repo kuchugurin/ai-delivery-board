@@ -105,6 +105,9 @@ export function tally(entries: readonly ActivityEntry[], seen: number): Tally {
   return { byAgents: cards.agents.size, handedOver: cards.verify.size, asked, accepted: cards.release.size, refused };
 }
 
+/** How many times a rule said no in these stories: one line can hold several refusals. */
+export const refusalsIn = (stories: ReadonlyArray<Pick<DigestItem, 'refusals'>>): number => stories.reduce((n, s) => s.refusals.reduce((m, r) => m + r.times, n), 0);
+
 /** What can be said about the log: its chain is whole, it breaks somewhere, or it has none, as on a server, and nothing is said. */
 export const chainOf = ({ broken_at }: { readonly broken_at?: number | null }): 'whole' | 'broken' | 'none' => (broken_at === undefined ? 'none' : broken_at === null ? 'whole' : 'broken');
 

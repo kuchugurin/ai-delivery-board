@@ -10,7 +10,7 @@ project's cards in that project's repository.
 
 Author of the approach and the board - https://kuchugurin.com
 
-![One minute on the board: an agent takes a card and a second one is refused; the first may not ease a criterion or accept its own work; the other agent finds that search works in 7 lists of 287; a human sends the card back with a reason, the second check gives 287 of 287, and the human accepts it](docs/img/demo.gif)
+![One minute on the board: an agent takes a card and a second one is refused; the first may not ease a criterion or accept its own work; the other agent finds 38 emails after 40 payments; a human sends the card back with a reason, the second check gives 40 emails after 40 payments, and the human accepts it](docs/img/demo.gif)
 
 Click the picture to see it in full size. The cards and the costs are made up, and a script speaks for the agents through the real
 connector. The refusals are what the board answers.

@@ -1,7 +1,7 @@
 // The activity log told as stories. The log itself is checked in session.test.ts; here is only how it reads.
 import { describe, expect, it } from 'vitest';
 import type { ActivityEntry } from '../server/activity';
-import { chainOf, digest, refusalWords, ruleHints, tally } from '../src/kanban/digest';
+import { chainOf, digest, refusalWords, refusalsIn, ruleHints, tally } from '../src/kanban/digest';
 
 let n = 0;
 const entry = (over: Partial<ActivityEntry>): ActivityEntry => ({
@@ -42,6 +42,11 @@ describe('stories', () => {
     const [story] = digest(log({ action: 'move', from: 'build', to: 'release', refused: 'human_only' }, { action: 'move', from: 'build', to: 'release', refused: 'human_only' }), 0);
     expect(story.steps).toEqual([]);
     expect(story.refusals).toEqual([{ code: 'human_only', times: 2, actions: ['move'] }]);
+  });
+  it('says the same number of refusals on the button as in the line above it', () => {
+    const entries = log({ refused: 'human_only' }, { refused: 'human_only' }, { refused: 'card_taken', agent: { name: 'Codex', model: 'gpt-6-astra', session: 'c' } }, {});
+    expect(refusalsIn(digest(entries, 0))).toBe(3);
+    expect(tally(entries, 0).refused).toBe(3);
   });
   it('tells a new order in the column from a move, and is silent about reading the journal', () => {
     const stories = digest(log({ action: 'ack', card: null }, { action: 'move', from: 'plan', to: 'plan' }), 0);
