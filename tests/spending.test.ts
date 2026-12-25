@@ -46,7 +46,7 @@ const MONTH = { days: 30, project: null };
 
 describe('all the projects together', () => {
   const two = book({
-    shop: [board('2026-12-10', null), ledger(session('K-001', 9, '2026-12-05'), session('K-002', 4, '2026-12-19', 'subscription'), session(null, 2, '2026-12-19'), session('K-001', 5, '2026-10-30'))],
+    shop: [board('2026-12-10', null), ledger(session('K-001', 9, '2026-12-05'), session('K-002', 4, '2026-12-19', 'subscription'), session(null, 2, '2026-12-19'), session('K-001', 5, '2026-10-24'))],
     site: [board('2026-11-01'), ledger(session('K-001', 3, '2026-12-01', 'subscription', 'codex'), session('K-001', 7, '2026-11-02'))],
   });
   const now = spendingOf(two, MONTH);
@@ -60,12 +60,20 @@ describe('all the projects together', () => {
     // All the time is what the pages of the projects show.
     const all = spendingOf(two, { days: null, project: null });
     expect(all.total.usd).toBe(30);
-    expect(all.from).toBe('2026-10-30');
+    expect(all.from).toBe('2026-10-24');
     expect(all.before).toBeNull();
   });
-  it('the time before it is there only when the work is that old', () => {
+  it('the time before it is there only when the work filled it', () => {
     expect(now.before).toMatchObject({ usd: 12, accepted: 1 });
+    const later = book({ shop: [board('2026-12-10'), ledger(session('K-001', 9, '2026-12-05'), session('K-001', 5, '2026-10-30'))] });
+    expect(spendingOf(later, MONTH)).toMatchObject({ total: { usd: 9 }, before: null });
     expect(spendingOf(two, { days: 90, project: null }).before).toBeNull();
+  });
+  it('a span of the calendar begins with its first day, and stands beside the same days of the one before', () => {
+    const month = spendingOf(two, { days: 'month', project: null });
+    expect([month.from, month.total.usd, month.before?.usd]).toEqual(['2026-12-01', 18, 7]);
+    const site = spendingOf(book({ site: [board('2026-11-01'), ledger(session('K-001', 3, '2026-12-01'), session('K-001', 7, '2026-11-02'), session('K-001', 8, '2026-11-25'))] }), { days: 'month', project: null });
+    expect([site.total.usd, site.before?.usd]).toEqual([3, 7]); // the 25th of November is later in its month than today
   });
   it('one project narrows the work, and the list of projects stays', () => {
     const site = spendingOf(two, { days: 30, project: 'site' });

@@ -81,6 +81,7 @@ export interface Returning {
 export interface KanbanContextValue {
   readonly tenant: string;
   readonly can: Abilities;
+  readonly onBudget: ((asked: string) => void) | undefined;
   readonly status: 'loading' | 'ready' | 'error';
   readonly loadError: string | null;
   readonly board: Board | null;
@@ -210,10 +211,12 @@ export interface KanbanProviderProps {
   readonly onChanged?: () => void;
   /** A card of another project was asked for. */
   readonly onOpenCard?: (project: string, id: string) => void;
+  /** The limits and the budget are kept on a page of their own: go there with the time that is looked at (Asked in domain/period.ts). */
+  readonly onBudget?: (asked: string) => void;
   readonly children: ReactNode;
 }
 
-export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, onOpenCard, children }: KanbanProviderProps) {
+export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, onOpenCard, onBudget, children }: KanbanProviderProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payload, setPayload] = useState<BoardPayload | null>(null);
@@ -508,6 +511,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
     return {
       tenant,
       can,
+      onBudget,
       status,
       loadError,
       board,
@@ -595,7 +599,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, board, can, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, openCardOf, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
+  }, [activity, activityError, board, can, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

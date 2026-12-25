@@ -2,21 +2,23 @@
 // beside them what was really paid and what an accepted task takes; then the projects and the tasks; then on what, by whom, and what came of it.
 // It is counted by domain/spending.ts.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CtbEmptyState, CtbIconButton, CtbLoadingState, CtbRadioGroup } from '../design-system';
+import { CtbEmptyState, CtbIconButton, CtbLoadingState } from '../design-system';
 import { api } from '../api/client';
 import { formatUsdShort, harnessTitle } from '../domain/economics';
 import type { HarnessId } from '../domain/economics';
 import { FATES, fateOf } from '../domain/insights';
 import type { Fate } from '../domain/insights';
+import type { Asked } from '../domain/period';
 import { FEW, groupBy, spendingOf } from '../domain/spending';
 import type { Book, Program, Row, Sums } from '../domain/spending';
 import type { Format } from '../export/report';
-import { count, locale, t } from '../i18n';
+import { locale, t } from '../i18n';
 import { CostsCanvas } from './CostsCanvas';
 import type { Sheet } from './CostsCanvas';
 import { chart } from './CostsChart';
 import type { ChartCut } from './CostsChart';
 import { Info } from './CostsParts';
+import { agoWord, daysOf, periodTitle } from './Period';
 import { table } from './CostsTable';
 import type { Column, TableLine } from './CostsTable';
 import { Badge, FATE, FateBadge, Read, paintOf, percent, toneOf } from './CostsTiles';
@@ -34,22 +36,6 @@ import styles from './Economics.module.css';
 /** The numbers of a task are all seen at once: that tile is a row higher than the one over it. */
 const TOP: Layout = [{ id: 'spent', x: 0, y: 0, w: 16, h: 13 }, { id: 'money', x: 16, y: 0, w: 8, h: 6 }, { id: 'price', x: 16, y: 6, w: 8, h: 7 }];
 export const MY_SHEET = under(TOP, rows([8, [['projects', 12], ['tasks', 12]]], [7, [['models', 8], ['programs', 8], ['fates', 8]]]));
-
-const PERIODS = [7, 30, 90, 365, null] as const;
-export type Period = (typeof PERIODS)[number];
-const periodTitle = (days: Period): string =>
-  days === null ? t('All the time', 'Всё время') : days === 365 ? t('Year', 'Год') : count(days, ['day', 'days'], ['день', 'дня', 'дней']);
-export const PeriodPicker = ({ value, onChange }: { readonly value: Period; readonly onChange: (days: Period) => void }) => (
-  <CtbRadioGroup
-    label={t('For what time', 'За какое время')}
-    labelHidden
-    variant="segmented"
-    orientation="horizontal"
-    items={PERIODS.map((x) => ({ value: String(x), label: periodTitle(x) }))}
-    value={String(value)}
-    onChange={(x) => onChange(PERIODS.find((p) => String(p) === x) ?? null)}
-  />
-);
 
 const COLOURS = 7;
 const colourIn = (order: readonly string[], id: string): number | null => ((n) => (n < 0 || n >= COLOURS ? null : n + 1))(order.indexOf(id));
@@ -84,7 +70,7 @@ function useBook(stamp: unknown) {
 }
 
 interface MySpendingProps {
-  readonly days: Period;
+  readonly asked: Asked;
   readonly sheet: Sheet;
   /** The logs or a board were read again when it changes. */
   readonly stamp: unknown;
@@ -96,14 +82,14 @@ interface MySpendingProps {
   /** Opens the window for the price of a subscription that nobody has written down; `null`: none is missing. */
   readonly onMissing: (open: (() => void) | null) => void;
 }
-export function MySpending({ days, sheet, stamp, onCard, onTake, onSay, onMissing }: MySpendingProps) {
+export function MySpending({ asked, sheet, stamp, onCard, onTake, onSay, onMissing }: MySpendingProps) {
   const { book, setBook, trouble } = useBook(stamp);
   const [project, setProject] = useState<string | null>(null);
   const [measure, setMeasure] = useState<Measure>('usd');
   const [cut, setCut] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const [fee, setFee] = useState<Program | null>(null);
-  const now = useMemo(() => (book ? spendingOf(book, { days, project }) : null), [book, days, project]);
+  const now = useMemo(() => (book ? spendingOf(book, { days: daysOf(asked), project }) : null), [book, asked, project]);
   const orders = useMemo(() => (book ? ordersOf(book) : null), [book]);
   const words = now ? boundWords(now) : null;
   useEffect(() => {
@@ -243,7 +229,6 @@ export function MySpending({ days, sheet, stamp, onCard, onTake, onSay, onMissin
     priceLine('mean', t('An accepted task, mean', 'Принятая задача, средняя'), price.mean, t('What the accepted tasks themselves have cost since their first day', 'Сколько стоили сами принятые задачи с первого дня'), 'accepted'),
     priceLine('usual', t('An accepted task, median', 'Принятая задача, медиана'), price.usual, t('Half of the accepted tasks cost less, half cost more', 'Половина принятых задач обошлась дешевле, половина дороже'), 'accepted'),
   ];
-  const ago = days === null ? '' : t(`in the ${days} days before`, `за ${count(days, ['', ''], ['день', 'дня', 'дней'])} до этого`);
 
   return (
     <Read.Provider value={{ at, setAt, nameOf: (n) => bucketName(step, buckets[n]?.start ?? '') }}>
@@ -263,10 +248,10 @@ export function MySpending({ days, sheet, stamp, onCard, onTake, onSay, onMissin
             about,
             info: <Info title={t('Spend', 'Расход')} info={howPaid()} />,
             undo: project === null ? undefined : <CtbIconButton icon="close" label={t('Count all the projects again', 'Снова считать все проекты')} onPress={() => setProject(null)} />,
-            metrics: metricsOf(now.total, (n) => buckets[n] ?? { usd: 0, api: 0, tokens: 0 }, now.before, ago),
+            metrics: metricsOf(now.total, (n) => buckets[n] ?? { usd: 0, api: 0, tokens: 0 }, now.before, agoWord(asked)),
             metric: measure,
             onMetric: (id) => setMeasure(id as Measure),
-            span: periodTitle(days),
+            span: periodTitle(asked),
             cuts: cutsOf(),
             chosen: cut,
             onCut: setCut,

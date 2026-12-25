@@ -9,6 +9,19 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## Unreleased
+
+**What is new**
+
+- **Any time on every sheet of the costs.** 7 days, 30 days, a month, a quarter, half a year, a year or all the time: one switch for My costs, the project,
+  Cards and Rework. A month, a quarter, half a year and a year begin with their first day and are compared with the same days of the one before.
+- **What a time means on each sheet.** On Cards stand the cards accepted in it, each at its whole price, and those worked on and not accepted yet. On
+  Rework stand the returns made in it, each with all it has cost since.
+
+**What is fixed**
+
+- A time is compared only with one that the work filled. A project that began in the middle of the last month showed growth that was not there.
+
 ## 0.9.0
 
 **What you need to do**: open Costs and press **Count again** once. The price of returns is counted from the logs of the agents, and the past gets it only then.

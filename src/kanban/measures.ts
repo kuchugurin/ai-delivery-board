@@ -37,6 +37,14 @@ export const changeOf = (now: number, was: number | undefined): number | null =>
 const signed = (n: number): string => (n >= 10 ? t('10 times', 'в 10 раз') : `${n > 0 ? '+' : '-'}${Math.round(Math.abs(n) * 100)}%`);
 export const changeColumn = (): Column => ({ id: 'change', title: t('Change', 'К прошлому'), wide: 76, say: signed, rank: 5 });
 
+/** The change beside a number on top, and the same in words. `ago`: what it is compared with. */
+export function changeSaid(now: number | null, was: number | null, ago: string): { readonly note?: string; readonly words: string } {
+  const change = now !== null && was !== null && was > 0 ? Math.round((now / was - 1) * 100) : 0;
+  if (change === 0) return { words: '' };
+  if (change >= 900) return { note: 'x10', words: t(`More than 10 times ${ago}`, `Больше, чем ${ago}, в 10 раз`) };
+  return { note: `${change > 0 ? '+' : '-'}${Math.abs(change)}%`, words: change > 0 ? t(`${change}% more than ${ago}`, `На ${change}% больше, чем ${ago}`) : t(`${-change}% less than ${ago}`, `На ${-change}% меньше, чем ${ago}`) };
+}
+
 /** The two ways to pay, on a chart. */
 export const PAID = {
   subscription: { title: PAID_WORDS.subscription, paint: toneOf(1) },
@@ -48,14 +56,12 @@ export function metricsOf(total: Spent, on: (at: number) => Spent, before?: Spen
   const one = (id: Measure, title: string, hint: string, tone?: Metric['tone']): Metric => {
     const [now, was] = [valuesOf(total)[id], before ? valuesOf(before)[id] : null];
     const say = (n: number | null) => (n === null ? '-' : sayOf(id)(n));
-    const change = now !== null && was !== null && was > 0 ? Math.round((now / was - 1) * 100) : 0;
-    const words =
-      change === 0 ? '' : change >= 900 ? t(`More than 10 times ${ago}`, `Больше, чем ${ago}, в 10 раз`) : change > 0 ? t(`${change}% more than ${ago}`, `На ${change}% больше, чем ${ago}`) : t(`${-change}% less than ${ago}`, `На ${-change}% меньше, чем ${ago}`);
+    const { note, words } = changeSaid(now, was, ago);
     return {
       id,
       title,
       value: say(now),
-      ...(change === 0 ? {} : { note: change >= 900 ? 'x10' : `${change > 0 ? '+' : '-'}${Math.abs(change)}%` }),
+      ...(note ? { note } : {}),
       hint: [hint, words].filter(Boolean).join('. '),
       on: (at) => say(valuesOf(on(at))[id]),
       ...(tone ? { tone } : {}),

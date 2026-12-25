@@ -2,7 +2,7 @@
 // A pure module like economics.ts: it reads the report and adds no facts of its own, so every number here can be traced to it.
 import { isReturn } from './board.ts';
 import type { Board, Card, StageMove } from './board.ts';
-import { MIN_HISTORY, dayOf, isAccepted, median, mondayOf, remainingOf, totalTokens } from './economics.ts';
+import { MIN_HISTORY, dayOf, isAccepted, median, mondayOf, remainingOf, reportWithin, totalTokens } from './economics.ts';
 import type { CardEconomics, DaySpend, EconomicsReport, KindsSpend } from './economics.ts';
 
 /** The returns of a card, newest first. */
@@ -22,7 +22,17 @@ export interface ReturnsPicture {
   readonly checked: number;
   /** Every one of them, and the day of its first check. */
   readonly checks: ReadonlyMap<string, string>;
+  /** Cards that were ever sent back, whatever time is looked at: only the others have passed at the first try. */
+  readonly back: ReadonlySet<string>;
 }
+/** From one day to another, both of them included. */
+export interface Between {
+  readonly from: string;
+  readonly to: string;
+}
+const within = (time: Between | undefined, day: string): boolean => time === undefined || (day >= time.from && day <= time.to);
+/** Whether a human accepted the card in this time. */
+export const acceptedIn = (c: Pick<CardEconomics, 'accepted_at'>, time: Between): boolean => c.accepted_at !== null && within(time, dayOf(c.accepted_at));
 
 export function returnsPicture(board: Pick<Board, 'cards' | 'archive' | 'trash'>): ReturnsPicture {
   const all: Card[] = [...board.cards, ...board.archive, ...board.trash];
@@ -31,12 +41,14 @@ export function returnsPicture(board: Pick<Board, 'cards' | 'archive' | 'trash'>
     return moves.map((move, i) => ({ card, move, nth: moves.length - i }));
   });
   const checks = new Map(all.flatMap((c) => ((day) => (day === null ? [] : [[c.id, day] as const]))(checkedOn(c))));
-  return {
-    list: list.sort((a, b) => Date.parse(b.move.at) - Date.parse(a.move.at)),
-    cards: new Set(list.map((x) => x.card.id)).size,
-    checked: checks.size,
-    checks,
-  };
+  const back = new Set(list.map((x) => x.card.id));
+  return { list: list.sort((a, b) => Date.parse(b.move.at) - Date.parse(a.move.at)), cards: back.size, checked: checks.size, checks, back };
+}
+/** The returns made in this time, and the cards that were checked in it for the first time. */
+export function returnsWithin(picture: ReturnsPicture, time: Between): ReturnsPicture {
+  const list = picture.list.filter((x) => within(time, dayOf(x.move.at)));
+  const checks = new Map([...picture.checks].filter(([, day]) => within(time, day)));
+  return { ...picture, list, cards: new Set(list.map((x) => x.card.id)).size, checked: checks.size, checks };
 }
 
 /** What became of the money. `waiting`: the work is done and stands in Verify until a human accepts it. */
@@ -65,6 +77,8 @@ export interface Timeline {
 }
 
 export interface Insights {
+  /** The spend of the time that is looked at: the report itself, when that is all the time. */
+  readonly now: EconomicsReport;
   readonly fates: ReadonlyArray<{ readonly id: Fate; readonly usd: number; readonly cards: number }>;
   /** The largest spend first, then by what is ahead. */
   readonly sections: ReadonlyArray<{ readonly section: string; readonly spent: number; readonly ahead: number; readonly cards: number }>;
@@ -120,24 +134,32 @@ export function stepFor(first: string, last: string): Timeline['step'] {
   return long <= MOST_DAYS ? 'day' : long <= MOST_WEEKS * 7 ? 'week' : 'month';
 }
 
-/** The time from the first of these days to the last one, and at least a week, cut into columns: the first day of each. */
-export function columnsOf(days: readonly string[]): { readonly step: Timeline['step']; readonly starts: readonly string[] } {
+interface Columns {
+  readonly step: Timeline['step'];
+  /** The first day of each. */
+  readonly starts: readonly string[];
+}
+/** This time cut into columns. */
+export function columnsIn({ from, to }: Between): Columns {
+  const step = stepFor(from, to);
+  const starts: string[] = [];
+  for (let start = startOf(from, step); start <= to; start = after(start, step)) starts.push(start);
+  return { step, starts };
+}
+/** The time from the first of these days to the last one, and at least a week. */
+export function columnsOf(days: readonly string[]): Columns {
   const sorted = [...days].sort();
   const last = sorted.at(-1);
-  if (last === undefined) return { step: 'day', starts: [] };
-  const first = [sorted[0] ?? last, plus(last, 1 - LEAST_DAYS)].sort()[0] ?? last;
-  const step = stepFor(first, last);
-  const starts: string[] = [];
-  for (let start = startOf(first, step); start <= last; start = after(start, step)) starts.push(start);
-  return { step, starts };
+  return last === undefined ? { step: 'day', starts: [] } : columnsIn({ from: [sorted[0] ?? last, plus(last, 1 - LEAST_DAYS)].sort()[0] ?? last, to: last });
 }
 /** Up to the day the ledger was collected: what is not in it yet is not an empty day. */
 const countedOn = (report: EconomicsReport): string[] => (report.ledger_updated_at === '' ? [] : [dayOf(report.ledger_updated_at)]);
 
-function timelineOf(report: EconomicsReport): Timeline {
-  const spent = report.days;
-  if (spent.length === 0) return { step: 'day', buckets: [] };
-  const { step, starts } = columnsOf([...spent.map((x) => x.day), ...countedOn(report)]);
+/** `now`: the spend of this time. What a card has cost is taken from the whole report. */
+function timelineOf(report: EconomicsReport, now: EconomicsReport, time?: Between): Timeline {
+  const spent = now.days;
+  if (report.days.length === 0) return { step: 'day', buckets: [] };
+  const { step, starts } = time ? columnsIn(time) : columnsOf([...spent.map((x) => x.day), ...countedOn(report)]);
   const sums = new Map(starts.map((start) => [start, { usd: 0, api: 0, tokens: 0, accepted: 0, costs: [] as number[] }]));
   for (const x of spent) {
     const sum = sums.get(startOf(x.day, step));
@@ -147,7 +169,7 @@ function timelineOf(report: EconomicsReport): Timeline {
     sum.tokens += x.tokens;
   }
   for (const c of report.cards) {
-    const sum = c.accepted_at === null ? undefined : sums.get(startOf(dayOf(c.accepted_at), step));
+    const sum = c.accepted_at === null || !within(time, dayOf(c.accepted_at)) ? undefined : sums.get(startOf(dayOf(c.accepted_at), step));
     if (!sum) continue;
     sum.accepted += 1;
     if (countsAsUsual(c)) sum.costs.push(c.actual.api_usd);
@@ -170,22 +192,31 @@ export function spentBy(report: EconomicsReport, time: Timeline, idOf: (x: DaySp
   return parts;
 }
 
-export function insightsOf(report: EconomicsReport, agentId: string): Insights {
+/** What one accepted card costs; `null` while there are too few of them. */
+export function usualIn(report: EconomicsReport, time?: Between): number | null {
+  const costs = report.cards.filter((c) => countsAsUsual(c) && (time === undefined || acceptedIn(c, time))).map((c) => c.actual.api_usd);
+  return costs.length >= MIN_HISTORY ? median(costs) : null;
+}
+
+/** `time`: only the spend of these days. What is ahead and what is dearer than usual are said of a card as a whole, whatever the time. */
+export function insightsOf(report: EconomicsReport, agentId: string, time?: Between): Insights {
+  const now = time ? reportWithin(report, time.from, time.to) : report;
   const ahead = aheadOf(report, agentId);
   const usual = usualOf(report);
   const spent = report.cards.filter((c) => totalTokens(c.actual.tokens) > 0);
 
   const fates = FATES.map((id) => {
-    const mine = spent.filter((c) => fateOf(c.place) === id);
-    return id === 'outside' ? { id, usd: report.unattributed.api_usd, cards: 0 } : { id, usd: mine.reduce((s, c) => s + c.actual.api_usd, 0), cards: mine.length };
+    const mine = now.cards.filter((c) => totalTokens(c.actual.tokens) > 0 && fateOf(c.place) === id);
+    return id === 'outside' ? { id, usd: now.unattributed.api_usd, cards: 0 } : { id, usd: mine.reduce((s, c) => s + c.actual.api_usd, 0), cards: mine.length };
   });
 
   const sections = new Map<string, { spent: number; ahead: number; cards: number }>();
-  for (const c of report.cards) {
+  for (const c of now.cards) {
     // What was thrown away is one line of its own above, not a part of a topic.
     if (fateOf(c.place) === 'dropped') continue;
     const s = sections.get(c.section) ?? { spent: 0, ahead: 0, cards: 0 };
-    sections.set(c.section, { spent: s.spent + c.actual.api_usd, ahead: s.ahead + (ahead.get(c.id)?.api_usd ?? 0), cards: s.cards + 1 });
+    const counts = time === undefined || totalTokens(c.actual.tokens) > 0;
+    sections.set(c.section, { spent: s.spent + c.actual.api_usd, ahead: s.ahead + (ahead.get(c.id)?.api_usd ?? 0), cards: s.cards + (counts ? 1 : 0) });
   }
 
   const above = spent
@@ -198,15 +229,15 @@ export function insightsOf(report: EconomicsReport, agentId: string): Insights {
   const left = [...ahead.values()];
   const agent = report.config.agents.find((a) => a.id === agentId);
   const priced = agent !== undefined && report.config.models[agent.model] !== undefined;
-  const history = report.cards.filter(countsAsUsual);
   return {
+    now,
     fates,
     sections: [...sections].map(([section, s]) => ({ section, ...s })).filter((s) => s.spent + s.ahead > 0).sort((a, b) => b.spent - a.spent || b.ahead - a.ahead),
-    time: timelineOf(report),
-    usual: history.length >= MIN_HISTORY ? median(history.map((c) => c.actual.api_usd)) : null,
+    time: timelineOf(report, now, time),
+    usual: usualIn(report, time),
     above,
     ahead: { usd: priced ? left.reduce((s, x) => s + (x.api_usd ?? 0), 0) : null, tokens: left.reduce((s, x) => s + x.tokens, 0), known: left.length, open: report.cards.filter(isOpen).length },
-    kinds: report.kinds,
+    kinds: now.kinds,
   };
 }
 
@@ -247,17 +278,17 @@ export interface PriceTime {
   readonly step: Timeline['step'];
   readonly buckets: ReadonlyArray<Prices & { readonly start: string; readonly open: number }>;
 }
-export function priceTimeOf(report: EconomicsReport): PriceTime {
-  const accepted = report.cards.filter((c) => c.accepted_at !== null && totalTokens(c.actual.tokens) > 0);
+export function priceTimeOf(report: EconomicsReport, time?: Between): PriceTime {
+  const accepted = report.cards.filter((c) => c.accepted_at !== null && within(time, dayOf(c.accepted_at)) && totalTokens(c.actual.tokens) > 0);
   if (report.days.length === 0) return { step: 'day', buckets: [] };
-  const { step, starts } = columnsOf([...report.days.map((x) => x.day), ...accepted.map((c) => dayOf(c.accepted_at ?? '')), ...countedOn(report)]);
+  const { step, starts } = time ? columnsIn(time) : columnsOf([...report.days.map((x) => x.day), ...accepted.map((c) => dayOf(c.accepted_at ?? '')), ...countedOn(report)]);
   const open = new Set(report.cards.filter(isOpen).map((c) => c.id));
   return {
     step,
     buckets: starts.map((start) => ({
       start,
       ...pricesOf(accepted.filter((c) => startOf(dayOf(c.accepted_at ?? ''), step) === start)),
-      open: report.days.reduce((n, x) => (x.card !== null && open.has(x.card) && startOf(x.day, step) === start ? n + x.api_usd : n), 0),
+      open: report.days.reduce((n, x) => (x.card !== null && open.has(x.card) && within(time, x.day) && startOf(x.day, step) === start ? n + x.api_usd : n), 0),
     })),
   };
 }
@@ -283,17 +314,17 @@ export interface Rework {
 /** What the agents have spent on the card after this return, until the next one. */
 export const redoneAfter = (card: CardEconomics | undefined, nth: number): { readonly api_usd: number; readonly tokens: number } => card?.redone[nth - 1] ?? { api_usd: 0, tokens: 0 };
 
-/** `only`: the cards it is about; all of them if nothing is said. */
-export function reworkOf(report: EconomicsReport, picture: ReturnsPicture, only: (id: string) => boolean = () => true): Rework {
+/** `only`: the cards it is about; all of them if nothing is said. `time`: only what happened in it. */
+export function reworkOf(report: EconomicsReport, whole: ReturnsPicture, only: (id: string) => boolean = () => true, time?: Between): Rework {
   const cards = new Map(report.cards.map((c) => [c.id, c]));
-  const back = new Set(picture.list.map((x) => x.card.id));
+  const picture = time ? returnsWithin(whole, time) : whole;
   const checks = [...picture.checks].filter(([id]) => only(id));
   const returns = picture.list.filter((x) => only(x.card.id)).map((x) => ({ day: dayOf(x.move.at), ...redoneAfter(cards.get(x.card.id), x.nth) }));
   const sumOf = (within: (day: string) => boolean): ReworkSum => {
     const reached = checks.filter(([, day]) => within(day));
     const sent = returns.filter((x) => within(x.day));
-    return { checked: reached.length, clean: reached.filter(([id]) => !back.has(id)).length, returns: sent.length, usd: sent.reduce((n, x) => n + x.api_usd, 0), tokens: sent.reduce((n, x) => n + x.tokens, 0) };
+    return { checked: reached.length, clean: reached.filter(([id]) => !picture.back.has(id)).length, returns: sent.length, usd: sent.reduce((n, x) => n + x.api_usd, 0), tokens: sent.reduce((n, x) => n + x.tokens, 0) };
   };
-  const { step, starts } = columnsOf([...checks.map(([, day]) => day), ...returns.map((x) => x.day)]);
+  const { step, starts } = time ? columnsIn(time) : columnsOf([...checks.map(([, day]) => day), ...returns.map((x) => x.day)]);
   return { step, total: sumOf(() => true), buckets: starts.map((start) => ({ start, ...sumOf((day) => startOf(day, step) === start) })) };
 }

@@ -4,10 +4,10 @@ import { useMemo, useState } from 'react';
 import { CtbEmptyState } from '../design-system';
 import { TRACKS, placeTitle } from '../domain/board';
 import type { Place } from '../domain/board';
-import { MIN_HISTORY, formatTokens, formatUsd, formatUsdAbout, formatUsdShort, isAccepted, totalTokens } from '../domain/economics';
+import { MIN_HISTORY, formatTokens, formatUsd, formatUsdAbout, formatUsdShort, isAccepted, reportWithin, totalTokens } from '../domain/economics';
 import type { AgentProfile, CardEconomics, EconomicsReport } from '../domain/economics';
-import { ABOVE, ENOUGH, aheadOf, fateOf, insightsOf, isOpen, priceTimeOf, pricesOf, returnsPicture, usualOf } from '../domain/insights';
-import type { Prices } from '../domain/insights';
+import { ABOVE, ENOUGH, acceptedIn, aheadOf, fateOf, insightsOf, isOpen, priceTimeOf, pricesOf, returnsPicture, usualOf } from '../domain/insights';
+import type { Between, Prices } from '../domain/insights';
 import { count, locale, t } from '../i18n';
 import { CostsCanvas } from './CostsCanvas';
 import type { Sheet, Widget } from './CostsCanvas';
@@ -22,7 +22,10 @@ import type { Column, TableLine } from './CostsTable';
 import { FATE, FateBadge, Read, toneOf } from './CostsTiles';
 import { formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import { agoWord, periodTitle } from './Period';
+import type { Looked } from './Period';
 import { rows } from './layout';
+import { changeSaid } from './measures';
 import { bucketName, bucketShort } from './scale';
 import { finds } from './view';
 
@@ -34,6 +37,7 @@ const times = (n: number) => `x${n.toLocaleString(locale(), { maximumFractionDig
 const mainModel = (c: CardEconomics) => c.actual.lines[0]?.model ?? '';
 
 const howPriced = () => [
+  { term: t('For a time', 'За период'), text: t('Cards accepted in it, each at its whole price, and those worked on in it and not accepted yet.', 'Карточки, принятые за это время, каждая по полной цене, и те, над которыми работали и которые ещё не приняли.') },
   { term: t('The price', 'Цена'), text: t('All the agents have spent on the card since its start, by the price of the tokens. For work by subscription it is an estimate.', 'Всё, что агенты потратили на карточку с начала работы, по цене токенов. Для работы по подписке это оценка.') },
   { term: t('Average and median', 'Средняя и медиана'), text: t('One dear card pulls the average up and does not touch the median. When they are far apart, look at the dearest cards.', 'Одна дорогая карточка поднимает среднюю, а медиану не меняет. Если они далеко друг от друга, смотрите самые дорогие карточки.') },
   { term: t('To the usual', 'К обычной'), text: t('How many times the price differs from the usual one of the same size.', 'Во сколько раз цена отличается от обычной для карточек того же размера.') },
@@ -133,16 +137,30 @@ const groupColumns = (): Column[] => [
 
 export const CARDS_SHEET = rows([12, [['price', 16], ['spread', 8]]], [14, [['cards', 24]]], [7, [['model', 8], ['section', 8], ['size', 8]]]);
 
+/** The cards a time is about: what was accepted in it, at the whole price of each, and what was worked on in it and is not accepted. */
+function cardsIn(report: EconomicsReport, time: Between | null) {
+  const accepted = (c: CardEconomics) => c.place !== null && isAccepted(c.place);
+  if (time === null) return { done: report.cards.filter(accepted), open: report.cards.filter(isOpen).reduce((n, c) => n + c.actual.api_usd, 0), has: () => true };
+  const now = reportWithin(report, time.from, time.to).cards.filter((c) => !accepted(c) && totalTokens(c.actual.tokens) > 0);
+  const done = report.cards.filter((c) => accepted(c) && acceptedIn(c, time));
+  const ids = new Set([...done, ...now].map((c) => c.id));
+  return { done, open: now.filter(isOpen).reduce((n, c) => n + c.actual.api_usd, 0), has: (id: string) => ids.has(id) };
+}
+
 interface CostsCardsProps {
   readonly report: EconomicsReport;
+  /** `null`: all the time. */
+  readonly time: Looked | null;
   readonly agent: AgentProfile | undefined;
   readonly sheet: Sheet;
 }
-export function CostsCards({ report, agent, sheet }: CostsCardsProps) {
+export function CostsCards({ report, time: looked, agent, sheet }: CostsCardsProps) {
   const { board, filter, openCardRef, saidIn } = useKanban();
   const [at, setAt] = useState<number | null>(null);
   const [top, setTop] = useState<Top>('mean');
-  const time = useMemo(() => priceTimeOf(report), [report]);
+  const time = useMemo(() => priceTimeOf(report, looked ?? undefined), [report, looked]);
+  const mine = useMemo(() => cardsIn(report, looked), [report, looked]);
+  const before = useMemo(() => (looked?.was ? pricesOf(cardsIn(report, looked.was).done, MIN_HISTORY) : null), [report, looked]);
   const sections = useMemo(() => insightsOf(report, '').sections.map((s) => s.section), [report]);
   const returned = useMemo(() => {
     const all = new Map<string, number>();
@@ -161,10 +179,12 @@ export function CostsCards({ report, agent, sheet }: CostsCardsProps) {
     );
   }
 
-  const done = report.cards.filter((c) => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0);
-  const total: Counted = { ...pricesOf(report.cards, MIN_HISTORY), open: report.cards.filter(isOpen).reduce((n, c) => n + c.actual.api_usd, 0) };
+  const done = mine.done.filter((c) => totalTokens(c.actual.tokens) > 0);
+  const total: Counted = { ...pricesOf(done, MIN_HISTORY), open: mine.open };
   const say = (id: Top) => (n: number | null | undefined) => (n === null || n === undefined || (n === 0 && id !== 'cards') ? '-' : TITLE[id].say(n));
-  const nobody = t('No card with spend is accepted yet.', 'Ни одной карточки с расходом ещё не приняли.');
+  const nobody = looked ? t('No card with spend was accepted in this time.', 'За это время не приняли ни одной карточки с расходом.') : t('No card with spend is accepted yet.', 'Ни одной карточки с расходом ещё не приняли.');
+  // What waited for a person then has been accepted since: nobody can say how much it was.
+  const changeOf = (id: Top) => changeSaid(total[id], before && id !== 'open' ? before[id] : null, agoWord(looked?.id ?? '0'));
   const by = top === 'cards' || top === 'open' ? 'mean' : top;
   const group = (id: string, title: string, head: string, idOf: (c: CardEconomics) => string, faceOf: (id: string) => Face): Widget =>
     table({ id, title, head, columns: groupColumns(), by, lines: groupsOf(done, idOf, faceOf, returned, by), empty: nobody });
@@ -179,10 +199,13 @@ export function CostsCards({ report, agent, sheet }: CostsCardsProps) {
             id: 'price',
             title: t('What a card costs', 'Цена карточки'),
             info: <Info title={t('What a card costs', 'Цена карточки')} info={howPriced()} />,
-            metrics: TOP.map((id): Metric => ({ id, title: TITLE[id].title(), hint: TITLE[id].hint(), value: say(id)(total[id]), on: (n) => say(id)(time.buckets[n]?.[id]) })),
+            metrics: TOP.map((id): Metric => {
+              const { note, words } = changeOf(id);
+              return { id, title: TITLE[id].title(), hint: [TITLE[id].hint(), words].filter(Boolean).join('. '), value: say(id)(total[id]), ...(note ? { note } : {}), on: (n) => say(id)(time.buckets[n]?.[id]) };
+            }),
             metric: top,
             onMetric: (id) => setTop(id as Top),
-            span: t('All the time', 'Всё время'),
+            span: periodTitle(looked?.id ?? '0'),
             cuts: [{ id: 'one', title: '', series: [{ id: 'one', title: TITLE[top].title(), paint: toneOf(1), values: time.buckets.map((b) => b[top] ?? 0) }] }],
             chosen: null,
             onCut: () => undefined,
@@ -201,8 +224,8 @@ export function CostsCards({ report, agent, sheet }: CostsCardsProps) {
             head: t('Card', 'Карточка'),
             columns: cardColumns(),
             by: top === 'tokens' ? 'tokens' : 'usd',
-            lines: all.filter((x) => found(x.id)),
-            empty: t('Nothing found. Clear the search to see everything.', 'Ничего не найдено. Очистите поиск, чтобы увидеть всё.'),
+            lines: all.filter((x) => mine.has(x.id) && found(x.id)),
+            empty: !all.some((x) => mine.has(x.id)) ? t('No work on cards in this time.', 'За это время с карточками не работали.') : t('Nothing found. Clear the search to see everything.', 'Ничего не найдено. Очистите поиск, чтобы увидеть всё.'),
           }),
           group('model', t('Models', 'Модели'), t('Model', 'Модель'), mainModel, modelFace(report)),
           group('section', t('Sections', 'Разделы'), t('Section', 'Раздел'), (c) => c.section, sectionFace(sections)),

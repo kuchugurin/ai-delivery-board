@@ -4,10 +4,10 @@ import { useMemo, useState } from 'react';
 import { CtbEmptyState } from '../design-system';
 import { placeTitle } from '../domain/board';
 import type { Place } from '../domain/board';
-import { billingTitle, formatTokens, formatUsdAbout, formatUsdShort, harnessTitle, isAccepted, totalTokens } from '../domain/economics';
+import { billingTitle, formatTokens, formatUsdAbout, formatUsdShort, harnessTitle, isAccepted, reportWithin, totalTokens } from '../domain/economics';
 import type { AgentProfile, DaySpend, EconomicsReport, Spend } from '../domain/economics';
-import { FATES, fateOf, insightsOf, returnsPicture, spentBy } from '../domain/insights';
-import type { Insights, ReturnsPicture } from '../domain/insights';
+import { FATES, acceptedIn, fateOf, insightsOf, returnsPicture, returnsWithin, spentBy, usualIn } from '../domain/insights';
+import type { Between, Insights, ReturnsPicture } from '../domain/insights';
 import { count, locale, t } from '../i18n';
 import { whatIsReturn } from './CostsReturns';
 import { CostsCanvas } from './CostsCanvas';
@@ -20,6 +20,8 @@ import { table } from './CostsTable';
 import type { Column, TableLine } from './CostsTable';
 import { Badge, FATE, FateBadge, Read, paintOf, percent, toneOf } from './CostsTiles';
 import { modelTitle } from './EconomicsBlock';
+import { agoWord, periodTitle } from './Period';
+import type { Looked } from './Period';
 import { trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import { PAID, lengthOf, metricsOf, moneyColumns, sayOf, spending, valuesOf } from './measures';
@@ -40,6 +42,10 @@ const howSpent = () => [
     text: t('It does not pay per token. Its number is the price of the same usage through the API, for comparison.', 'За токены не платит. Её цифра - цена того же расхода по API, для сравнения.'),
   },
   { term: t('Days', 'Дни'), text: t('A session counts on the day it ended.', 'Сессия считается в тот день, когда закончилась.') },
+  {
+    term: t('Percents', 'Проценты'),
+    text: t('A month, a quarter, half a year and a year are compared with the same days of the one before.', 'Месяц, квартал, полгода и год сравниваются с теми же днями прошлого.'),
+  },
 ];
 const howAhead = () => [
   { term: t('One card', 'Одна карточка'), text: t('Its estimate, and without one the usual cost of its size, less what it has already spent.', 'Её оценка, а без неё обычная цена её размера, за вычетом уже потраченного.') },
@@ -51,14 +57,14 @@ const spentOf = (x: Pick<Spend, 'api_usd' | 'paid_usd' | 'tokens'>): Spent => ({
 const addUp = (list: readonly Spent[]): Spent => list.reduce<Spent>((n, x) => ({ usd: n.usd + x.usd, api: n.api + x.api, tokens: n.tokens + x.tokens }), { usd: 0, api: 0, tokens: 0 });
 
 /** The spend divided by models, by payment, by what came of it, by sections. A colour means the same here and in the tables. */
-function cutsOf(report: EconomicsReport, i: Insights, measure: Measure): ChartCut[] {
+function cutsOf(report: EconomicsReport, i: Insights, topics: readonly string[], measure: Measure): ChartCut[] {
   const single = (id: Measure, title: string, values: readonly number[]): ChartCut[] => [{ id, title: '', series: [{ id, title, paint: toneOf(1), values }] }];
   if (measure === 'accepted') return single('accepted', t('Accepted by a person', 'Принял человек'), i.time.buckets.map((b) => b.accepted));
   if (measure === 'usual') return single('usual', t('Half of the tasks cost less', 'Половина задач дешевле'), i.time.buckets.map((b) => b.usual ?? 0));
   const of = (x: DaySpend): number => (measure === 'tokens' ? x.tokens : measure === 'usd' || (measure === 'api') === (x.billing === 'api') ? x.api_usd : 0);
   const cards = new Map(report.cards.map((c) => [c.id, c]));
   const models = modelsOf(report);
-  const parts = (idOf: (x: DaySpend) => string) => new Map([...spentBy(report, i.time, idOf, of)].filter(([, values]) => values.some((x) => x > 0)));
+  const parts = (idOf: (x: DaySpend) => string) => new Map([...spentBy(i.now, i.time, idOf, of)].filter(([, values]) => values.some((x) => x > 0)));
   /** Those that have a colour, each by itself, and the others together. */
   const series = (idOf: (x: DaySpend) => string, order: readonly string[], rest: string, nameOf: (id: string) => string): Series[] => {
     const found = parts((x) => (order.slice(0, COLOURS).includes(idOf(x)) ? idOf(x) : ''));
@@ -69,7 +75,7 @@ function cutsOf(report: EconomicsReport, i: Insights, measure: Measure): ChartCu
   };
   const fates = parts((x) => (x.card === null ? 'outside' : fateOf(cards.get(x.card)?.place ?? null)));
   const paid = parts((x) => x.billing);
-  const sections = i.sections.map((s) => s.section).filter((s) => s !== '');
+  const sections = topics.filter((s) => s !== '');
   const cuts: ChartCut[] = [{ id: 'model', title: t('Models', 'Модели'), series: series((x) => x.model, models, t('The rest', 'Остальные'), (id) => modelTitle(report.config, id)) }];
   if (paid.size > 1) cuts.push({ id: 'paid', title: t('Payment', 'Оплата'), series: (['subscription', 'api'] as const).map((id) => ({ id, title: PAID[id].title(), paint: PAID[id].paint, values: paid.get(id) ?? [] })) });
   cuts.push({ id: 'fate', title: t('Results', 'Результат'), series: FATES.flatMap((id) => (fates.has(id) ? [{ id, title: FATE[id].title(), paint: FATE[id].paint, values: fates.get(id) ?? [] }] : [])) });
@@ -79,9 +85,9 @@ function cutsOf(report: EconomicsReport, i: Insights, measure: Measure): ChartCu
 
 const noPrice = () => t('no price', 'нет цены');
 
-const fatesOf = (report: EconomicsReport, i: Insights, measure: Measure): TableLine[] =>
+const fatesOf = (i: Insights, measure: Measure): TableLine[] =>
   i.fates.flatMap((f): TableLine[] => {
-    const x = f.id === 'outside' ? spentOf(report.unattributed) : addUp(report.cards.filter((c) => fateOf(c.place) === f.id).map((c) => spentOf(c.actual)));
+    const x = f.id === 'outside' ? spentOf(i.now.unattributed) : addUp(i.now.cards.filter((c) => fateOf(c.place) === f.id).map((c) => spentOf(c.actual)));
     if (x.tokens === 0) return [];
     return [{ id: f.id, lead: <FateBadge fate={f.id} />, title: FATE[f.id].title(), values: { ...valuesOf(x), cards: f.cards }, ...lengthOf(x, measure), paint: FATE[f.id].paint, hint: f.id === 'outside' ? t('Sessions without a card', 'Сессии без карточки') : tasks(f.cards) }];
   });
@@ -89,7 +95,7 @@ const fatesOf = (report: EconomicsReport, i: Insights, measure: Measure): TableL
 function tasksOf(report: EconomicsReport, i: Insights, measure: Measure, open: (id: string) => void): TableLine[] {
   const above = new Map(i.above.map((x) => [x.card.id, x]));
   const models = modelsOf(report);
-  return report.cards
+  return i.now.cards
     .filter((c) => totalTokens(c.actual.tokens) > 0)
     .map((c): TableLine => {
       const x = above.get(c.id);
@@ -129,10 +135,10 @@ const taskColumns = (sections: boolean): Column[] => {
   ];
 };
 
-function sectionsOf(report: EconomicsReport, i: Insights, measure: Measure): TableLine[] {
-  const faceOf = sectionFace(i.sections.map((s) => s.section));
+function sectionsOf(i: Insights, topics: readonly string[], measure: Measure): TableLine[] {
+  const faceOf = sectionFace(topics);
   return i.sections.map((s) => {
-    const x = addUp(report.cards.filter((c) => c.section === s.section && fateOf(c.place) !== 'dropped').map((c) => spentOf(c.actual)));
+    const x = addUp(i.now.cards.filter((c) => c.section === s.section && fateOf(c.place) !== 'dropped').map((c) => spentOf(c.actual)));
     return {
       id: s.section || 'none',
       ...faceOf(s.section),
@@ -143,9 +149,9 @@ function sectionsOf(report: EconomicsReport, i: Insights, measure: Measure): Tab
   });
 }
 
-const spendersOf = (report: EconomicsReport, measure: Measure): TableLine[] => {
+const spendersOf = (report: EconomicsReport, i: Insights, measure: Measure): TableLine[] => {
   const models = modelsOf(report);
-  return byCost(report).map((l) => {
+  return byCost(i.now).map((l) => {
     const x: Spent = { usd: l.api_usd ?? 0, api: l.paid_usd ?? 0, tokens: totalTokens(l.tokens) };
     const title = modelTitle(report.config, l.model);
     const colour = colourIn(models, l.model);
@@ -156,7 +162,7 @@ const spendersOf = (report: EconomicsReport, measure: Measure): TableLine[] => {
       values: { ...valuesOf(x), ...(l.api_usd === null ? { usd: noPrice() } : {}), paid: billingTitle(l.billing), program: harnessTitle(l.harness) },
       ...lengthOf(x, measure),
       paint: toneOf(colour),
-      hint: [harnessTitle(l.harness), billingTitle(l.billing), count(l.sessions, ['session', 'sessions'], ['сессия', 'сессии', 'сессий'])].join(', '),
+      hint: [harnessTitle(l.harness), billingTitle(l.billing), l.sessions === 0 ? '' : count(l.sessions, ['session', 'sessions'], ['сессия', 'сессии', 'сессий'])].filter(Boolean).join(', '),
     };
   });
 };
@@ -184,8 +190,8 @@ function aheadWith(report: EconomicsReport, chosen: AgentProfile | undefined, pi
   });
 }
 
-function kindsOf(report: EconomicsReport, { kinds }: Insights, measure: Measure): TableLine[] {
-  const { tokens } = report.total;
+function kindsOf({ now, kinds }: Insights, measure: Measure): TableLine[] {
+  const { tokens } = now.total;
   const whole = kinds.again + kinds.fresh + kinds.answers;
   const kind = (id: string, title: string, usd: number, many: number, hint: string): TableLine => ({ id, title, values: { usd, tokens: many, share: percent(usd, whole) }, size: measure === 'tokens' ? many : usd, paint: toneOf(1), hint });
   return [
@@ -197,15 +203,15 @@ function kindsOf(report: EconomicsReport, { kinds }: Insights, measure: Measure)
 
 function returnsOf(report: EconomicsReport, picture: ReturnsPicture): TableLine[] {
   if (picture.checked === 0) return [];
-  const back = new Set(picture.list.map((x) => x.card.id));
-  const reached = report.cards.filter((c) => back.has(c.id) || (c.place !== null && c.place !== 'trash' && (c.place === 'verify' || isAccepted(c.place))));
+  const reached = report.cards.filter((c) => picture.checks.has(c.id));
+  const clean = [...picture.checks.keys()].filter((id) => !picture.back.has(id)).length;
   const line = (id: string, icon: 'check' | 'undo', paint: string, title: string, cards: number, list: typeof reached): TableLine => {
     const { usd } = addUp(list.map((c) => spentOf(c.actual)));
     return { id, lead: <Badge icon={icon} paint={paint} />, title, values: { cards, usd, share: percent(cards, picture.checked) }, size: cards, paint, hint: t(`of ${picture.checked} that reached Verify`, `из ${picture.checked}, дошедших до Verify`) };
   };
   return [
-    line('clean', 'check', FATE.accepted.paint, t('At the first try', 'С первого раза'), picture.checked - picture.cards, reached.filter((c) => !back.has(c.id))),
-    line('returned', 'undo', paintOf(4), t('Sent back', 'Возвращали'), picture.cards, reached.filter((c) => back.has(c.id))),
+    line('clean', 'check', FATE.accepted.paint, t('At the first try', 'С первого раза'), clean, reached.filter((c) => !picture.back.has(c.id))),
+    line('returned', 'undo', paintOf(4), t('Sent back', 'Возвращали'), picture.checked - clean, reached.filter((c) => picture.back.has(c.id))),
   ];
 }
 
@@ -217,14 +223,26 @@ export const COSTS_SHEET = under(
 
 interface CostsOverviewProps {
   readonly report: EconomicsReport;
+  /** `null`: all the time. */
+  readonly time: Looked | null;
   readonly agent: AgentProfile | undefined;
   readonly sheet: Sheet;
   readonly onPick: (agent: string) => void;
 }
-export function CostsOverview({ report, agent, sheet, onPick }: CostsOverviewProps) {
+/** The numbers on top, for one time. */
+const topOf = (report: EconomicsReport, time?: Between): Spent => ({
+  ...spentOf(time ? reportWithin(report, time.from, time.to).total : report.total),
+  accepted: report.cards.filter((c) => c.place !== null && isAccepted(c.place) && (time === undefined || acceptedIn(c, time))).length,
+  usual: usualIn(report, time),
+});
+
+export function CostsOverview({ report, time, agent, sheet, onPick }: CostsOverviewProps) {
   const { can, board, openCardRef } = useKanban();
-  const i = useMemo(() => insightsOf(report, agent?.id ?? ''), [report, agent]);
-  const returns = useMemo(() => returnsPicture(board ?? { cards: [], archive: [], trash: [] }), [board]);
+  const i = useMemo(() => insightsOf(report, agent?.id ?? '', time ?? undefined), [report, agent, time]);
+  // A section keeps its colour, whatever the time.
+  const topics = useMemo(() => insightsOf(report, '').sections.map((s) => s.section), [report]);
+  const [top, before] = useMemo(() => [topOf(report, time ?? undefined), time?.was ? topOf(report, time.was) : null], [report, time]);
+  const returns = useMemo(() => ((all) => (time ? returnsWithin(all, time) : all))(returnsPicture(board ?? { cards: [], archive: [], trash: [] })), [board, time]);
   const [at, setAt] = useState<number | null>(null);
   const [cut, onCut] = useState<string | null>(null);
   const [measure, setMeasure] = useState<Measure>('usd');
@@ -258,13 +276,15 @@ export function CostsOverview({ report, agent, sheet, onPick }: CostsOverviewPro
             title: t('Spend', 'Расход'),
             info: <Info title={t('Spend', 'Расход')} info={howSpent()} />,
             metrics: metricsOf(
-              { ...spentOf(report.total), accepted: report.cards.filter((c) => c.place !== null && isAccepted(c.place)).length, usual: i.usual },
+              top,
               (n) => buckets[n] ?? { usd: 0, api: 0, tokens: 0 },
+              before,
+              agoWord(time?.id ?? '0'),
             ),
             metric: measure,
             onMetric: (id) => setMeasure(id as Measure),
-            span: t('All the time', 'Всё время'),
-            cuts: cutsOf(report, i, measure),
+            span: periodTitle(time?.id ?? '0'),
+            cuts: cutsOf(report, i, topics, measure),
             chosen: cut,
             onCut,
             say: sayOf(measure),
@@ -289,13 +309,13 @@ export function CostsOverview({ report, agent, sheet, onPick }: CostsOverviewPro
             columns: [cards, usd, share],
             by: 'cards',
             lines: returnsOf(report, returns),
-            empty: t('No card has reached Verify yet.', 'До Verify ещё не дошла ни одна карточка.'),
+            empty: time ? t('No card has reached Verify for the first time in this time.', 'За это время до Verify не дошла ни одна новая карточка.') : t('No card has reached Verify yet.', 'До Verify ещё не дошла ни одна карточка.'),
           }),
           table({ id: 'tasks', title: t('Tasks', 'Задачи'), head: t('Task', 'Задача'), columns: taskColumns(i.sections.some((s) => s.section !== '')), by, lines: tasksOf(report, i, by, openCardRef) }),
-          table({ id: 'sections', title: t('Sections', 'Разделы'), head: t('Section', 'Раздел'), columns: [usd, { id: 'ahead', title: t('Ahead', 'Впереди'), wide: 62, say: formatUsdAbout, adds: true }, cards, tokens, subscription, api], by, lines: sectionsOf(report, i, by) }),
-          table({ id: 'spenders', title: t('Models', 'Модели'), head: t('Model', 'Модель'), columns: [usd, tokens, paid, { id: 'program', title: t('Program', 'Программа'), wide: 88 }], by: by === 'subscription' || by === 'api' ? 'usd' : by, lines: spendersOf(report, by) }),
-          table({ id: 'kinds', title: t('What the tokens went to', 'На что ушли токены'), head: t('Tokens', 'Токены'), columns: [usd, tokens, share], by: by === 'tokens' ? 'tokens' : 'usd', lines: kindsOf(report, i, by), empty: t('No model here has a price.', 'Ни у одной модели здесь нет цены.') }),
-          table({ id: 'fates', title: t('What came of it', 'Что из этого вышло'), head: t('Result', 'Результат'), columns: [usd, cards, tokens, subscription, api], by, lines: fatesOf(report, i, by) }),
+          table({ id: 'sections', title: t('Sections', 'Разделы'), head: t('Section', 'Раздел'), columns: [usd, { id: 'ahead', title: t('Ahead', 'Впереди'), wide: 62, say: formatUsdAbout, adds: true }, cards, tokens, subscription, api], by, lines: sectionsOf(i, topics, by) }),
+          table({ id: 'spenders', title: t('Models', 'Модели'), head: t('Model', 'Модель'), columns: [usd, tokens, paid, { id: 'program', title: t('Program', 'Программа'), wide: 88 }], by: by === 'subscription' || by === 'api' ? 'usd' : by, lines: spendersOf(report, i, by) }),
+          table({ id: 'kinds', title: t('What the tokens went to', 'На что ушли токены'), head: t('Tokens', 'Токены'), columns: [usd, tokens, share], by: by === 'tokens' ? 'tokens' : 'usd', lines: kindsOf(i, by), empty: t('No model here has a price.', 'Ни у одной модели здесь нет цены.') }),
+          table({ id: 'fates', title: t('What came of it', 'Что из этого вышло'), head: t('Result', 'Результат'), columns: [usd, cards, tokens, subscription, api], by, lines: fatesOf(i, by) }),
         ]}
       />
     </Read.Provider>

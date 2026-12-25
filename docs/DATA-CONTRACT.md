@@ -478,7 +478,8 @@ or whose prices or spend log cannot be read.
 
 `GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total`, `tracks`,
 `weeks` (spend by the week a session ended in, from its Monday) and `days` (the same by day, card, model and
-way of paying: `{day, card, model, harness, billing, api_usd, tokens}`; `card: null` outside cards, `api_usd: 0` also where the model has no price). A card there has `section` and `accepted_at`: when it last
+way of paying: `{day, card, model, harness, billing, api_usd, tokens, kinds, hole}`; `card: null` outside cards, `api_usd: 0` also where the model has no price,
+`kinds` are the five kinds of tokens, `hole: true` says that a part has no price: out of these days the page makes the costs of any time). A card there has `section` and `accepted_at`: when it last
 entered Release, `null` if it is not accepted; `saved` is the forecast it keeps, or `null`; `redone` is a list of `{api_usd, tokens}`: what was spent after its first
 return until the second, after the second, and so on. On a server the time of work is known to the hour, so the hour of the return counts as after it. Set an estimate with
 `PATCH …/cards/<id>` and `{patch: {estimate_tokens}}`; a wrong value gets `422 invalid_estimate`.
@@ -486,7 +487,7 @@ return until the second, after the second, and so on. On a server the time of wo
 ### My costs
 
 The sheet of all the projects of this computer. `GET /api/spending` returns `{spending}`: `today`, `projects`, `cards` and `rows` of all the
-projects (`rows` are the `days` above with the name of the project), `loose` (`{day, harness, tokens}` outside the projects), `subscriptions`
+projects (`rows` are the `days` above with the name of the project, without `kinds` and `hole`), `loose` (`{day, harness, tokens}` outside the projects), `subscriptions`
 (`{harness, history: [{since, value}]}`, the last first; `since: ""` is always) and `unread`, the projects whose spend cannot be read. The page counts from it:
 
 - **Spend per accepted task**: all the spend of the time divided by the number of different tasks accepted in it. With fewer than 5 of them

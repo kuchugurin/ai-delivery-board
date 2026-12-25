@@ -326,19 +326,15 @@ function finishSpend(accs: Iterable<SpendAcc>): Spend {
   };
 }
 
-function addPart(accs: Map<string, SpendAcc>, s: UsageSession, part: UsagePart, billing: Billing, usd: number | null): void {
-  const key = `${s.harness}|${part.model}|${billing}`;
-  const acc = accs.get(key) ?? {
-    harness: s.harness,
-    model: part.model,
-    billing,
-    sessions: new Set<string>(),
-    messages: 0,
-    tokens: zeroTokens(),
-    usd: 0,
-    hole: false,
-  };
+/** The sum of one model in one program, paid one way: a new one, if there was none. */
+function accOf(accs: Map<string, SpendAcc>, harness: HarnessId, model: string, billing: Billing): SpendAcc {
+  const key = `${harness}|${model}|${billing}`;
+  const acc = accs.get(key) ?? { harness, model, billing, sessions: new Set<string>(), messages: 0, tokens: zeroTokens(), usd: 0, hole: false };
   accs.set(key, acc);
+  return acc;
+}
+function addPart(accs: Map<string, SpendAcc>, s: UsageSession, part: UsagePart, billing: Billing, usd: number | null): void {
+  const acc = accOf(accs, s.harness, part.model, billing);
   acc.sessions.add(s.key);
   acc.messages += part.messages;
   addTokens(acc.tokens, part.tokens);
@@ -358,21 +354,19 @@ export interface KindsSpend {
   readonly fresh: number;
   readonly answers: number;
 }
+function addKinds(kinds: { -readonly [K in keyof KindsSpend]: number }, tokens: Tokens, price: Tokens | undefined, usd: number): void {
+  const list = priceTokens(tokens, price);
+  if (!price || !list) return;
+  // A cost that was written down is one number: it is divided the way the price would divide it.
+  const each = usd / list / 1_000_000;
+  const { input, cache_write_5m, cache_write_1h, cache_read, output } = tokens;
+  kinds.again += cache_read * price.cache_read * each;
+  kinds.fresh += (input * price.input + cache_write_5m * price.cache_write_5m + cache_write_1h * price.cache_write_1h) * each;
+  kinds.answers += output * price.output * each;
+}
 function kindsOf(ledger: UsageLedger, config: EconomicsConfig): KindsSpend {
   const kinds = { again: 0, fresh: 0, answers: 0 };
-  for (const s of ledger.sessions) {
-    for (const part of s.parts) {
-      const price = priceOn(config, part.model, endOf(s));
-      const list = priceTokens(part.tokens, price);
-      if (!price || !list) continue;
-      // A cost that was written down is one number: it is divided the way the price would divide it.
-      const each = (costOf(s, part, config) ?? 0) / list / 1_000_000;
-      const { input, cache_write_5m, cache_write_1h, cache_read, output } = part.tokens;
-      kinds.again += cache_read * price.cache_read * each;
-      kinds.fresh += (input * price.input + cache_write_5m * price.cache_write_5m + cache_write_1h * price.cache_write_1h) * each;
-      kinds.answers += output * price.output * each;
-    }
-  }
+  for (const s of ledger.sessions) for (const part of s.parts) addKinds(kinds, part.tokens, priceOn(config, part.model, endOf(s)), costOf(s, part, config) ?? 0);
   return kinds;
 }
 
@@ -619,6 +613,13 @@ export interface DaySpend {
   readonly tokens: number;
 }
 
+/** The same with the kinds of its tokens: out of such days the report of any time is made (reportWithin). */
+export interface DayKinds extends DaySpend {
+  readonly kinds: Tokens;
+  /** A part of it has no price, so `api_usd` is too low. */
+  readonly hole: boolean;
+}
+
 /** What the sessions that ended in this week cost. */
 export interface WeekSpend {
   /** Monday, YYYY-MM-DD. */
@@ -638,7 +639,7 @@ export interface EconomicsReport {
   /** Oldest first, only the weeks with spend. */
   readonly weeks: WeekSpend[];
   /** Oldest first, only the days with spend. */
-  readonly days: DaySpend[];
+  readonly days: DayKinds[];
   /** What the tokens were paid for. */
   readonly kinds: KindsSpend;
 }
@@ -654,12 +655,9 @@ export function mondayOf(iso: string): string {
 }
 
 /** The same line with everything it was counted from: for a file that somebody will count anew. */
-export interface DayWork extends DaySpend {
-  readonly kinds: Tokens;
+export interface DayWork extends DayKinds {
   /** Dollars for a million tokens of each kind on that day; `null`: the model had no price. */
   readonly price: Tokens | null;
-  /** A part of it has no price, so `api_usd` is too low. */
-  readonly hole: boolean;
 }
 export function workOf(ledger: UsageLedger, config: EconomicsConfig, tenant: string): DayWork[] {
   const days = new Map<string, DayWork>();
@@ -683,7 +681,7 @@ export function workOf(ledger: UsageLedger, config: EconomicsConfig, tenant: str
   }
   return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
-const daysOf = (ledger: UsageLedger, config: EconomicsConfig, tenant: string): DaySpend[] => workOf(ledger, config, tenant).map(({ kinds: _k, price: _p, hole: _h, ...day }) => day);
+const daysOf = (ledger: UsageLedger, config: EconomicsConfig, tenant: string): DayKinds[] => workOf(ledger, config, tenant).map(({ price: _p, ...day }) => day);
 
 function weeksOf(days: readonly DaySpend[]): WeekSpend[] {
   const weeks = new Map<string, number>();
@@ -750,6 +748,31 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     days,
     kinds: kindsOf(ledger, config),
   };
+}
+
+/**
+ * The same report as if only the work of these days had been done: the spend of every card, of all of them together, and what it went to. What is known
+ * of a card as a whole stays: when it was accepted, its forecast, what its returns have cost; and so does what tasks usually cost. A day does not know how
+ * many sessions and answers there were: here they are 0.
+ */
+export function reportWithin(report: EconomicsReport, from: string, to: string): EconomicsReport {
+  const days = report.days.filter((x) => x.day >= from && x.day <= to);
+  const total = new Map<string, SpendAcc>();
+  const byCard = new Map<string, Map<string, SpendAcc>>();
+  const kinds = { again: 0, fresh: 0, answers: 0 };
+  for (const x of days) {
+    const own = byCard.get(x.card ?? '') ?? new Map<string, SpendAcc>();
+    byCard.set(x.card ?? '', own);
+    for (const accs of [own, total]) {
+      const acc = accOf(accs, x.harness, x.model, x.billing);
+      addTokens(acc.tokens, x.kinds);
+      acc.usd += x.api_usd;
+      if (x.hole) acc.hole = true;
+    }
+    addKinds(kinds, x.kinds, priceOn(report.config, x.model, x.day), x.api_usd);
+  }
+  const spentOn = (card: string): Spend => finishSpend(byCard.get(card)?.values() ?? []);
+  return { ...report, days, weeks: weeksOf(days), kinds, total: finishSpend(total.values()), unattributed: spentOn(''), cards: report.cards.map((c) => ({ ...c, actual: spentOn(c.id) })) };
 }
 
 // ---------------------------------------------------------------------------------------------- how numbers read

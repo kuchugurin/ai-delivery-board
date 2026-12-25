@@ -1,8 +1,8 @@
 // What the Costs tab says: the parts add up to the whole, nothing is compared with too little history, a week has no gaps.
 import { describe, expect, it, vi } from 'vitest';
-import { TOKEN_KINDS, economicsReport, formatUsdShort, mondayOf, zeroTokens } from '../src/domain/economics';
+import { TOKEN_KINDS, economicsReport, formatUsdShort, mondayOf, reportWithin, zeroTokens } from '../src/domain/economics';
 import type { EconomicsConfig, UsageLedger, UsageSession } from '../src/domain/economics';
-import { MOST_DAYS, insightsOf, priceTimeOf, pricesOf, returnsPicture, reworkOf, spentBy, usualOf } from '../src/domain/insights';
+import { MOST_DAYS, acceptedIn, insightsOf, priceTimeOf, pricesOf, returnsPicture, returnsWithin, reworkOf, spentBy, usualIn, usualOf } from '../src/domain/insights';
 import { createCard, emptyBoard } from '../src/domain/board';
 import type { Board, Card, StageId, TrackId } from '../src/domain/board';
 import { setLangResolver } from '../src/i18n';
@@ -256,9 +256,10 @@ describe('by time', () => {
 it('what is done by subscription is counted, and is not paid by the token', () => {
   const day = '2026-11-18T10:00:00Z';
   const report = economicsReport('shop', emptyBoard(), { ...ledger(session(null, 5, day), { ...session('K-001', 2, day), billing_hint: 'subscription' }), updated_at: day }, CONFIG);
+  const read = (n: number) => ({ kinds: { ...zeroTokens(), cache_read: n }, hole: false });
   expect(report.days).toEqual([
-    { day: '2026-11-18', card: null, model: 'm', harness: 'claude-code', billing: 'api', api_usd: 5, tokens: 5e6 },
-    { day: '2026-11-18', card: 'K-001', model: 'm', harness: 'claude-code', billing: 'subscription', api_usd: 2, tokens: 2e6 },
+    { day: '2026-11-18', card: null, model: 'm', harness: 'claude-code', billing: 'api', api_usd: 5, tokens: 5e6, ...read(5e6) },
+    { day: '2026-11-18', card: 'K-001', model: 'm', harness: 'claude-code', billing: 'subscription', api_usd: 2, tokens: 2e6, ...read(2e6) },
   ]);
   const { time } = insightsOf(report, '');
   expect(time.buckets.at(-1)).toMatchObject({ usd: 7, api: 5, tokens: 7e6 });
@@ -276,4 +277,75 @@ it('a model without a price has tokens on its day, and no week of its own', () =
 
 it('a sum at a glance has cents only where there is nothing else', () => {
   expect([0, 0.4, 12.6, 1136.8, null].map(formatUsdShort)).toEqual(['$0', '$0.40', '$13', '$1,137', '-']);
+});
+
+describe('only one time', () => {
+  const NOVEMBER = { from: '2026-11-01', to: '2026-11-30' };
+  const at = (month: string, day: string) => `2026-${month}-${day}T10:00:00Z`;
+
+  it('the whole time is the whole report, and two halves of it add up', () => {
+    const b = emptyBoard();
+    add(b, 'release', 'Search');
+    add(b, 'build');
+    const l = ledger(session('K-001', 10, at('10', '20')), session('K-001', 4, at('11', '04'), 'output'), session('K-002', 3, at('11', '05'), 'input'), session(null, 2, at('10', '30')));
+    const report = economicsReport('shop', b, l, CONFIG);
+    const all = reportWithin(report, '2026-01-01', '2026-12-31');
+    const plain = ({ total, unattributed, kinds, days, weeks, cards }: typeof report) => ({ total: total.api_usd, tokens: total.tokens, out: unattributed.api_usd, kinds, days, weeks, cards: cards.map((c) => [c.id, c.actual.api_usd, c.actual.paid_usd]) });
+    expect(plain(all)).toEqual(plain(report));
+    const [before, now] = [reportWithin(report, '2026-10-01', '2026-10-31'), reportWithin(report, NOVEMBER.from, NOVEMBER.to)];
+    expect([before.total.api_usd, now.total.api_usd]).toEqual([12, 7]);
+    expect([before.unattributed.api_usd, now.unattributed.api_usd]).toEqual([2, 0]);
+    expect(now.cards.map((c) => c.actual.api_usd)).toEqual([4, 3]);
+    expect(now.kinds).toEqual({ again: 0, fresh: 3, answers: 4 });
+  });
+
+  it('a model without a price leaves its hole in the days it worked on, and only there', () => {
+    const b = emptyBoard();
+    add(b, 'build');
+    const odd = session('K-001', 3, at('10', '20'));
+    const l = ledger({ ...odd, parts: odd.parts.map((p) => ({ ...p, model: 'unknown' })) }, session('K-001', 5, at('11', '04')));
+    const report = economicsReport('shop', b, l, CONFIG);
+    expect([report.total.unpriced, reportWithin(report, '2026-10-01', '2026-10-31').total.unpriced, reportWithin(report, NOVEMBER.from, NOVEMBER.to).total.unpriced]).toEqual([true, true, false]);
+  });
+
+  it('the parts say what was spent in it, and the forecast stays as it is', () => {
+    const b = emptyBoard();
+    for (let n = 0; n < 3; n += 1) add(b, 'release', 'Search');
+    add(b, 'build', 'Checkout');
+    const l = ledger(...['K-001', 'K-002', 'K-003'].map((id) => session(id, 10, at('10', '20'))), session('K-004', 4, at('10', '21')), session('K-004', 1, at('11', '04')));
+    const report = economicsReport('shop', b, l, CONFIG);
+    const [all, now] = [insightsOf(report, 'a'), insightsOf(report, 'a', NOVEMBER)];
+    expect(now.ahead).toEqual(all.ahead);
+    expect(now.sections.map((s) => [s.section, s.spent, s.cards])).toEqual([['Checkout', 1, 1]]);
+    expect(Object.fromEntries(now.fates.map((f) => [f.id, f.usd]))).toMatchObject({ accepted: 0, open: 1 });
+    // The columns stand for the whole of the time, the empty days too; a card is counted where it was accepted.
+    expect(now.time.buckets).toHaveLength(30);
+    expect(now.time.buckets.reduce((n, x) => n + x.usd, 0)).toBe(1);
+    expect(now.time.buckets.reduce((n, x) => n + x.accepted, 0)).toBe(3);
+  });
+
+  it('a card has its whole price in the time it was accepted in, wherever the money was spent', () => {
+    const b = emptyBoard();
+    for (const accepted of ['2026-10-31', '2026-11-01', '2026-11-30', '2026-11-15']) add(b, 'release', '', 'small', `${accepted}T12:00:00+03:00`);
+    const l = ledger(session('K-001', 99, at('10', '20')), session('K-002', 10, at('10', '20')), session('K-003', 20, at('11', '04')), session('K-004', 60, at('10', '01')));
+    const report = economicsReport('shop', b, l, CONFIG);
+    expect(report.cards.filter((c) => acceptedIn(c, NOVEMBER)).map((c) => c.id)).toEqual(['K-002', 'K-003', 'K-004']);
+    expect([usualIn(report, NOVEMBER), usualIn(report, { from: '2026-10-01', to: '2026-10-31' })]).toEqual([20, null]);
+    const { buckets } = priceTimeOf(report, NOVEMBER);
+    expect(buckets.filter((x) => x.cards > 0).map((x) => [x.start, x.mean])).toEqual([['2026-11-01', 10], ['2026-11-15', 60], ['2026-11-30', 20]]);
+  });
+
+  it('a card that was ever sent back has not passed at the first try, in no time', () => {
+    const b = emptyBoard();
+    const [sent, clean] = [add(b, 'build'), add(b, 'verify')];
+    const move = (day: string, from: StageId, to: StageId) => ({ at: `2026-${day}T12:00:00+03:00`, from, to });
+    sent.history = [move('10-30', 'build', 'verify'), move('11-04', 'verify', 'build')];
+    clean.history = [move('11-06', 'build', 'verify')];
+    const report = economicsReport('shop', b, ledger(session(sent.id, 10)), CONFIG);
+    const picture = returnsPicture(b);
+    expect(reworkOf(report, picture, undefined, NOVEMBER).total).toMatchObject({ checked: 1, clean: 1, returns: 1 });
+    expect(reworkOf(report, picture, undefined, { from: '2026-10-01', to: '2026-10-31' }).total).toMatchObject({ checked: 1, clean: 0, returns: 0 });
+    expect(returnsWithin(picture, NOVEMBER)).toMatchObject({ cards: 1, checked: 1 });
+    expect(reworkOf(report, picture, undefined, NOVEMBER).buckets).toHaveLength(30);
+  });
 });

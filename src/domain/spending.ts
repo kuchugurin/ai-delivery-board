@@ -12,6 +12,8 @@ import { onDay } from './dated.ts';
 import type { History } from './dated.ts';
 import { after, fateOf, plus, startOf, stepFor } from './insights.ts';
 import type { Fate, Timeline } from './insights.ts';
+import { comparedWith, isIn, lastDays, periodOf } from './period.ts';
+import type { Span } from './period.ts';
 
 /** With fewer accepted tasks than this the spend for one of them says nothing. */
 export const FEW = 5;
@@ -46,7 +48,7 @@ export const bookOf = (reports: readonly EconomicsReport[], rest: Omit<Book, 'pr
   counted_at: reports.map((r) => r.ledger_updated_at).sort().at(-1) ?? '',
   projects: reports.map((r) => ({
     name: r.tenant,
-    days: r.days,
+    days: r.days.map(({ kinds: _k, hole: _h, ...day }) => day),
     cards: r.cards
       .filter((c) => c.accepted_at !== null || c.actual.lines.length > 0)
       .map((c) => ({ id: c.id, title: c.title, track: c.track, place: c.place, accepted: c.accepted_at === null ? null : dayOf(c.accepted_at), usd: c.actual.unpriced ? null : c.actual.api_usd, tokens: r.days.reduce((n, d) => n + (d.card === c.id ? d.tokens : 0), 0) })),
@@ -170,16 +172,17 @@ function programsOf(book: Book, rows: readonly Row[], from: string, to: string):
   }).sort((a, b) => b.work + b.api - a.work - a.api || b.tokens - a.tokens);
 }
 
-/** `days`: `null` is all the time. `project`: `null` is all of them. */
-export function spendingOf(book: Book, { days, project }: { readonly days: number | null; readonly project: string | null }): Spending {
+/** `days`: so many up to today, or a span of the calendar; `null` is all the time. `project`: `null` is all of them. */
+export function spendingOf(book: Book, { days, project }: { readonly days: number | Span | null; readonly project: string | null }): Spending {
   const to = book.today;
   const all: Row[] = book.projects.flatMap((p) => p.days.map((d) => ({ ...d, project: p.name })));
   const began = [...all.map((r) => r.day), ...book.loose.map((x) => x.day)].sort()[0] ?? to;
-  const from = days === null ? began : plus(to, 1 - days);
-  const was = days === null ? null : plus(from, -days);
-  const known = was !== null && began < from;
-  const inTime = (day: string) => day >= from && day <= to;
-  const inTimeBefore = (day: string) => was !== null && day >= was && day < from;
+  const period = typeof days === 'number' ? lastDays(days, to) : periodOf(days ?? '0', to, began);
+  const { from } = period;
+  const was = comparedWith(period, began);
+  const known = was !== null;
+  const inTime = (day: string) => isIn(period, day);
+  const inTimeBefore = (day: string) => was !== null && isIn(was, day);
   const chosen = (name: string) => project === null || name === project;
 
   const now = all.filter((r) => inTime(r.day));

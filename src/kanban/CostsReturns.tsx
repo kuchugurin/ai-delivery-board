@@ -4,9 +4,9 @@
 import { useMemo, useState } from 'react';
 import { CtbEmptyState } from '../design-system';
 import { TRACKS, placeTitle } from '../domain/board';
-import { formatTokens, formatUsd, formatUsdShort, totalTokens } from '../domain/economics';
+import { formatTokens, formatUsd, formatUsdShort, reportWithin, totalTokens } from '../domain/economics';
 import type { CardEconomics, EconomicsReport } from '../domain/economics';
-import { ENOUGH, fateOf, insightsOf, pricesOf, redoneAfter, returnsPicture, reworkOf } from '../domain/insights';
+import { ENOUGH, fateOf, insightsOf, pricesOf, redoneAfter, returnsPicture, returnsWithin, reworkOf } from '../domain/insights';
 import type { ReturnsPicture, ReworkSum } from '../domain/insights';
 import { count, t } from '../i18n';
 import { CostsCanvas } from './CostsCanvas';
@@ -21,7 +21,10 @@ import type { TableLine } from './CostsTable';
 import { Badge, FATE, FateBadge, Read, paintOf, percent, toneOf } from './CostsTiles';
 import { formatDate } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import { agoWord, periodTitle } from './Period';
+import type { Looked } from './Period';
 import { beside, rows, under } from './layout';
+import { changeSaid } from './measures';
 import { bucketName, bucketShort } from './scale';
 import { finds } from './view';
 
@@ -34,6 +37,7 @@ const BACK = paintOf(4);
 export const whatIsReturn = () => [
   { term: t('A return', 'Возврат'), text: t('A card was sent back to be redone: from Verify, or after it had been accepted.', 'Карточку отправили обратно на доработку: из Verify или уже после приёмки.') },
   { term: t('Its price', 'Его цена'), text: t('All the agents have spent on the card from the return until the next one.', 'Всё, что агенты потратили на карточку после возврата и до следующего.') },
+  { term: t('For a time', 'За период'), text: t('Returns made in it, each with all it has cost since, and cards that came to Verify for the first time.', 'Возвраты за это время, каждый со всем, что он с тех пор стоил, и карточки, которые впервые дошли до Verify.') },
   { term: t('At the first try', 'С первого раза'), text: t('The card has reached Verify and was never sent back.', 'Карточка дошла до Verify, и её ни разу не вернули.') },
 ];
 
@@ -53,16 +57,20 @@ export const RETURNS_SHEET = under(beside(['rework', 16], 6, ['compare', 'ways']
 
 interface CostsReturnsProps {
   readonly report: EconomicsReport;
+  /** `null`: all the time. */
+  readonly time: Looked | null;
   readonly sheet: Sheet;
 }
-export function CostsReturns({ report, sheet }: CostsReturnsProps) {
+export function CostsReturns({ report, time, sheet }: CostsReturnsProps) {
   const { board, filter, openCardRef, saidIn } = useKanban();
-  const picture = useMemo(() => (board === null ? null : returnsPicture(board)), [board]);
+  const whole = useMemo(() => (board === null ? null : returnsPicture(board)), [board]);
+  // Counted from the returns and the first checks of this time; a return keeps all that it has cost.
+  const picture = useMemo(() => (whole && time ? returnsWithin(whole, time) : whole), [whole, time]);
   const sections = useMemo(() => insightsOf(report, '').sections.map((s) => s.section), [report]);
   const [at, setAt] = useState<number | null>(null);
   const [top, setTop] = useState<Top>('clean');
-  if (board === null || picture === null) return null;
-  if (picture.checked === 0 && picture.list.length === 0) {
+  if (board === null || whole === null || picture === null) return null;
+  if (whole.checked === 0 && whole.list.length === 0) {
     return (
       <CtbEmptyState
         icon="undo"
@@ -75,9 +83,24 @@ export function CostsReturns({ report, sheet }: CostsReturnsProps) {
     );
   }
 
-  const { step, total, buckets } = reworkOf(report, picture);
+  const { step, total, buckets } = reworkOf(report, whole, undefined, time ?? undefined);
+  const before = time?.was ? reworkOf(report, whole, undefined, time.was).total : null;
   const byId = new Map(report.cards.map((c) => [c.id, c]));
-  const spent = report.cards.reduce((n, c) => n + c.actual.api_usd, 0);
+  const spent = (time ? reportWithin(report, time.from, time.to) : report).cards.reduce((n, c) => n + c.actual.api_usd, 0);
+  const changes: Readonly<Record<Top, { readonly note?: string; readonly words: string }>> = (() => {
+    const ago = agoWord(time?.id ?? '0');
+    const of = (now: number, was: number) => (before === null ? { words: '' } : changeSaid(now, was, ago));
+    const each = (x: ReworkSum) => (x.returns === 0 ? 0 : x.usd / x.returns);
+    // Two shares are named, not divided: "20% more" of a share says nothing.
+    const was = before === null || before.checked < ENOUGH ? '' : percent(before.clean, before.checked) || '0%';
+    return {
+      clean: was === '' ? { words: '' } : { note: t(`was ${was}`, `было ${was}`), words: t(`It was ${was} ${ago}`, `Было ${was} ${ago}`) },
+      returns: of(total.returns, before?.returns ?? 0),
+      usd: of(total.usd, before?.usd ?? 0),
+      each: of(each(total), before === null ? 0 : each(before)),
+      tokens: of(total.tokens, before?.tokens ?? 0),
+    };
+  })();
   const measure = top === 'tokens' ? 'tokens' : 'usd';
   const titles: Readonly<Record<Top, { readonly title: string; readonly hint: string; readonly note?: string }>> = {
     clean: {
@@ -120,15 +143,15 @@ export function CostsReturns({ report, sheet }: CostsReturnsProps) {
             metrics: TOP.map((id): Metric => ({
               id,
               title: titles[id].title,
-              hint: titles[id].hint,
+              hint: [titles[id].hint, changes[id].words].filter(Boolean).join('. '),
               value: said(id, total),
-              ...(titles[id].note ? { note: titles[id].note } : {}),
+              ...((note) => (note ? { note } : {}))(changes[id].note ?? titles[id].note),
               // One day has too few cards for a share.
               on: (n) => ((b) => (b === undefined ? '-' : id === 'clean' ? t(`${b.clean} of ${b.checked}`, `${b.clean} из ${b.checked}`) : said(id, b)))(buckets[n]),
             })),
             metric: top,
             onMetric: (id) => setTop(id as Top),
-            span: t('All the time', 'Всё время'),
+            span: periodTitle(time?.id ?? '0'),
             cuts: [cut],
             chosen: null,
             onCut: () => undefined,
@@ -163,7 +186,7 @@ export function CostsReturns({ report, sheet }: CostsReturnsProps) {
 
 /** Whether a card that was sent back costs more than one that passed at once. */
 function compared(report: EconomicsReport, picture: ReturnsPicture): Widget {
-  const back = new Set(picture.list.map((x) => x.card.id));
+  const { back } = picture;
   const reached = report.cards.filter((c) => picture.checks.has(c.id));
   const line = (id: string, title: string, paint: string, icon: 'check' | 'undo', list: readonly CardEconomics[]): TableLine => {
     const p = pricesOf(list);

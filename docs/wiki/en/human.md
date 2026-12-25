@@ -70,6 +70,8 @@ There are no roles: whoever has signed in on the page is the human.
 - **The tiles of Costs** stand as you like. Take one by its title and put it anywhere: a dashed frame shows where it will stand, and the others make
   way. Pull any edge or corner for another size. A round arrow above them puts everything back.
   The button in the upper right corner opens the tile in all the room there is; there the arrows go from one tile to the next, and Esc brings back all of them.
+- **The time of Costs** is one switch above the tiles, for all the sheets: from 7 days to all the time. A per cent beside a number compares it with the
+  same days of the month, quarter, half or year before.
 
 All of this changes only what you see, and only in this browser.
 

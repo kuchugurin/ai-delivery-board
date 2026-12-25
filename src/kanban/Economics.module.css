@@ -21,6 +21,13 @@
     min-block-size: 28px;
   }
 
+  /* On a phone the times are wider than the page: they slide under the finger. */
+  .times {
+    max-inline-size: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
   /* It gives way before the buttons go to a second line. */
   .barNote {
     flex: 1 1 14rem;
