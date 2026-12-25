@@ -9,7 +9,7 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
-## Unreleased
+## 0.11.0
 
 **What is new**
 
