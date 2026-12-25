@@ -367,6 +367,10 @@ cards, "K-012, after K-007" only to K-012. Open ones are shown first, then the n
 last, at most once a minute and only while somebody looks. A fork that has no pull requests of its own is looked up in the original repository, and only
 those sent from the fork count. If GitHub does not answer, the last known state stays, with the reason and its age.
 
+- A server that keeps track of commits (not the board in a folder) adds fields to a pull request: `sha`, its last commit, and
+  `changed: true`, when the card is accepted and this code is not; `base`, when it does not go into the main branch, and `look`, the page
+  with this very code. Then the page sends what it has shown, `seen: {"5": "<sha>"}` or `"<sha>><base>"`, with every acceptance, and `POST …/cards/:id/code` accepts code that came after it. The report gets `guard`: `on`, when GitHub merges nothing
+  into the main branch without the check of the board, `told`, when the check only informs, `none` without a repository, `lost` without access to it.
 - One opened from a fork is not found by itself: in a public repository anyone can put your card id into a title. Its number
   has to be written on the card.
 - Agents get the number, address, state, checks and review, but not the title, which is written outside.

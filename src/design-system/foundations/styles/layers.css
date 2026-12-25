@@ -104,38 +104,39 @@
      renders); React Aria implementation attributes (e.g. data-trigger) prove nothing about ownership and must not
      appear here. The boundary set:
      - #kanban-root: the application mount (main.tsx throws if it is missing);
+     - [data-ctb='app']: the mount of another page that is built from these parts;
      - [data-ctb='popover' / 'field-help' / 'dialog']: design-system overlays that React Aria portals to document.body
      (or document.fullscreenElement), i.e. OUTSIDE the mount. Every portaled overlay root (CtbPopover, CtbFieldHelp,
      CtbDialog, and the popovers of CtbSelect / CtbObjectPicker / CtbDatePicker) carries one of these markers.
      :where() keeps specificity at zero, matching the base-layer role of this default. Each selector arm stays on one
      line so the list can be audited line by line. */
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']),
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) * {
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']),
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) * {
     scrollbar-width: thin;
     scrollbar-color: var(--semantic-color-border-default) transparent;
   }
 
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog'])::-webkit-scrollbar,
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) *::-webkit-scrollbar {
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog'])::-webkit-scrollbar,
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) *::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
 
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog'])::-webkit-scrollbar-track,
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) *::-webkit-scrollbar-track {
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog'])::-webkit-scrollbar-track,
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) *::-webkit-scrollbar-track {
     background: transparent;
   }
 
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog'])::-webkit-scrollbar-thumb,
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) *::-webkit-scrollbar-thumb {
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog'])::-webkit-scrollbar-thumb,
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) *::-webkit-scrollbar-thumb {
     background: var(--semantic-color-border-default);
     border-radius: var(--radius-md);
     border: 2px solid transparent;
     background-clip: padding-box;
   }
 
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog'])::-webkit-scrollbar-thumb:hover,
-  :where(#kanban-root, [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) *::-webkit-scrollbar-thumb:hover {
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog'])::-webkit-scrollbar-thumb:hover,
+  :where(#kanban-root, [data-ctb='app'], [data-ctb='popover'], [data-ctb='field-help'], [data-ctb='dialog']) *::-webkit-scrollbar-thumb:hover {
     background: var(--semantic-color-border-strong);
     background-clip: padding-box;
   }

@@ -38,6 +38,7 @@ const verbs = (): Record<string, string> => ({
   artifacts: t('created templates', 'шаблоны документов'),
   take: t('took into work', 'взятие в работу'),
   leave: t('left the card', 'освобождение'),
+  code: t('accepted the new code', 'приёмка нового кода'),
   commit: t('committed', 'коммит'),
   push: t('pushed', 'отправка'),
 });

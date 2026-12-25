@@ -85,7 +85,8 @@ interface Around {
 }
 const heldNow = (desk: Desk): Around => ({ held: desk.held() });
 
-const pullLine = (p: PullRef): string => [`#${p.number} ${p.state}`, p.checks === null || p.state === 'merged' ? '' : `checks ${p.checks}`, p.review === 'changes' ? 'changes requested' : ''].filter(Boolean).join(', ');
+const CHANGED = 'the code has changed after the human accepted it: they look at it again';
+const pullLine = (p: PullRef): string => [`#${p.number} ${p.state}`, p.changed ? CHANGED : '', p.checks === null || p.state === 'merged' ? '' : `checks ${p.checks}`, p.review === 'changes' ? 'changes requested' : ''].filter(Boolean).join(', ');
 
 const failedOf = (card: Card): string[] => {
   const n = card.criteria.filter((c) => c.failed).length;
@@ -130,7 +131,7 @@ const HOW = [
   'When finished, put "How to check" and a ```commit block with the commit message into the record, move the card to verify with own_decisions, and stop. A large or sensitive card also takes a short report there: get_card names its parts in hand_over_with. Two or three sentences each, only what is true. Do not write files about the work: no design.md, no reports in docs/.',
   'own_decisions is what you decided without the human while you worked: something left out or added, a behaviour, a default, a limit, a library. Go back through the work for it. One line each: what you chose, and instead of what. The human reads it before accepting, so do not soften it, and do not pad it with what nobody would ask about. After a return, name what you decided since. If there was nothing, pass an empty list: the card then shows that you say so.',
   'A card in work may have come back from verify: the reason stands at that move in its history. Deal with it first.',
-  'If the work goes through a pull request, put the card id into its title. If you cannot, pass its number to update_card in pull_requests. Failed checks are yours to fix: do not hand the card over with them.',
+  'If the work goes through a pull request, put the card id into its title. If you cannot, pass its number to update_card in pull_requests. Failed checks are yours to fix: do not hand the card over with them. One of them is not: the check "OnMyOK", where it exists, turns green by itself when the human accepts the card, and a commit after that turns it red again.',
   'A refusal is an answer: tell the human the reason. Do not edit board/tasks.json and do not look for a way around.',
   'The journal lists moves and answers a human made. Take them into account, then call ack_journal with their ids.',
 ];
@@ -230,7 +231,7 @@ async function get(desk: Desk, a: Args): Promise<Json> {
     next_stage: next ? compact({ stage: next, refused: refusal ? `${refusal.code}: ${refusal.message}` : null }) : null,
     taken: held?.yours ? { by: 'you' } : held ? compact({ by: held.by ?? 'an unnamed agent', since: held.since, last_write_min_ago: minutes(held.last_write), taken_over_because: held.reason }) : null,
     // Numbers alone when GitHub is not known: the title is left out, it is written outside.
-    pull_requests: known.length ? known.map((p) => compact({ number: p.number, url: p.url, state: p.state, checks: p.checks, review: p.review })) : card.pull_requests,
+    pull_requests: known.length ? known.map((p) => compact({ number: p.number, url: p.url, state: p.state, checks: p.checks, review: p.review, note: p.changed ? CHANGED : null })) : card.pull_requests,
     pull_requests_note: known.length || card.pull_requests?.length ? note : null,
     source: card.source ? `${card.source.system} ${card.source.ref}` : null,
     estimate_tokens: card.estimate_tokens,

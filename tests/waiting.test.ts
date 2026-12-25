@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { STAGES, askQuestion, createCard, emptyBoard, moveCard } from '../src/domain/board';
 import type { Card, Criterion, StageId } from '../src/domain/board';
-import { returnStage, unmetOf, waitingFor } from '../src/kanban/waiting';
+import { newsIn, pullTrouble, pullWords, seenCode } from '../src/kanban/pulls';
+import { changedOf, returnStage, unmetOf, waitingFor } from '../src/kanban/waiting';
 
 const NOW = '2026-12-26T10:00:00+05:00';
 const all = { write: true, lead: true };
@@ -29,6 +30,24 @@ describe('what waits for the person', () => {
   it('a member is not told of work that somebody else accepts, and a viewer of nothing', () => {
     const { board } = world();
     expect([waitingFor(board.cards, { write: true, lead: false }).total, waitingFor(board.cards, { write: false, lead: false }).total]).toEqual([1, 0]);
+  });
+
+  it('an accepted card comes back when there is other code in its pull request, for the one who accepts', () => {
+    const { board, ready } = world();
+    const accepted = board.cards.find((c) => c.stage === 'release') as Card;
+    const ref = { url: 'https://github.com/example/shop/pull/1', state: 'open', checks: 'ok', review: null, title: null, sha: 'a'.repeat(40) } as const;
+    const pulls = { repo: 'example/shop', problem: null, cards: { [accepted.id]: [{ ...ref, number: 1, changed: true as const }, { ...ref, number: 2 }], [ready.id]: [{ ...ref, number: 3 }] } };
+    const w = waitingFor(board.cards, all, pulls);
+    expect([w.changed.map((c) => c.id), w.total]).toEqual([[accepted.id], 4]);
+    expect(changedOf(accepted, pulls).map((p) => p.number)).toEqual([1]);
+    expect(waitingFor(board.cards, { write: true, lead: false }, pulls).total).toBe(1);
+    expect(pullTrouble(pulls.cards[accepted.id]![0]!)).toBe(true);
+    expect(pullWords({ ...ref, number: 1, state: 'merged', changed: true })).toBe('merged · the code has changed after it was accepted');
+    // Another branch is another code, a closed one is not accepted at all, and what came after the look is news.
+    const now = [{ ...ref, number: 1, base: 'below' }, { ...ref, number: 2, state: 'closed' as const }];
+    expect([seenCode(now), newsIn(now, { 1: ref.sha }).map((p) => p.number), newsIn(now, seenCode(now) ?? {})]).toEqual([{ 1: `${ref.sha}>below` }, [1], []]);
+    expect(pullWords(now[0]!)).toBe('open · into below, not the main branch · checks passed');
+    expect([seenCode(pulls.cards[accepted.id]), seenCode([{ ...ref, number: 4, sha: undefined }]), seenCode(undefined)]).toEqual([{ 1: ref.sha, 2: ref.sha }, undefined, undefined]);
   });
 
   it('what does not hold is said before what nobody has checked', () => {

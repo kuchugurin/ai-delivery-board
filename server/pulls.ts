@@ -32,6 +32,14 @@ export interface PullRef {
   /** Reviewers asked for changes, or approved. */
   readonly review: 'approved' | 'changes' | null;
   readonly title: string | null;
+  /** The last commit, when the board keeps track of it: a person accepts the code they saw. */
+  readonly sha?: string;
+  /** The page with the whole difference up to this very commit: what comes later is not on it. */
+  readonly look?: string;
+  /** The branch it goes into, when that is not the main one: a person sees only the difference from it. */
+  readonly base?: string;
+  /** The card is accepted, and this is not the code that was accepted with it. */
+  readonly changed?: true;
 }
 
 /** A pull request as GitHub gave it, with the cards it names. */
@@ -39,10 +47,18 @@ export interface Pull extends PullRef {
   readonly cards: readonly string[];
 }
 
+/**
+ * What the check of the board on GitHub is worth. on: nothing gets into the main branch without it. told: it is there, and can be passed by. none: no
+ * repository is tied. lost: GitHub does not let the board in.
+ */
+export type Guard = 'on' | 'told' | 'none' | 'lost';
+
 export interface PullsReport {
   readonly repo: string | null;
   /** Why the state is not known; `null` when it is, or when there is nothing to ask. */
   readonly problem: string | null;
+  /** Only from a server: the board in a folder has no check of its own. */
+  readonly guard?: Guard;
   readonly cards: Readonly<Record<string, readonly PullRef[]>>;
 }
 
@@ -134,6 +150,9 @@ export function readPull(repo: string, p: RawPull, own: string = repo): Pull {
   };
 }
 
+/** What is accepted, in one word: this commit, going into this branch. The page sends it back, and it has to be the last one still. */
+export const codeOfPull = (p: Pick<PullRef, 'sha' | 'base'>): string | undefined => (p.sha === undefined || p.base === undefined ? p.sha : `${p.sha}>${p.base}`);
+
 const isLive = (p: PullRef) => p.state === 'open' || p.state === 'draft';
 
 /** The pull requests of one card: written on it, and found by its id. The ones still open come first, then the newest. */
@@ -145,7 +164,8 @@ export function pullsOfCard(card: Pick<Card, 'id' | 'pull_requests'>, repo: stri
     .map((n): PullRef => ({ number: n, url: urlOf(repo, n), state: 'unknown', checks: null, review: null, title: null }));
   return [...found.map(({ cards: _, ...ref }) => ref), ...unknown]
     .sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || b.number - a.number)
-    .filter((p, i) => i < PER_CARD || written.includes(p.number));
+    // What is accepted along with the card is never left out.
+    .filter((p, i) => i < PER_CARD || written.includes(p.number) || (p.sha !== undefined && p.state !== 'closed'));
 }
 
 interface Known {

@@ -10,13 +10,13 @@ import type { ListedTenant as TenantInfo } from '../../server/project-list';
 import type { CommitState, GitView } from '../../server/git';
 import type { Held } from '../../server/claims';
 import type { HandOver } from '../../server/hand-overs';
-import type { PullRef, PullsReport } from '../../server/pulls';
+import type { Guard, PullRef, PullsReport } from '../../server/pulls';
 import type { EconomicsReport, HarnessId } from '../domain/economics';
 import type { Book, BookWork } from '../domain/spending';
 import type { CollectReport } from '../../server/usage/collect';
 import type { SignInWays } from '../../server/sign-in';
 
-export type { ActivityEntry, ActivityReport, BoardMeta, CollectReport, CommitState, EconomicsReport, GitView, HandOver, Held, PullRef, PullsReport, SignInWays, TenantInfo };
+export type { ActivityEntry, ActivityReport, BoardMeta, CollectReport, CommitState, EconomicsReport, GitView, Guard, HandOver, Held, PullRef, PullsReport, SignInWays, TenantInfo };
 
 export interface BoardPayload {
   readonly board: Board;
@@ -27,6 +27,9 @@ export interface BoardPayload {
   /** What git did, for a commit or a push. */
   readonly said?: string;
 }
+
+/** The last commits of the pull requests that were on the screen: number -> commit. Work is accepted together with the code the person saw. */
+export type SeenCode = Readonly<Record<string, string>>;
 
 export interface TenantsPayload {
   readonly projects_root: string;
@@ -109,10 +112,12 @@ export const api = {
   createCard: (tenant: string, version: number, card: CardPatch) =>
     request<BoardPayload & { readonly card: Card }>('POST', `${tenantPath(tenant)}/cards`, { base_version: version, card }),
   importCards: (tenant: string, version: number, cards: readonly ImportedCard[]) => request<BoardPayload>('POST', `${tenantPath(tenant)}/import`, { base_version: version, cards }),
-  updateCard: (tenant: string, version: number, id: string, patch: CardPatch, reason?: string) =>
-    request<BoardPayload>('PATCH', cardPath(tenant, id), { base_version: version, patch, reason }),
-  moveCard: (tenant: string, version: number, id: string, stage: StageId, beforeId: string | null, reason?: string) =>
-    request<BoardPayload>('POST', `${cardPath(tenant, id)}/move`, { base_version: version, stage, before_id: beforeId, reason }),
+  updateCard: (tenant: string, version: number, id: string, patch: CardPatch, reason?: string, seen?: SeenCode) =>
+    request<BoardPayload>('PATCH', cardPath(tenant, id), { base_version: version, patch, reason, seen }),
+  moveCard: (tenant: string, version: number, id: string, stage: StageId, beforeId: string | null, reason?: string, seen?: SeenCode) =>
+    request<BoardPayload>('POST', `${cardPath(tenant, id)}/move`, { base_version: version, stage, before_id: beforeId, reason, seen }),
+  /** The card is accepted already, and there is other code in its pull request since. Only where the board keeps track of commits (PullRef.sha). */
+  acceptCode: (tenant: string, id: string, seen: SeenCode) => request<BoardPayload>('POST', `${cardPath(tenant, id)}/code`, { seen }),
   shelveCard: (tenant: string, version: number, id: string, shelf: ShelfId, reason: string | null) =>
     request<BoardPayload>('POST', `${cardPath(tenant, id)}/shelve`, { base_version: version, shelf, reason }),
   /** Without the version: the number of the question says what is answered, and a closed one is refused. */

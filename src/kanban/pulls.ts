@@ -10,6 +10,14 @@ export function ago(iso: string): string {
   return h === 0 ? t(`${n} min ago`, `${n} мин назад`) : t(`${h} h ${n % 60} min ago`, `${h} ч ${n % 60} мин назад`);
 }
 
+/** What can be accepted along with a card: its pull requests that are not closed, with the commit each of them has now. Nothing where commits are not known. */
+const codeIn = (pulls: readonly PullRef[] | undefined) => (pulls ?? []).flatMap((p) => (p.sha === undefined || p.state === 'closed' ? [] : [{ p, code: p.base === undefined ? p.sha : `${p.sha}>${p.base}` }]));
+export function seenCode(pulls: readonly PullRef[] | undefined): Record<string, string> | undefined {
+  const known = codeIn(pulls);
+  return known.length === 0 ? undefined : Object.fromEntries(known.map(({ p, code }) => [String(p.number), code]));
+}
+/** Pull requests with other code than the person has seen. */
+export const newsIn = (pulls: readonly PullRef[] | undefined, seen: Readonly<Record<string, string>>): PullRef[] => codeIn(pulls).filter(({ p, code }) => seen[p.number] !== code).map(({ p }) => p);
 export const holderName = (h: Held): string => h.by ?? t('an agent', 'агент');
 
 const states = (): Record<PullRef['state'], string> => ({
@@ -20,13 +28,15 @@ const states = (): Record<PullRef['state'], string> => ({
   unknown: t('state not known', 'состояние неизвестно'),
 });
 
-/** "open · checks failed · changes requested". Checks of a merged one are history and are left out. */
+/** "open · checks failed · changes requested". Checks of a merged one are history and are left out. Code that nobody accepted is not. */
 export function pullWords(p: PullRef): string {
   const live = p.state === 'open' || p.state === 'draft';
   const checks = !live || p.checks === null ? null : { ok: t('checks passed', 'проверки прошли'), failed: t('checks failed', 'проверки упали'), running: t('checks are running', 'проверки идут') }[p.checks];
   const review = !live || p.review === null ? null : { approved: t('approved', 'одобрен'), changes: t('changes requested', 'просят правки') }[p.review];
-  return [states()[p.state], checks, review].filter((x) => x !== null).join(' · ');
+  const changed = p.changed ? t('the code has changed after it was accepted', 'код изменился после приёмки') : null;
+  const aside = p.base === undefined ? null : t(`into ${p.base}, not the main branch`, `в ветку ${p.base}, не в главную`);
+  return [states()[p.state], aside, changed, checks, review].filter((x) => x !== null).join(' · ');
 }
 
 /** Something here needs a person's eye: accepting the card now would be too early. */
-export const pullTrouble = (p: PullRef): boolean => p.state === 'closed' || ((p.state === 'open' || p.state === 'draft') && (p.checks === 'failed' || p.review === 'changes'));
+export const pullTrouble = (p: PullRef): boolean => p.changed === true || p.state === 'closed' || ((p.state === 'open' || p.state === 'draft') && (p.checks === 'failed' || p.review === 'changes'));

@@ -10,14 +10,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, api } from '../api/client';
-import type { ActivityReport, BoardMeta, BoardPayload, EconomicsReport, GitView, Held, PullsReport } from '../api/client';
+import type { ActivityReport, BoardMeta, BoardPayload, EconomicsReport, GitView, Held, PullRef, PullsReport } from '../api/client';
 import { t } from '../i18n';
-import { isReturn } from '../domain/board';
+import { ACCEPTED_STAGES, isReturn } from '../domain/board';
 import type { Board, Card, CardFields, CardPatch, ImportedCard, ShelfId, StageId, WipStage } from '../domain/board';
 import { EVERYTHING } from './abilities';
 import type { Abilities } from './abilities';
 import { tally } from './digest';
-import { pullTrouble } from './pulls';
+import { newsIn, pullTrouble, seenCode } from './pulls';
 import { reuse, sameFields } from './reuse';
 import { EMPTY_FILTER, matchesFilter, readView } from './view';
 import type { KanbanFilter, KanbanView } from './view';
@@ -68,6 +68,7 @@ export interface OperationResult {
 }
 
 const OK: OperationResult = { ok: true, message: null };
+const accepts = (from: StageId, to: StageId): boolean => ACCEPTED_STAGES.includes(to) && !ACCEPTED_STAGES.includes(from);
 
 /** A card on its way back: the move waits until the person has said why. */
 export interface Returning {
@@ -145,6 +146,12 @@ export interface KanbanContextValue {
   readonly restoreCard: (id: string) => Promise<OperationResult>;
   /** Answer what an agent has asked on the card. */
   readonly answerQuestion: (id: string, question: number, answer: string) => Promise<OperationResult>;
+  /** Code that came while the card was open: it is not accepted with the card until the person has looked at it. */
+  readonly codeNews: readonly PullRef[];
+  /** They look at it now. */
+  readonly lookAtNews: () => void;
+  /** Accept what has come into the pull request after the card was accepted. */
+  readonly acceptCode: (id: string) => Promise<OperationResult>;
   /** Commit an accepted card, with the index and HEAD the window showed. */
   readonly commitCard: (id: string) => Promise<OperationResult>;
   readonly push: () => Promise<OperationResult>;
@@ -299,12 +306,12 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const loadPulls = useCallback(() => {
     latestPulls(api.pulls(tenant), ({ pulls: next }) => setPulls(next), () => undefined);
   }, [latestPulls, tenant]);
-  const { folder, costs } = can;
+  const { folder, costs, pulls: pullsKnown } = can;
   const loadAround = useCallback(() => {
     if (costs) loadEconomics();
-    if (folder) loadPulls();
+    if (pullsKnown) loadPulls();
     loadActivity();
-  }, [costs, folder, loadActivity, loadEconomics, loadPulls]);
+  }, [costs, pullsKnown, loadActivity, loadEconomics, loadPulls]);
 
   const latestBoard = useLatest();
   /** The board alone. `onNew`: it is not the version this page has shown. An older one counts too: git may bring back an old file. */
@@ -350,10 +357,13 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       reload();
     };
     const timer = window.setInterval(() => {
-      if (inSight()) loadBoard(() => {
+      if (!inSight()) return;
+      loadBoard(() => {
         loadAround();
         onChangedRef.current?.();
       });
+      // A server is told by GitHub, and the board itself does not change with it. A folder asks GitHub, and not that often.
+      if (pullsKnown && !folder) loadPulls();
     }, REFRESH_MS);
     window.addEventListener('focus', onReturn);
     document.addEventListener('visibilitychange', onReturn);
@@ -362,7 +372,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       window.removeEventListener('focus', onReturn);
       document.removeEventListener('visibilitychange', onReturn);
     };
-  }, [loadAround, loadBoard, reload, signedIn]);
+  }, [folder, loadAround, loadBoard, loadPulls, pullsKnown, reload, signedIn]);
 
   const write = useCallback(
     (send: (v: number) => Promise<BoardPayload>): Promise<OperationResult> => {
@@ -379,6 +389,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
           if (e instanceof ApiError) {
             const { board, meta, git, claims } = e.payload;
             if (board && meta && git && claims) accept({ board, meta, git, claims });
+            if (e.code === 'code_changed') loadPulls(); // the person looks at what they had not seen
             return { ok: false, message: e.message, fresh: e.status === 409 ? board : undefined };
           }
           return { ok: false, message: wordsOf(e) };
@@ -390,7 +401,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       queue.current = next;
       return next;
     },
-    [accept, loadAround],
+    [accept, loadAround, loadPulls],
   );
 
   const collectUsage = useCallback(async () => {
@@ -433,6 +444,14 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);
   }, []);
+  // What the person accepts is what was on the screen when they opened the card. The list of pull requests is read again and again meanwhile.
+  const opened = dialog !== null && dialog.kind === 'edit' ? dialog.id : null;
+  const [looked, setLooked] = useState<{ readonly id: string; readonly code: Readonly<Record<string, string>> } | null>(null);
+  if (opened === null ? looked !== null : pulls !== null && looked?.id !== opened) setLooked(opened === null ? null : { id: opened, code: seenCode(pulls?.cards[opened]) ?? {} });
+  const codeNews = useMemo(() => (looked === null ? [] : newsIn(pulls?.cards[looked.id], looked.code)), [looked, pulls]);
+  const shownCode = useCallback((id: string) => (looked?.id === id ? looked.code : undefined), [looked]);
+  const lookAtNews = useCallback(() => setLooked((now) => (now === null ? null : { id: now.id, code: seenCode(pulls?.cards[now.id]) ?? {} })), [pulls]);
+
   const shownDialog = useRef(dialog);
   shownDialog.current = dialog;
   const openDialog = useCallback((next: KanbanDialog): boolean => {
@@ -553,8 +572,8 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         return r;
       },
       updateCard: async (id, patch, reason) => {
-        const seen = board?.cards.find((c) => c.id === id);
-        const send = () => write((v) => api.updateCard(tenant, v, id, patch, reason));
+        const [seen, shown] = [board?.cards.find((c) => c.id === id), shownCode(id)];
+        const send = () => write((v) => api.updateCard(tenant, v, id, patch, reason, shown));
         const r = await send();
         // An agent has written to the board meanwhile. If not to these fields, the person need not press the button again.
         const now = r.fresh?.cards.find((c) => c.id === id);
@@ -562,7 +581,13 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       },
       moveCard: (id, stage, beforeId) => {
         const card = board?.cards.find((c) => c.id === id);
-        if (card === undefined || !isReturn(card.stage, stage)) return write((v) => api.moveCard(tenant, v, id, stage, beforeId));
+        const shown = shownCode(id);
+        // Dragged, or moved from the menu: the code is accepted with the card, so the person looks at it first.
+        if (card !== undefined && accepts(card.stage, stage) && can.lead && shown === undefined && seenCode(pulls?.cards[id]) !== undefined) {
+          openCardRef(id);
+          return Promise.resolve({ ok: false, message: t(`${id} has a pull request: look at the code and accept it here.`, `У ${id} есть pull request: посмотрите код и примите здесь.`) });
+        }
+        if (card === undefined || !isReturn(card.stage, stage)) return write((v) => api.moveCard(tenant, v, id, stage, beforeId, undefined, shown));
         return new Promise((settle) => setReturning({ card, to: stage, before: beforeId, settle }));
       },
       returning,
@@ -582,6 +607,12 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       shelveCard: (id, shelf, reason) => write((v) => api.shelveCard(tenant, v, id, shelf, reason)),
       restoreCard: (id) => write((v) => api.restoreCard(tenant, v, id)),
       answerQuestion: (id, question, answer) => write(() => api.answerQuestion(tenant, id, question, answer)),
+      codeNews,
+      lookAtNews,
+      acceptCode: (id) => {
+        const shown = shownCode(id) ?? {};
+        return write(() => api.acceptCode(tenant, id, shown));
+      },
       // Git checks not the board version but what the window showed: the index fingerprint and HEAD.
       commitCard: (id) => write(() => api.commit(tenant, id, payload?.git.index ?? '', payload?.git.head ?? null)),
       push: () => write(() => api.push(tenant, payload?.git.head ?? null)),
@@ -597,7 +628,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, board, can, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, status, tab, tenant, unseenActivity, view, visibleCards, write]);
+  }, [activity, activityError, board, can, codeNews, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, shownCode, status, tab, tenant, unseenActivity, view, visibleCards, write]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
