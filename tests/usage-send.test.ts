@@ -77,6 +77,20 @@ describe('what is collected for a server', () => {
     expect(text).not.toContain(JSON.stringify(place).slice(1, -1));
   });
 
+  it('tells the person at the computer, and nobody else, in which folders the other work was done', async () => {
+    log('a', 'shop', [['10:00', '1', 'mcp__onmyok-shop__update_card', 'K-001'], ['10:30', '2']]);
+    log('b', 'diary/notes', [['09:00', '3']]);
+    log('c', 'diary/drafts', [['12:00', '4'], ['13:00', '5']]);
+    log('d', 'letters', [['12:00', '6']]);
+    mkdirSync(join(place, 'diary', '.git'), { recursive: true });
+    const { outside, sessions } = await collected(['shop']);
+    expect(outside).toEqual([
+      { folder: join(place, 'diary'), harnesses: ['claude-code'], sessions: 2, tokens: 45, last: '2026-12-24' },
+      { folder: join(place, 'letters'), harnesses: ['claude-code'], sessions: 1, tokens: 15, last: '2026-12-24' },
+    ]);
+    expect(JSON.stringify(sessions)).not.toMatch(/diary|letters|notes/);
+  });
+
   it('covers what lies inside a repository, and only the very folder when it is not one', async () => {
     log('a', 'shop', [['10:00', '1', 'mcp__onmyok-shop__update_card', 'K-001']]);
     log('b', join('shop', 'web'), [['11:00', '2']]);

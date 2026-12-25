@@ -241,6 +241,30 @@ describe('collecting into the project ledgers', () => {
     expect(ledgerOf('alpha')).toEqual(l);
   });
 
+  it('work after a return says so, to the minute, and a return made later is seen without reading the logs again', async () => {
+    const store = new Store(root);
+    const cwd = join(root, 'alpha');
+    const answer = (id: string, at: string, output: number) => ({ type: 'assistant', cwd, timestamp: at, message: { id, model: 'claude-opus-5-5', content: [{ type: 'tool_use', input: { command: `curl ${API}/alpha/cards/K-001` } }], usage: usage(0, 0, 0, output) } });
+    writeFileSync(join(claudeDir(), `${encoded(root)}-alpha`, 'sess-9.jsonl'), jsonl([answer('r1', '2026-11-24T10:05:00.000Z', 1), answer('r2', '2026-11-24T10:41:30.000Z', 2), answer('r3', '2026-11-24T10:59:00.000Z', 4)]));
+    const mine = () => partsOf(ledgerOf('alpha'), 'claude-code:sess-9').map((p) => [p.card, p.returned, p.tokens.output]);
+    await collectUsage(store, { sources, cachePath });
+    expect(mine()).toEqual([['K-001', undefined, 7]]);
+
+    const path = join(root, 'alpha', 'board', 'tasks.json');
+    const back = (at: string) => {
+      const b = JSON.parse(readFileSync(path, 'utf8'));
+      b.cards[0].history.push({ at, from: 'verify', to: 'build', reason: 'Redo' });
+      writeFileSync(path, JSON.stringify(b));
+    };
+    back('2026-11-24T13:41:00+03:00');
+    const later = await collectUsage(store, { sources, cachePath });
+    expect(later.sources.find((s) => s.harness === 'claude-code')?.read).toBe(0);
+    expect(mine()).toEqual([['K-001', undefined, 1], ['K-001', 1, 6]]);
+    back('2026-11-24T13:50:00+03:00');
+    await collectUsage(store, { sources, cachePath });
+    expect(mine()).toEqual([['K-001', undefined, 1], ['K-001', 1, 2], ['K-001', 2, 4]]);
+  });
+
   it('a deleted log does not erase its session from the ledger; a changed one replaces it and does not add up', async () => {
     const store = new Store(root);
     await collectUsage(store, { sources, cachePath });

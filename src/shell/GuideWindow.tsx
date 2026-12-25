@@ -24,31 +24,33 @@ function Cell({ cell, slot }: { readonly cell: GuideCell; readonly slot: boolean
 function SectionTable({ section }: { readonly section: GuideSection }) {
   const slots = section.head.map((_, i) => section.rows.some((row) => row[i]?.icon));
   return (
-    <table className={styles.table} data-columns={section.head.length} data-kanban-guide-table="">
-      <thead>
-        <tr>
-          {section.head.map((name) => (
-            <th key={name} scope="col">
-              {name}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {section.rows.map(([first, ...rest]) => (
-          <tr key={first.text}>
-            <th scope="row">
-              <Cell cell={first} slot={slots[0]} />
-            </th>
-            {rest.map((cell, i) => (
-              <td key={section.head[i + 1]}>
-                <Cell cell={cell} slot={slots[i + 1]} />
-              </td>
+    <div className={styles.framed}>
+      <table className={styles.table} data-columns={section.head.length} data-kanban-guide-table="">
+        <thead>
+          <tr>
+            {section.head.map((name) => (
+              <th key={name} scope="col">
+                {name}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {section.rows.map(([first, ...rest]) => (
+            <tr key={first.text}>
+              <th scope="row">
+                <Cell cell={first} slot={slots[0]} />
+              </th>
+              {rest.map((cell, i) => (
+                <td key={section.head[i + 1]}>
+                  <Cell cell={cell} slot={slots[i + 1]} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

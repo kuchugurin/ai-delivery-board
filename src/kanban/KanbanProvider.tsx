@@ -10,7 +10,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError, api } from '../api/client';
-import type { ActivityReport, BoardMeta, BoardPayload, CollectReport, EconomicsReport, GitView, Held, PullsReport } from '../api/client';
+import type { ActivityReport, BoardMeta, BoardPayload, EconomicsReport, GitView, Held, PullsReport } from '../api/client';
 import { t } from '../i18n';
 import { isReturn } from '../domain/board';
 import type { AcceptMode, Board, Card, CardFields, CardPatch, ImportedCard, ShelfId, StageId, WipStage } from '../domain/board';
@@ -159,7 +159,7 @@ export interface KanbanContextValue {
   /** Spend is being collected from agent logs. */
   readonly collecting: boolean;
   /** Collect spend from agent logs into every ledger and read the report again. */
-  readonly collectUsage: () => Promise<OperationResult & { readonly collected?: CollectReport }>;
+  readonly collectUsage: () => Promise<OperationResult>;
 
   readonly activity: ActivityReport | null;
   readonly activityError: string | null;
@@ -397,7 +397,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       const { collected } = await api.collectUsage();
       loadEconomics();
       const broken = collected.sources.filter((s) => s.error).map((s) => `${s.harness}: ${s.error}`);
-      return { ok: broken.length === 0, message: broken.length ? t(`Not everything could be read: ${broken.join('; ')}`, `Не всё прочиталось - ${broken.join('; ')}`) : null, collected };
+      return { ok: broken.length === 0, message: broken.length ? t(`Not everything could be read: ${broken.join('; ')}`, `Не всё прочиталось - ${broken.join('; ')}`) : null };
     } catch (e) {
       return { ok: false, message: wordsOf(e) };
     } finally {

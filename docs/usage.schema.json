@@ -31,7 +31,8 @@
         "model": { "type": "string", "description": "The model name as the log writes it; Claude's fast mode has the suffix -fast." },
         "messages": { "$ref": "#/$defs/count", "description": "Number of model answers." },
         "tokens": { "$ref": "#/$defs/tokens" },
-        "cost_usd": { "type": ["number", "null"], "minimum": 0, "description": "The cost recorded by the agent itself (opencode); null means it is computed from the price list." }
+        "cost_usd": { "type": ["number", "null"], "minimum": 0, "description": "The cost recorded by the agent itself (opencode); null means it is computed from the price list." },
+        "returned": { "$ref": "#/$defs/count", "description": "How many times the card had been sent back before this work; absent means not once." }
       }
     },
     "session": {

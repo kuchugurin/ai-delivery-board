@@ -9,6 +9,26 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## Unreleased
+
+**What is new**
+
+- **What a card costs.** The sheet Cards of the costs shows the average, the median and the price nine of ten cards stay under, how many cards stand at which
+  price, and the same by model, section and size. Each card has its forecast, its returns and what they have cost beside its price.
+- **What rework costs.** The sheet Returns is now called Rework. It shows how many cards pass the check at the first try, what was spent on a card after it had
+  been sent back, for what reason, and with which model, in which section and at which size that happens more often. Press **Count again** once: the
+  price of a return is counted from the logs of the agents.
+- **Which folders are outside the projects.** `npx ai-delivery-board@latest costs --outside` lists the folders with work that belongs to no project of the
+  server. The list stays on this computer.
+- **A tile of the costs in all the room of the sheet.** Press the button in its upper right corner. The arrows, on the tile and on the keyboard, go
+  from one tile to the next; Esc brings all of them back.
+
+**What is fixed**
+
+- A new key for the same server or the same LiteLLM keeps what was said before: `--map`, `--rest`, `--moved` and the day from which it counts.
+- The costs have no line of service text above the tiles any more. When they were counted and how much is bound to projects is behind the sign (i).
+- The guide looks like the rest of the board: a switch instead of tabs, and lines only between the rows.
+
 ## 0.8.0
 
 **What you need to do**: if this computer sends costs to a server, run `npx ai-delivery-board@latest costs` once: the hourly program renews itself and counts

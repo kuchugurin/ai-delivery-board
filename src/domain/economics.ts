@@ -116,6 +116,8 @@ export interface UsagePart {
   readonly tokens: Tokens;
   /** The cost recorded by the harness itself (opencode). `null`: not recorded, so it is computed from the price list. */
   readonly cost_usd: number | null;
+  /** How many times the card had been sent back before this work (isReturn in board.ts). Absent: not once, as far as is known. */
+  readonly returned?: number;
 }
 
 export interface UsageSession {
@@ -171,9 +173,10 @@ export function validateLedger(raw: unknown): string[] {
         typeof x.model !== 'string' ||
         !isNum(x.messages) ||
         !isTokens(x.tokens) ||
-        (x.cost_usd !== null && !isNum(x.cost_usd))
+        (x.cost_usd !== null && !isNum(x.cost_usd)) ||
+        (x.returned !== undefined && !(Number.isInteger(x.returned) && isNum(x.returned)))
       ) {
-        p.push(`${at}.parts[${j}] must be {card, model, messages, tokens, cost_usd}`);
+        p.push(`${at}.parts[${j}] must be {card, model, messages, tokens, cost_usd, returned?}`);
       }
     });
   });
@@ -394,6 +397,25 @@ export function spendOf(ledger: UsageLedger, config: EconomicsConfig, tenant: st
   };
 }
 
+/** What was spent on each card after each of its returns. */
+function redoneOf(ledger: UsageLedger, config: EconomicsConfig): ReadonlyMap<string, CardEconomics['redone']> {
+  const all = new Map<string, { api_usd: number; tokens: number }[]>();
+  for (const s of ledger.sessions) {
+    for (const part of s.parts) {
+      const nth = part.returned ?? 0;
+      if (part.card === null || nth === 0) continue;
+      const of = all.get(part.card) ?? [];
+      all.set(part.card, of);
+      while (of.length < nth) of.push({ api_usd: 0, tokens: 0 });
+      const sum = of[nth - 1];
+      if (!sum) continue;
+      sum.api_usd += costOf(s, part, config) ?? 0;
+      sum.tokens += totalTokens(part.tokens);
+    }
+  }
+  return all;
+}
+
 // ---------------------------------------------------------------------------------------------- forecast
 
 /** How many accepted cards a track needs for its median to mean something. With fewer, the history of all tracks is used. */
@@ -566,6 +588,8 @@ export interface CardEconomics {
   /** The stage on the board, `archive` or `trash`; `null`: the card is gone (deleted), but its spend remains. */
   readonly place: string | null;
   readonly actual: Spend;
+  /** The part of `actual` that was spent after the card had been sent back: after the first return, after the second, and so on. */
+  readonly redone: ReadonlyArray<{ readonly api_usd: number; readonly tokens: number }>;
   readonly estimate_tokens: number | null;
   /** A forecast for every connected agent. Empty when there is neither history nor an estimate. */
   readonly forecast: AgentForecast[];
@@ -685,6 +709,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     ...board.trash.map((c) => ({ card: c as Card, place: 'trash' })),
   ];
   const history = historyOf(board, spend);
+  const redone = redoneOf(ledger, config);
 
   const cards: CardEconomics[] = all.map(({ card, place }) => ({
     id: card.id,
@@ -695,6 +720,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     accepted_at: isAccepted(place) ? (card.history.filter((h) => h.to === 'release' && !['retro', 'archive', 'trash'].includes(h.from)).at(-1)?.at ?? null) : null,
     place,
     actual: spend.get(card.id) ?? emptySpend(),
+    redone: redone.get(card.id) ?? [],
     estimate_tokens: card.estimate_tokens ?? null,
     forecast: isAccepted(place) || place === 'trash' ? [] : config.agents.map((a) => forecastFor(card, a, history, config)).filter((f): f is AgentForecast => f !== null),
     saved: card.forecast ?? null,
@@ -702,7 +728,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
   // Spend on ids that are no longer on the board (deleted): the money is gone, so it is shown.
   const known = new Set(all.map((x) => x.card.id));
   for (const [id, s] of spend) {
-    if (id !== '' && !known.has(id)) cards.push({ id, title: '', section: '', track: 'small', accepted_at: null, place: null, actual: s, estimate_tokens: null, forecast: [], saved: null });
+    if (id !== '' && !known.has(id)) cards.push({ id, title: '', section: '', track: 'small', accepted_at: null, place: null, actual: s, redone: redone.get(id) ?? [], estimate_tokens: null, forecast: [], saved: null });
   }
 
   const tracks: TrackStat[] = (['trivial', 'small', 'full'] as const).map((track) => {

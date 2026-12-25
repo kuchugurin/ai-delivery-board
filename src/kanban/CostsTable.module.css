@@ -12,6 +12,7 @@
     grid-template-columns: var(--columns);
     align-items: center;
     gap: 14px;
+    padding-inline-end: var(--corner);
   }
   /* In the head of the tile, in line with its title: what is not a button lets the hand through, and the tile is still taken there. */
   .head {
@@ -130,8 +131,9 @@
   .line:has(button):hover .name > button::after {
     background: color-mix(in srgb, var(--semantic-color-text-primary) 5%, transparent);
   }
+  /* A ground and not a frame: the list cuts off the sides of a frame. */
   .line[data-chosen] .name > button::after {
-    box-shadow: inset 0 0 0 1.5px var(--semantic-color-mark-1);
+    background: color-mix(in srgb, var(--semantic-color-mark-1) 14%, transparent);
   }
   .name > button:focus-visible {
     outline: none;

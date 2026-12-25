@@ -1,109 +1,214 @@
-// The cards one by one: what each has cost, how that compares with a usual card of its size, what is still ahead.
+// What a card costs. On top the average and what stands behind it, by the time a human accepted the cards; beside it how many cards at which price;
+// then every card with all there is to say of its cost, and the same prices by model, section and size.
 import { useMemo, useState } from 'react';
-import { CTB_REGISTER_WINDOW_ROWS, CTB_TABLE_ROW_HEIGHT, CtbEmptyState, CtbTable } from '../design-system';
-import type { CtbTableColumn, CtbTableRowData, CtbTableSort } from '../design-system';
-import { placeTitle } from '../domain/board';
+import { CtbEmptyState } from '../design-system';
+import { TRACKS, placeTitle } from '../domain/board';
 import type { Place } from '../domain/board';
-import { BASIS_TITLES, formatTokens, formatUsd, formatUsdAbout, totalTokens } from '../domain/economics';
+import { MIN_HISTORY, formatTokens, formatUsd, formatUsdAbout, formatUsdShort, isAccepted, totalTokens } from '../domain/economics';
 import type { AgentProfile, CardEconomics, EconomicsReport } from '../domain/economics';
-import { ABOVE, aheadOf, usualOf } from '../domain/insights';
-import { locale, t } from '../i18n';
-import { Bar } from './CostsParts';
-import { moneyPhrase } from './EconomicsBlock';
-import { trackTitle } from './KanbanCard';
+import { ABOVE, ENOUGH, aheadOf, fateOf, insightsOf, isOpen, priceTimeOf, pricesOf, returnsPicture, usualOf } from '../domain/insights';
+import type { Prices } from '../domain/insights';
+import { count, locale, t } from '../i18n';
+import { CostsCanvas } from './CostsCanvas';
+import type { Sheet, Widget } from './CostsCanvas';
+import { chart } from './CostsChart';
+import type { Metric } from './CostsChart';
+import { modelFace, sectionFace } from './CostsFaces';
+import type { Face } from './CostsFaces';
+import { Info } from './CostsParts';
+import { Spread } from './CostsSpread';
+import { table } from './CostsTable';
+import type { Column, TableLine } from './CostsTable';
+import { FATE, FateBadge, Read, toneOf } from './CostsTiles';
+import { formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import { rows } from './layout';
+import { bucketName, bucketShort } from './scale';
 import { finds } from './view';
-import styles from './Economics.module.css';
 
-interface Line {
-  readonly card: CardEconomics;
-  readonly spent: number;
-  /** `null`: nothing to compare with, or nothing spent. */
-  readonly times: number | null;
-  readonly ahead: number | null;
-}
+const cards = (n: number) => count(n, ['card', 'cards'], ['карточка', 'карточки', 'карточек']);
+/** Cheap cards are compared too, so cents are said up to ten dollars. */
+const price = (n: number): string => (n < 10 ? formatUsd(n) : formatUsdShort(n));
+const times = (n: number) => `x${n.toLocaleString(locale(), { maximumFractionDigits: 1 })}`;
+/** The model that has done the most of it. */
+const mainModel = (c: CardEconomics) => c.actual.lines[0]?.model ?? '';
 
-const columns = (sections: boolean): CtbTableColumn[] => [
-  { id: 'number', label: 'ID', width: '76px' },
-  { id: 'title', label: t('Card', 'Карточка'), isRowHeader: true, width: 'minmax(190px, 3fr)' },
-  ...(sections ? [{ id: 'section', label: t('Section', 'Раздел'), width: 'minmax(110px, 1fr)' }] : []),
-  { id: 'place', label: t('Stage', 'Стадия'), width: '100px' },
-  { id: 'track', label: t('Size', 'Размер'), width: '80px' },
-  { id: 'spent', label: t('Spent', 'Потрачено'), width: '260px', align: 'end', allowsSorting: true },
-  { id: 'times', label: t('To the usual', 'К обычной'), width: '120px', align: 'end', allowsSorting: true },
-  { id: 'ahead', label: t('Ahead', 'Впереди'), width: '110px', align: 'end', allowsSorting: true },
+const howPriced = () => [
+  { term: t('The price', 'Цена'), text: t('All the agents have spent on the card since its start, by the price of the tokens. For work by subscription it is an estimate.', 'Всё, что агенты потратили на карточку с начала работы, по цене токенов. Для работы по подписке это оценка.') },
+  { term: t('Average and median', 'Средняя и медиана'), text: t('One dear card pulls the average up and does not touch the median. When they are far apart, look at the dearest cards.', 'Одна дорогая карточка поднимает среднюю, а медиану не меняет. Если они далеко друг от друга, смотрите самые дорогие карточки.') },
+  { term: t('To the usual', 'К обычной'), text: t('How many times the price differs from the usual one of the same size.', 'Во сколько раз цена отличается от обычной для карточек того же размера.') },
 ];
 
-export function CostsCards({ report, agent }: { readonly report: EconomicsReport; readonly agent: AgentProfile | undefined }) {
-  const { openDialog, board, filter, saidIn } = useKanban();
-  const [sort, setSort] = useState<CtbTableSort>({ column: 'spent', direction: 'descending' });
-  const lines = useMemo((): Line[] => {
-    const ahead = aheadOf(report, agent?.id ?? '');
-    const usual = usualOf(report);
-    return report.cards
-      .filter((c) => totalTokens(c.actual.tokens) > 0 || ahead.has(c.id))
-      .map((card) => {
-        const u = usual(card);
-        return { card, spent: card.actual.api_usd, times: u && card.actual.api_usd > 0 ? card.actual.api_usd / u : null, ahead: ahead.get(card.id)?.api_usd ?? null };
-      });
-  }, [report, agent]);
-  const found = board === null ? () => true : finds(board, filter.query, saidIn);
-  const value = (l: Line) => (sort.column === 'times' ? l.times : sort.column === 'ahead' ? l.ahead : l.spent) ?? -1;
-  const way = sort.direction === 'ascending' ? 1 : -1;
-  const shown = lines.filter((l) => found(l.card.id)).sort((a, b) => (value(a) - value(b)) * way || (b.ahead ?? 0) - (a.ahead ?? 0));
-  const max = Math.max(0, ...shown.map((l) => l.spent));
-  const rows: CtbTableRowData[] = shown.map(({ card: c, spent, times, ahead }) => {
-    const forecast = c.forecast.find((f) => f.agent === agent?.id);
-    return {
-      id: c.id,
-      number: <span className={styles.mono}>{c.id}</span>,
-      title: c.title ? <span title={c.title}>{c.title}</span> : <span className={styles.muted}>{t('not on the board', 'карточки на доске нет')}</span>,
-      section: <span title={c.section}>{c.section}</span>,
-      place: c.place === null ? t('deleted', 'удалена') : placeTitle(c.place as Place),
-      track: trackTitle(c.track),
-      spent:
-        totalTokens(c.actual.tokens) === 0 ? null : (
-          <span className={styles.measure} title={`${moneyPhrase(c.actual)}, ${formatTokens(totalTokens(c.actual.tokens))}`}>
-            <Bar value={spent} max={max} />
-            {/* A model without a price is not free work. */}
-            <span className={styles.measureValue}>{c.actual.unpriced && spent === 0 ? <span className={styles.muted}>{t('no price', 'нет цены')}</span> : `${c.actual.unpriced ? '≥ ' : ''}${formatUsd(spent)}`}</span>
-          </span>
-        ),
-      times: times === null ? null : <span className={`${styles.num} ${times >= ABOVE ? styles.high : ''}`}>× {times.toLocaleString(locale(), { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</span>,
-      // Nothing is left of the forecast: the card has already cost more.
-      ahead: !ahead ? null : <span className={styles.num} title={forecast ? BASIS_TITLES[forecast.basis] : undefined}>{formatUsdAbout(ahead)}</span>,
-    };
+const TOP = ['mean', 'usual', 'high', 'tokens', 'cards', 'open'] as const;
+type Top = (typeof TOP)[number];
+type Counted = Prices & { readonly open: number };
+const TITLE: Readonly<Record<Top, { readonly title: () => string; readonly hint: () => string; readonly say: (n: number) => string }>> = {
+  mean: { title: () => t('Average', 'Средняя цена'), hint: () => t('All that the accepted cards have cost, divided by their number', 'Всё, что стоили принятые карточки, делённое на их число'), say: price },
+  usual: { title: () => t('Median', 'Медиана'), hint: () => t('Half of the accepted cards cost less, half cost more', 'Половина принятых карточек дешевле, половина дороже'), say: price },
+  high: { title: () => t('Nine of ten are under', 'Девять из десяти дешевле'), hint: () => t(`Only one card of ten cost more. Of fewer than ${ENOUGH} it is not counted`, `Дороже только одна карточка из десяти. Если их меньше ${ENOUGH}, не считается`), say: price },
+  tokens: { title: () => t('Tokens for a card', 'Токенов на карточку'), hint: () => t('The average of the accepted cards', 'В среднем на принятую карточку'), say: formatTokens },
+  cards: { title: () => t('Accepted', 'Принято'), hint: () => t('Accepted cards that have spend', 'Принятые карточки, у которых есть расход'), say: String },
+  open: { title: () => t('Not accepted yet', 'Ещё не принято'), hint: () => t('Spent on cards that are in work or wait for acceptance', 'Потрачено на карточки, которые в работе или ждут приёмки'), say: price },
+};
+
+function linesOf(report: EconomicsReport, agent: AgentProfile | undefined, returned: ReadonlyMap<string, number>, open: (id: string) => void): TableLine[] {
+  const ahead = aheadOf(report, agent?.id ?? '');
+  const usual = usualOf(report);
+  const faceOf = modelFace(report);
+  return report.cards
+    .filter((c) => totalTokens(c.actual.tokens) > 0 || ahead.has(c.id))
+    .map((c): TableLine => {
+      const { api_usd: usd, unpriced } = c.actual;
+      const u = usual(c);
+      const again = c.redone.reduce((n, x) => n + x.api_usd, 0);
+      const spent = totalTokens(c.actual.tokens) > 0;
+      const face = faceOf(mainModel(c));
+      return {
+        id: c.id,
+        lead: <FateBadge fate={fateOf(c.place)} />,
+        title: c.title || t('Not on the board', 'Карточки на доске нет'),
+        values: {
+          id: c.id,
+          usd: unpriced && usd === 0 ? t('no price', 'нет цены') : usd,
+          tokens: totalTokens(c.actual.tokens),
+          times: u !== null && u > 0 && usd > 0 ? usd / u : null,
+          plan: c.saved?.usd?.about ?? null,
+          back: returned.get(c.id) ?? null,
+          again,
+          ahead: ahead.get(c.id)?.api_usd ?? null,
+          size: trackTitle(c.track),
+          model: spent ? face.title : '',
+          section: c.section,
+          place: c.place === null ? t('deleted', 'удалена') : placeTitle(c.place as Place),
+          when: c.accepted_at === null ? null : Date.parse(c.accepted_at.slice(0, 10)),
+        },
+        size: usd,
+        paint: spent ? face.paint : toneOf(null),
+        hint: [
+          c.title,
+          c.id,
+          FATE[fateOf(c.place)].title(),
+          u !== null && usd >= ABOVE * u ? t(`${trackTitle(c.track)} usually costs ${price(u)}`, `обычная цена ${trackTitle(c.track)}: ${price(u)}`) : '',
+          unpriced && usd > 0 ? t('one of the models has no price: it cost more', 'у одной из моделей нет цены: на деле дороже') : '',
+        ].filter(Boolean).join(', '),
+        // An archived card opens in the archive; a deleted one is not anywhere.
+        ...(c.place === null ? {} : { open: () => open(c.id) }),
+      };
+    });
+}
+const cardColumns = (): Column[] => [
+  { id: 'id', title: 'ID', wide: 48, rank: 1 },
+  { id: 'usd', title: t('Cost', 'Цена'), wide: 62, say: price, adds: true },
+  { id: 'times', title: t('To the usual', 'К обычной'), wide: 72, say: times, rank: 1, hint: t('Against the usual price of the same size', 'Во сколько раз цена отличается от обычной для этого размера') },
+  { id: 'tokens', title: t('Tokens', 'Токены'), wide: 72, say: formatTokens, adds: true, rank: 2 },
+  { id: 'plan', title: t('Forecast', 'Прогноз'), wide: 62, say: formatUsdAbout, rank: 3, hint: t('What the board expected when the work began', 'Сколько доска ждала, когда работа началась') },
+  { id: 'back', title: t('Sent back', 'Возвраты'), wide: 66, say: String, adds: true, rank: 3, hint: t('How many times the card was sent back to be redone', 'Сколько раз карточку отправляли обратно на доработку') },
+  { id: 'again', title: t('Rework', 'Переделка'), wide: 74, say: price, adds: true, rank: 4, hint: t('The part of the price spent after the card had been sent back', 'Часть цены, которую потратили после возврата') },
+  { id: 'ahead', title: t('Ahead', 'Впереди'), wide: 62, say: formatUsdAbout, adds: true, rank: 4, hint: t('What is left of the forecast', 'Сколько осталось по прогнозу') },
+  { id: 'size', title: t('Size', 'Размер'), wide: 62, rank: 2 },
+  { id: 'model', title: t('Model', 'Модель'), wide: 128, rank: 4 },
+  { id: 'section', title: t('Section', 'Раздел'), wide: 110, rank: 5 },
+  { id: 'place', title: t('Where it is', 'Где она'), wide: 70, rank: 5 },
+  { id: 'when', title: t('Accepted', 'Принята'), wide: 76, say: (n) => formatDate(new Date(n).toISOString().slice(0, 10)), rank: 5 },
+];
+
+/** The prices of the cards that have the same model, section or size. */
+function groupsOf(list: readonly CardEconomics[], idOf: (c: CardEconomics) => string, faceOf: (id: string) => Face, returned: ReadonlyMap<string, number>, by: 'mean' | 'usual' | 'high' | 'tokens'): TableLine[] {
+  const all = new Map<string, CardEconomics[]>();
+  for (const c of list) all.set(idOf(c), [...(all.get(idOf(c)) ?? []), c]);
+  return [...all].map(([id, mine]) => {
+    const { title, lead, paint } = faceOf(id);
+    const p = pricesOf(mine);
+    return { id: id || 'none', lead, title, values: { ...p, back: mine.length < ENOUGH ? null : mine.filter((c) => returned.has(c.id)).length / mine.length }, size: p[by] ?? 0, paint, hint: `${title}: ${cards(mine.length)}` };
   });
+}
+const groupColumns = (): Column[] => [
+  { id: 'cards', title: t('Cards', 'Карточек'), wide: 62, say: String, adds: true, rank: 1 },
+  { id: 'mean', title: t('Average', 'Средняя'), wide: 62, say: price },
+  { id: 'usual', title: t('Median', 'Медиана'), wide: 62, say: price, rank: 2, hint: TITLE.usual.hint() },
+  { id: 'high', title: t('9 of 10 under', '9 из 10 до'), wide: 72, say: price, rank: 3, hint: TITLE.high.hint() },
+  { id: 'back', title: t('Sent back', 'Возвраты'), wide: 66, say: (n) => `${Math.round(n * 100)}%`, rank: 4, hint: t(`Which part of the cards was sent back at least once. Of fewer than ${ENOUGH} it is not counted`, `Какую часть карточек возвращали хотя бы раз. Если их меньше ${ENOUGH}, не считается`) },
+  { id: 'tokens', title: t('Tokens each', 'Токенов'), wide: 72, say: formatTokens, rank: 5, hint: TITLE.tokens.hint() },
+];
+
+export const CARDS_SHEET = rows([12, [['price', 16], ['spread', 8]]], [14, [['cards', 24]]], [7, [['model', 8], ['section', 8], ['size', 8]]]);
+
+interface CostsCardsProps {
+  readonly report: EconomicsReport;
+  readonly agent: AgentProfile | undefined;
+  readonly sheet: Sheet;
+}
+export function CostsCards({ report, agent, sheet }: CostsCardsProps) {
+  const { board, filter, openCardRef, saidIn } = useKanban();
+  const [at, setAt] = useState<number | null>(null);
+  const [top, setTop] = useState<Top>('mean');
+  const time = useMemo(() => priceTimeOf(report), [report]);
+  const sections = useMemo(() => insightsOf(report, '').sections.map((s) => s.section), [report]);
+  const returned = useMemo(() => {
+    const all = new Map<string, number>();
+    for (const x of board === null ? [] : returnsPicture(board).list) all.set(x.card.id, Math.max(x.nth, all.get(x.card.id) ?? 0));
+    return all;
+  }, [board]);
+  const found = board === null ? () => true : finds(board, filter.query, saidIn);
+  const all = linesOf(report, agent, returned, openCardRef);
+  if (all.length === 0) {
+    return (
+      <CtbEmptyState
+        icon="coins"
+        title={t('No spend yet', 'Расхода пока нет')}
+        description={t('A forecast appears with the first accepted cards that have spend, or from the estimate on a card.', 'Прогноз появится с первыми принятыми карточками, у которых есть расход, или по оценке в карточке.')}
+      />
+    );
+  }
+
+  const done = report.cards.filter((c) => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0);
+  const total: Counted = { ...pricesOf(report.cards, MIN_HISTORY), open: report.cards.filter(isOpen).reduce((n, c) => n + c.actual.api_usd, 0) };
+  const say = (id: Top) => (n: number | null | undefined) => (n === null || n === undefined || (n === 0 && id !== 'cards') ? '-' : TITLE[id].say(n));
+  const nobody = t('No card with spend is accepted yet.', 'Ни одной карточки с расходом ещё не приняли.');
+  const by = top === 'cards' || top === 'open' ? 'mean' : top;
+  const group = (id: string, title: string, head: string, idOf: (c: CardEconomics) => string, faceOf: (id: string) => Face): Widget =>
+    table({ id, title, head, columns: groupColumns(), by, lines: groupsOf(done, idOf, faceOf, returned, by), empty: nobody });
+  const sizeFace = (id: string): Face => ({ title: TRACKS.find((x) => x.id === id)?.title ?? id, lead: null, paint: toneOf(1) });
   return (
-    <CtbTable
-      ariaLabel={t('Costs of the cards', 'Расход по карточкам')}
-      className={styles.lines}
-      columns={columns(lines.some((l) => l.card.section !== ''))}
-      rows={rows}
-      sortDescriptor={sort}
-      onSortChange={setSort}
-      bodyScroll
-      fitWidth
-      rowHeight={CTB_TABLE_ROW_HEIGHT}
-      windowRows={CTB_REGISTER_WINDOW_ROWS}
-      selectionMode="single"
-      selectedKeys={new Set()}
-      onSelectionChange={(keys) => {
-        const [id] = keys === 'all' ? [] : [...keys];
-        if (id !== undefined && board?.cards.some((c) => c.id === id)) openDialog({ kind: 'edit', id });
-      }}
-      rowAttributes={(r) => ({ 'data-kanban-economics-row': r.id })}
-      emptyContent={
-        lines.length > 0 ? (
-          <CtbEmptyState icon="search" title={t('Nothing found', 'Ничего не найдено')} description={t('Clear the search to see everything.', 'Очистите поиск, чтобы увидеть всё.')} />
-        ) : (
-          <CtbEmptyState
-            icon="coins"
-            title={t('No spend yet', 'Расхода пока нет')}
-            description={t('A forecast appears with the first accepted cards that have spend, or from the estimate on a card.', 'Прогноз появится с первыми принятыми карточками, у которых есть расход, или по оценке в карточке.')}
-          />
-        )
-      }
-    />
+    <Read.Provider value={{ at, setAt, nameOf: (n) => bucketName(time.step, time.buckets[n]?.start ?? '') }}>
+      <CostsCanvas
+        label={t('What a card costs', 'Цена карточки')}
+        sheet={sheet}
+        widgets={[
+          chart({
+            id: 'price',
+            title: t('What a card costs', 'Цена карточки'),
+            info: <Info title={t('What a card costs', 'Цена карточки')} info={howPriced()} />,
+            metrics: TOP.map((id): Metric => ({ id, title: TITLE[id].title(), hint: TITLE[id].hint(), value: say(id)(total[id]), on: (n) => say(id)(time.buckets[n]?.[id]) })),
+            metric: top,
+            onMetric: (id) => setTop(id as Top),
+            span: t('All the time', 'Всё время'),
+            cuts: [{ id: 'one', title: '', series: [{ id: 'one', title: TITLE[top].title(), paint: toneOf(1), values: time.buckets.map((b) => b[top] ?? 0) }] }],
+            chosen: null,
+            onCut: () => undefined,
+            say: (n) => TITLE[top].say(n),
+            under: (n) => bucketShort(time.step, time.buckets[n]?.start ?? ''),
+          }),
+          {
+            id: 'spread',
+            title: t('How many at which price', 'Сколько карточек в какую цену'),
+            need: 10,
+            body: (room) => <Spread prices={done.filter((c) => !c.actual.unpriced).map((c) => c.actual.api_usd)} room={room} empty={nobody} one={t('card', 'карточка')} many={cards} say={price} />,
+          },
+          table({
+            id: 'cards',
+            title: t('Cards', 'Карточки'),
+            head: t('Card', 'Карточка'),
+            columns: cardColumns(),
+            by: top === 'tokens' ? 'tokens' : 'usd',
+            lines: all.filter((x) => found(x.id)),
+            empty: t('Nothing found. Clear the search to see everything.', 'Ничего не найдено. Очистите поиск, чтобы увидеть всё.'),
+          }),
+          group('model', t('Models', 'Модели'), t('Model', 'Модель'), mainModel, modelFace(report)),
+          group('section', t('Sections', 'Разделы'), t('Section', 'Раздел'), (c) => c.section, sectionFace(sections)),
+          group('size', t('Sizes', 'Размеры'), t('Size', 'Размер'), (c) => c.track, sizeFace),
+        ]}
+      />
+    </Read.Provider>
   );
 }

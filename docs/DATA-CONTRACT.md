@@ -429,7 +429,8 @@ the name is not said (`$PROJECT`, `<project>`), it is the board of the folder.
 
 The form is [`usage.schema.json`](usage.schema.json): `{schema: 1, updated_at, sessions}`, a session is
 `{key, harness, session, folder, started_at, ended_at, billing_hint, parts}`, a part is
-`{card | null, model, messages, tokens, cost_usd | null}`. Tokens are `input`, `cache_write_5m`, `cache_write_1h`, `cache_read` and
+`{card | null, model, messages, tokens, cost_usd | null, returned?}`. `returned` says how many times the card had been sent back before this
+work, to the minute; without it, not once. Tokens are `input`, `cache_write_5m`, `cache_write_1h`, `cache_read` and
 `output` (which includes reasoning).
 
 - Only the collector writes it, and only for a project with a board.
@@ -478,7 +479,8 @@ or whose prices or spend log cannot be read.
 `GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total`, `tracks`,
 `weeks` (spend by the week a session ended in, from its Monday) and `days` (the same by day, card, model and
 way of paying: `{day, card, model, harness, billing, api_usd, tokens}`; `card: null` outside cards, `api_usd: 0` also where the model has no price). A card there has `section` and `accepted_at`: when it last
-entered Release, `null` if it is not accepted; `saved` is the forecast it keeps, or `null`. Set an estimate with
+entered Release, `null` if it is not accepted; `saved` is the forecast it keeps, or `null`; `redone` is a list of `{api_usd, tokens}`: what was spent after its first
+return until the second, after the second, and so on. On a server the time of work is known to the hour, so the hour of the return counts as after it. Set an estimate with
 `PATCH …/cards/<id>` and `{patch: {estimate_tokens}}`; a wrong value gets `422 invalid_estimate`.
 
 ### My costs
@@ -528,8 +530,8 @@ What FOCUS says here, and what it cannot say:
 ### A board on a server
 
 A server does not see the logs, so each computer sends its numbers: `ai-delivery-board costs <address> <code>`, with the code from the
-page Costs of that board. After that it repeats itself once an hour; `costs --dry` shows what would go and sends nothing, `costs --stop`
-ends it.
+page Costs of that board. After that it repeats itself once an hour; `costs --dry` shows what would go and sends nothing, `costs --outside`
+lists on this computer the folders with work that belongs to no project, and sends nothing either, `costs --stop` ends it.
 
 - **What goes**: the project, the card, the hour, the model, the number of answers, the tokens by kind, the cost if the agent has written it
   down, the agent program and how it is paid, a fingerprint of the session, and the name of the computer. No text, no path, no file name.

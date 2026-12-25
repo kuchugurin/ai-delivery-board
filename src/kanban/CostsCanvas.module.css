@@ -34,6 +34,10 @@
     overflow: hidden;
     border-radius: inherit;
   }
+  /* The focus comes here with the tile that has just been opened: it is seen without a frame. */
+  .tile:focus {
+    outline: none;
+  }
   .tile[data-busy] {
     opacity: 0.5;
   }
@@ -83,9 +87,38 @@
     color: var(--quiet);
     font-weight: var(--font-weight-regular);
   }
-  .info {
+  .undo {
     display: inline-flex;
     flex: none;
+    margin-block: -6px;
+  }
+  /* The icons stand in the corner of every tile, over the names of the columns that leave them room (CORNER in CostsCanvas.tsx). They are quiet until the
+     pointer comes to the tile. */
+  .corner {
+    --component-icon-button-size: 24px;
+    --component-icon-button-rest-bg: transparent;
+    position: absolute;
+    inset: 12px 8px auto auto;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    block-size: 28px;
+    color: var(--quiet);
+    cursor: default;
+    white-space: nowrap;
+  }
+  .corner > :last-child {
+    opacity: 0.55;
+    transition: opacity var(--motion-duration-fast);
+  }
+  .tile:hover .corner > :last-child,
+  .tile[data-one] .corner > :last-child,
+  .corner > :last-child:focus-visible {
+    opacity: 1;
+  }
+  .count {
+    min-inline-size: 44px;
+    text-align: center;
   }
   /* The name is read first: the words beside it give way. */
   .side {

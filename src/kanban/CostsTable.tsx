@@ -89,14 +89,16 @@ interface TableThing {
 /** Long names take more of the room than the length does. */
 const LONG = 18;
 
-function Table({ head, columns, by, lines, total, empty, apart = false, room }: TableThing & { readonly room: Room }) {
+function Table({ head, columns, by, lines, total, empty, apart: always = false, room }: TableThing & { readonly room: Room }) {
+  const apart = always || room.whole;
+  const corner = apart ? 0 : room.corner;
   const { at } = useContext(Read);
   const [all, setAll] = useState(false);
   const [asked, setAsked] = useState<{ readonly of: string; readonly by: string; readonly up: boolean } | null>(null);
   if (lines.length === 0) return <p className={styles.empty}>{empty}</p>;
 
   const filled = columns.filter((c) => c.id === by || lines.some((x) => !isNone(x.values[c.id])));
-  const { shown, long } = fitting(filled, by, room.wide, lines.some((x) => x.size > 0));
+  const { shown, long } = fitting(filled, by, room.wide - corner, lines.some((x) => x.size > 0));
   const name = lines.some((x) => x.title.length > LONG) ? 2 : 1;
   const tones = shown.some((c) => c.tone === 'light');
 
@@ -117,7 +119,7 @@ function Table({ head, columns, by, lines, total, empty, apart = false, room }: 
       </span>
     ));
   return (
-    <div className={styles.table} role="table" style={{ '--columns': [`minmax(${NAME - 40}px, ${name}fr)`, ...(long ? [`minmax(${LENGTH}px, 0.8fr)`] : []), ...shown.map((c) => `${c.wide}px`)].join(' ') } as CSSProperties}>
+    <div className={styles.table} role="table" style={{ '--corner': `${corner}px`, '--columns': [`minmax(${NAME - 40}px, ${name}fr)`, ...(long ? [`minmax(${LENGTH}px, 0.8fr)`] : []), ...shown.map((c) => `${c.wide}px`)].join(' ') } as CSSProperties}>
       <div className={styles.head} role="row" data-apart={apart ? '' : undefined}>
         <span role="columnheader" className={styles.said}>
           {head}
@@ -196,6 +198,6 @@ export const table = ({ head, columns, by, lines, total, empty = '', apart = fal
   // Without a line of their own the names of the columns stand there.
   side: apart ? side : undefined,
   need: Math.min(8, Math.max(2, lines.length)) + (apart ? 3 : 2),
-  taken: (room) => (lines.length === 0 || apart ? 0 : fitting(columns, by, room.wide, lines.some((x) => x.size > 0)).taken),
+  taken: (room) => (lines.length === 0 || apart ? 0 : fitting(columns, by, room.wide - room.corner, lines.some((x) => x.size > 0)).taken),
   body: (room) => <Table head={head} columns={columns} by={by} lines={lines} total={total} empty={empty} apart={apart} room={room} />,
 });

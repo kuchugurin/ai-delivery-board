@@ -106,6 +106,12 @@ class LocalBoards {
   }
 }
 
+/** The repository a folder lies in, or the folder itself. */
+function repositoryOf(cwd: string): string {
+  for (let at = resolve(cwd); dirname(at) !== at; at = dirname(at)) if (existsSync(join(at, '.git'))) return at;
+  return resolve(cwd);
+}
+
 const see = (trace: SessionTrace, local: LocalBoards): Seen => ({
   key: keyOf(trace),
   harness: trace.harness,
@@ -121,7 +127,7 @@ const see = (trace: SessionTrace, local: LocalBoards): Seen => ({
       return strange ? null : { tenant: `local:${x.tenant}`, card: x.card };
     },
     { tenant: '', card: null },
-    true,
+    'hour',
   ),
 });
 
@@ -138,11 +144,20 @@ export interface GatherOptions {
   /** Project -> the marks of its first cards, as the server names them. */
   readonly marks?: Readonly<Record<string, readonly string[]>>;
 }
+export interface OutsideFolder {
+  readonly folder: string;
+  readonly harnesses: readonly HarnessId[];
+  readonly sessions: number;
+  readonly tokens: number;
+  readonly last: string;
+}
 export interface Gathered {
   readonly sessions: SentSession[];
   readonly reports: SourceReport[];
   /** Names that fit more than one project: their work is not sent, or it would go to the wrong one. */
   readonly unclear: string[];
+  /** Where the work was done that belongs to no project of the server, the most of it first. For the person at this computer: it is not sent. */
+  readonly outside: readonly OutsideFolder[];
   /** Local boards whose cards live on the server now. */
   readonly brought: readonly { readonly folder: string; readonly project: string }[];
 }
@@ -190,7 +205,8 @@ export async function gather({ sources, cachePath, projects, moved = {}, marks =
     tenant === '' ? outside(cwd) : tenant.startsWith('server:') ? onServer(tenant.slice(7)) : localOne(tenant.slice(6), cwd);
 
   const sessions: SentSession[] = [];
-  const add = (s: Pick<Seen, 'key' | 'harness' | 'paid'>, parts: ReadonlyArray<Omit<AttributedPart, 'tenant' | 'hour'> & { project: string | null; hour?: string | undefined }>) => {
+  const elsewhere = new Map<string, { folder: string; harnesses: Set<HarnessId>; sessions: number; tokens: number; last: string }>();
+  const add = (s: Pick<Seen, 'key' | 'harness' | 'paid'> & { readonly cwd?: string }, parts: ReadonlyArray<Omit<AttributedPart, 'tenant' | 'hour'> & { project: string | null; hour?: string | undefined }>) => {
     const hours = new Map<string, Omit<SentHour, 'tokens' | 'messages' | 'cost_usd'> & { messages: number; tokens: Tokens; cost_usd: number | null }>();
     const lost = new Map<string, number>();
     for (const p of parts) {
@@ -207,6 +223,15 @@ export async function gather({ sources, cachePath, projects, moved = {}, marks =
       if (h.cost_usd !== null) h.cost_usd += p.cost_usd ?? 0;
     }
     if (hours.size + lost.size === 0) return;
+    if (lost.size > 0 && s.cwd !== undefined) {
+      const folder = s.cwd === '' ? '' : repositoryOf(s.cwd);
+      const key = folder === '' ? '' : plainPath(folder);
+      const x = elsewhere.get(key) ?? { folder, harnesses: new Set<HarnessId>(), sessions: 0, tokens: 0, last: '' };
+      elsewhere.set(key, x);
+      x.harnesses.add(s.harness);
+      x.sessions += 1;
+      for (const [day, tokens] of lost) [x.tokens, x.last] = [x.tokens + tokens, day > x.last ? day : x.last];
+    }
     // Of a session without a project it is not said how it was paid either.
     sessions.push({ key: fingerprint(s.key), harness: s.harness, paid: hours.size > 0 ? s.paid : null, hours: [...hours.values()].map((h) => ({ ...h, tokens: TOKEN_KINDS.map((k) => h.tokens[k]) })), unplaced: unplacedOf(lost) });
   };
@@ -224,7 +249,8 @@ export async function gather({ sources, cachePath, projects, moved = {}, marks =
       add({ key: s.key, harness: s.harness, paid: s.billing_hint }, s.parts.map((p) => ({ ...p, project: board.project, hour })));
     }
   }
-  return { sessions, reports, unclear: [...byName].filter(([, project]) => project === null).map(([name]) => name), brought: boards.map(({ folder, project }) => ({ folder, project })) };
+  const outsideOf = [...elsewhere.values()].map((x) => ({ ...x, harnesses: [...x.harnesses] })).sort((a, b) => b.tokens - a.tokens);
+  return { sessions, outside: outsideOf, reports, unclear: [...byName].filter(([, project]) => project === null).map(([name]) => name), brought: boards.map(({ folder, project }) => ({ folder, project })) };
 }
 
 // ---------------------------------------------------------------------------------------------- the way to the server

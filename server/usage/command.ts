@@ -11,7 +11,7 @@ import { firstHour, gatewayAt, placeAll, readGateway, tryGateway } from './gatew
 import type { GatewayLink } from './gateway.ts';
 import { everyHour, notAnyMore, renew } from './schedule.ts';
 import { connect, forget, gather, leave, movedOf, placesOf, projectsOf, send, SendProblem, serverOf } from './send.ts';
-import type { Link, SentSession } from './send.ts';
+import type { Link, OutsideFolder, SentSession } from './send.ts';
 import { defaultSources } from './sources.ts';
 
 const FILES = { link: () => home('config', 'costs.json'), sent: () => home('.cache', 'costs-sent.json'), logs: () => home('.cache', 'costs-scan.json') };
@@ -25,6 +25,7 @@ export const COSTS_HELP = (run: string): string => `Usage: ${run} costs [address
                            Sends the numbers and repeats it every hour
   costs                    send now what has changed
   costs --dry              show what would be sent, and send nothing
+  costs --outside          show in which folders the work outside the projects was done. The list stays on this computer
   costs --stop             do not send any more, and forget the server
 
   --once                   when connecting: do not repeat it every hour
@@ -66,6 +67,20 @@ function table(sessions: readonly SentSession[], nothing: string): string {
   ].join('\n');
 }
 
+const FOLDERS = 30;
+/** What the server does not know: the folders. */
+function outsideTable(folders: readonly OutsideFolder[]): string {
+  if (folders.length === 0) return 'All the work on this computer belongs to projects of the server.';
+  const [shown, rest] = [folders.slice(0, FOLDERS), folders.slice(FOLDERS)];
+  const width = Math.max(...shown.map((x) => x.folder.length));
+  return [
+    'Work outside the projects of the server, by the folder. This list stays on this computer.',
+    ...shown.map((x) => `  ${(x.folder || '(the log does not say)').padEnd(width)}  tokens ${formatTokens(x.tokens)}, sessions ${x.sessions}, ${x.harnesses.map(harnessTitle).join(' and ')}, last ${x.last}`),
+    ...(rest.length > 0 ? [`  and ${rest.length} more: tokens ${formatTokens(rest.reduce((n, x) => n + x.tokens, 0))}`] : []),
+    'To see one of them on the board, make a project for it there and connect the agent of that folder to it.',
+  ].join('\n');
+}
+
 /** A key is not a word for the command line: it would stay in its history. */
 async function keyOfGateway(): Promise<string> {
   const given = process.env.LITELLM_KEY?.trim();
@@ -89,10 +104,11 @@ function pairs(raw: readonly string[]): Record<string, string> {
   }));
 }
 
-async function sendComputer(link: Link, dry: boolean): Promise<void> {
+async function sendComputer(link: Link, dry: boolean, folders = false): Promise<void> {
   const { projects, marks } = await placesOf(link);
-  const { sessions, reports, unclear, brought } = await gather({ sources: defaultSources(), cachePath: FILES.logs(), projects, marks, moved: link.moved });
+  const { sessions, outside, reports, unclear, brought } = await gather({ sources: defaultSources(), cachePath: FILES.logs(), projects, marks, moved: link.moved });
   for (const r of reports) if (r.error) console.warn(`${harnessTitle(r.harness)}: not everything was read: ${r.error}`);
+  if (folders) return console.log(outsideTable(outside));
   for (const name of unclear) console.warn(`Two projects are both called "${name}" by agents. Their costs are not sent.`);
   for (const x of brought) console.log(`${x.project}: this board used to be in ${x.folder}. The work done there counts too.`);
   console.log(table(sessions, 'Nothing yet: no agent on this computer has worked on cards of that server.'));
@@ -121,7 +137,7 @@ export async function costs(argv: readonly string[], run: string): Promise<void>
   const { values, positionals } = parseArgs({
     args: [...argv], allowPositionals: true,
     options: {
-      once: { type: 'boolean' }, dry: { type: 'boolean' }, stop: { type: 'boolean' }, moved: { type: 'string', multiple: true }, home: { type: 'string' }, help: { type: 'boolean' },
+      once: { type: 'boolean' }, dry: { type: 'boolean' }, stop: { type: 'boolean' }, outside: { type: 'boolean' }, moved: { type: 'string', multiple: true }, home: { type: 'string' }, help: { type: 'boolean' },
       litellm: { type: 'string' }, map: { type: 'string', multiple: true }, rest: { type: 'string' },
     },
   });
@@ -144,12 +160,14 @@ export async function costs(argv: readonly string[], run: string): Promise<void>
       const at = { address: gatewayAt(values.litellm), token: await keyOfGateway() };
       await tryGateway(at, now); // before the code is used up
       const made = await connect(server, code, `LiteLLM, ${hostname()}`);
-      gateway = { server, organisation: made.organisation, key: made.key, gateway: { ...at, since: firstHour(now), map: {}, rest: null } };
+      // A new key for what was connected before: what was said about the names stays said.
+      const same = gateway?.server === server && gateway.gateway.address === at.address ? gateway.gateway : null;
+      gateway = { server, organisation: made.organisation, key: made.key, gateway: { ...at, since: same?.since ?? firstHour(now), map: same?.map ?? {}, rest: same?.rest ?? null } };
       forget([GATEWAY.sent(), GATEWAY.logs()]);
     } else {
       if (code.startsWith(FOR_GATEWAY)) throw new SendProblem('This code is for a gateway: add --litellm <address of LiteLLM>.');
       const made = await connect(server, code, hostname());
-      link = { server, organisation: made.organisation, key: made.key, moved: {} };
+      link = { server, organisation: made.organisation, key: made.key, moved: link?.server === server ? link.moved : {} };
       forget([FILES.sent()]); // another key may mean another database: everything goes once more
       writeJson(FILES.link(), link, 0o600);
     }
@@ -166,6 +184,11 @@ export async function costs(argv: readonly string[], run: string): Promise<void>
     gateway = { ...gateway, gateway: { ...gateway.gateway, map: { ...gateway.gateway.map, ...pairs(values.map ?? []) }, rest: values.rest ?? gateway.gateway.rest } };
     if (!values.dry || code !== undefined) writeJson(GATEWAY.link(), gateway, 0o600);
   } else if (values.map || values.rest !== undefined) throw new SendProblem('--map and --rest are for a gateway, and none is connected.');
+
+  if (values.outside) {
+    if (!link) throw new SendProblem('--outside is for a computer with agents, and this one is not connected.');
+    return sendComputer(link, true, true);
+  }
 
   // One that does not answer does not keep the other waiting for its hour.
   const troubles: unknown[] = [];

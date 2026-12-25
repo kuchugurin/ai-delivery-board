@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TOKEN_KINDS, economicsReport, formatUsdShort, mondayOf, zeroTokens } from '../src/domain/economics';
 import type { EconomicsConfig, UsageLedger, UsageSession } from '../src/domain/economics';
-import { MOST_DAYS, insightsOf, returnsPicture, spentBy, usualOf } from '../src/domain/insights';
+import { MOST_DAYS, insightsOf, priceTimeOf, pricesOf, returnsPicture, reworkOf, spentBy, usualOf } from '../src/domain/insights';
 import { createCard, emptyBoard } from '../src/domain/board';
 import type { Board, Card, StageId, TrackId } from '../src/domain/board';
 import { setLangResolver } from '../src/i18n';
@@ -142,6 +142,53 @@ describe('what was sent back', () => {
     const p = returnsPicture(b);
     expect(p.list.map((x) => [x.card.id, x.nth, x.move.reason])).toEqual([['K-001', 2, 'No test'], ['K-002', 1, 'Wrong total'], ['K-001', 1, undefined]]);
     expect([p.cards, p.checked]).toEqual([2, 3]);
+  });
+
+  it('a return costs what was spent after it, until the next one, and stands on its own day', () => {
+    const b = emptyBoard();
+    const [twice, once, clean] = [add(b, 'build'), add(b, 'release', '', 'small', '2026-11-09T12:00:00+03:00'), add(b, 'verify')];
+    const move = (day: string, from: StageId, to: StageId) => ({ at: `2026-11-${day}T12:00:00+03:00`, from, to });
+    twice.history = [move('03', 'build', 'verify'), move('04', 'verify', 'build'), move('05', 'build', 'verify'), move('06', 'verify', 'build')];
+    once.history = [move('06', 'build', 'verify'), move('07', 'verify', 'build'), move('08', 'build', 'verify'), move('09', 'verify', 'release')];
+    clean.history = [move('06', 'build', 'verify')];
+    const after = (card: string, usd: number, returned: number) => {
+      const s = session(card, usd);
+      return { ...s, key: `${s.key}-${returned}`, parts: s.parts.map((p) => ({ ...p, returned })) };
+    };
+    const l = ledger(session(twice.id, 10), after(twice.id, 3, 1), after(twice.id, 4, 2), session(once.id, 20), after(once.id, 5, 1), session(clean.id, 7));
+    const report = economicsReport('shop', b, l, CONFIG);
+    expect(report.cards.map((c) => [c.actual.api_usd, c.redone.map((x) => x.api_usd)])).toEqual([[17, [3, 4]], [25, [5]], [7, []]]);
+    const { step, total, buckets } = reworkOf(report, returnsPicture(b));
+    expect([step, total]).toEqual(['day', { checked: 3, clean: 1, returns: 3, usd: 12, tokens: 12e6 }]);
+    expect(buckets.filter((x) => x.checked + x.returns > 0).map((x) => [x.start.slice(8), x.checked, x.clean, x.returns, x.usd])).toEqual([['03', 1, 0, 0, 0], ['04', 0, 0, 1, 3], ['06', 2, 1, 1, 4], ['07', 0, 0, 1, 5]]);
+    expect(reworkOf(report, returnsPicture(b), (id) => id === once.id).total).toEqual({ checked: 1, clean: 0, returns: 1, usd: 5, tokens: 5e6 });
+  });
+
+  it('nothing was checked: there is no time and no share, and not an error', () => {
+    const b = emptyBoard();
+    add(b, 'build');
+    expect(reworkOf(economicsReport('shop', b, ledger(), CONFIG), returnsPicture(b))).toEqual({ step: 'day', total: { checked: 0, clean: 0, returns: 0, usd: 0, tokens: 0 }, buckets: [] });
+  });
+});
+
+describe('what a card costs', () => {
+  const of = (...prices: number[]) => {
+    const b = emptyBoard();
+    for (const _ of prices) add(b, 'release');
+    const open = add(b, 'build');
+    return economicsReport('shop', b, ledger(...prices.map((usd, i) => session(`K-00${i + 1}`, usd)), session(open.id, 50)), CONFIG);
+  };
+
+  it('the average, the half and nine of ten are of the accepted ones, and too few of them say nothing', () => {
+    expect(pricesOf(of(1, 2, 3, 4, 90).cards)).toEqual({ cards: 5, mean: 20, usual: 3, high: 90, tokens: 20e6 });
+    expect(pricesOf(of(1, 2, 3, 6).cards)).toMatchObject({ cards: 4, mean: 3, usual: 2.5, high: null });
+    expect(pricesOf(of(1, 3).cards, 3)).toEqual({ cards: 2, mean: null, usual: null, high: null, tokens: null });
+  });
+
+  it('by time a card stands on the day of its acceptance, what is not accepted on the days of the work', () => {
+    const { step, buckets } = priceTimeOf(of(10, 30));
+    expect(step).toBe('day');
+    expect(buckets.filter((x) => x.cards > 0 || x.open > 0).map((x) => [x.start, x.cards, x.mean, x.open])).toEqual([['2026-11-04', 0, null, 50], ['2026-11-05', 2, 20, 0]]);
   });
 });
 

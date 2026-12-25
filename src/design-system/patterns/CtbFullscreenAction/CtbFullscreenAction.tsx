@@ -3,8 +3,7 @@
 // (the shell's MAIN PRODUCT region, never the navigation rail), toggles via the browser Fullscreen API, switches
 // between the enter/exit glyphs, announces state with aria-pressed + a changing accessible name, returns focus to
 // itself on exit, and exposes a disabled/unsupported state when the Fullscreen API is unavailable.
-// Note: the CtbIcon allowlist provides `fullscreen` (enter) but no dedicated exit glyph; `close` is used as the
-// interim exit glyph.
+// The exit glyph is `minimize`, not `close`: the control can stand beside a real close button.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
@@ -75,7 +74,7 @@ export function CtbFullscreenAction({
   return (
     <span ref={wrapRef} className={cls} data-ctb="fullscreen-action" data-fullscreen={isFullscreen || undefined}>
       <CtbIconButton
-        icon={isFullscreen ? 'close' : 'fullscreen'}
+        icon={isFullscreen ? 'minimize' : 'fullscreen'}
         label={isFullscreen ? exitLabel : enterLabel}
         onPress={onToggle}
         aria-pressed={isFullscreen}

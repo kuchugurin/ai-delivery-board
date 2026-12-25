@@ -9,10 +9,12 @@ import type { AgentProfile, DaySpend, EconomicsReport, Spend } from '../domain/e
 import { FATES, fateOf, insightsOf, returnsPicture, spentBy } from '../domain/insights';
 import type { Insights, ReturnsPicture } from '../domain/insights';
 import { count, locale, t } from '../i18n';
+import { whatIsReturn } from './CostsReturns';
 import { CostsCanvas } from './CostsCanvas';
 import type { Sheet } from './CostsCanvas';
 import { chart } from './CostsChart';
 import type { ChartCut, Series } from './CostsChart';
+import { COLOURS, byCost, colourIn, letter, modelsOf, sectionFace } from './CostsFaces';
 import { Info } from './CostsParts';
 import { table } from './CostsTable';
 import type { Column, TableLine } from './CostsTable';
@@ -75,16 +77,6 @@ function cutsOf(report: EconomicsReport, i: Insights, measure: Measure): ChartCu
   return cuts;
 }
 
-/** Lines with a colour of their own; the rest are grey. */
-const COLOURS = 7;
-const colourIn = (order: readonly string[], id: string): number | null => {
-  const n = order.indexOf(id);
-  return n < 0 || n >= COLOURS ? null : n + 1;
-};
-const byCost = (report: EconomicsReport) => [...report.total.lines].sort((a, b) => (b.api_usd ?? 0) - (a.api_usd ?? 0) || totalTokens(b.tokens) - totalTokens(a.tokens));
-/** Who has spent, then who could: the order gives a model its colour. */
-const modelsOf = (report: EconomicsReport): string[] => [...new Set([...byCost(report).map((l) => l.model), ...report.config.agents.map((a) => a.model)])];
-const letter = (title: string) => title.slice(0, 1).toUpperCase();
 const noPrice = () => t('no price', 'нет цены');
 
 const fatesOf = (report: EconomicsReport, i: Insights, measure: Measure): TableLine[] =>
@@ -138,17 +130,14 @@ const taskColumns = (sections: boolean): Column[] => {
 };
 
 function sectionsOf(report: EconomicsReport, i: Insights, measure: Measure): TableLine[] {
-  const named = i.sections.map((s) => s.section).filter((s) => s !== '');
+  const faceOf = sectionFace(i.sections.map((s) => s.section));
   return i.sections.map((s) => {
     const x = addUp(report.cards.filter((c) => c.section === s.section && fateOf(c.place) !== 'dropped').map((c) => spentOf(c.actual)));
-    const colour = colourIn(named, s.section);
     return {
       id: s.section || 'none',
-      lead: <Badge {...(s.section ? { letter: letter(s.section) } : { icon: 'layers' as const })} paint={paintOf(colour)} />,
-      title: s.section || t('No section', 'Без раздела'),
+      ...faceOf(s.section),
       values: { ...valuesOf(x), cards: s.cards, ahead: s.ahead },
       ...lengthOf(x, measure),
-      paint: toneOf(colour),
       hint: tasks(s.cards),
     };
   });
@@ -215,7 +204,7 @@ function returnsOf(report: EconomicsReport, picture: ReturnsPicture): TableLine[
     return { id, lead: <Badge icon={icon} paint={paint} />, title, values: { cards, usd, share: percent(cards, picture.checked) }, size: cards, paint, hint: t(`of ${picture.checked} that reached Verify`, `из ${picture.checked}, дошедших до Verify`) };
   };
   return [
-    line('clean', 'check', FATE.accepted.paint, t('Without returns', 'Без возвратов'), picture.checked - picture.cards, reached.filter((c) => !back.has(c.id))),
+    line('clean', 'check', FATE.accepted.paint, t('At the first try', 'С первого раза'), picture.checked - picture.cards, reached.filter((c) => !back.has(c.id))),
     line('returned', 'undo', paintOf(4), t('Sent back', 'Возвращали'), picture.cards, reached.filter((c) => back.has(c.id))),
   ];
 }
@@ -256,7 +245,7 @@ export function CostsOverview({ report, agent, sheet, onPick }: CostsOverviewPro
   const by = spending(measure);
   const [usd, subscription, api, tokens] = moneyColumns();
   const cards: Column = { id: 'cards', title: t('Tasks', 'Задачи'), wide: 56, say: String, adds: true };
-  const share: Column = { id: 'share', title: t('Share', 'Доля'), wide: 44 };
+  const share: Column = { id: 'share', title: t('Share', 'Доля'), wide: 52 };
   const paid: Column = { id: 'paid', title: t('Payment', 'Оплата'), wide: 78 };
   return (
     <Read.Provider value={{ at, setAt, nameOf: (n) => bucketName(step, buckets[n]?.start ?? '') }}>
@@ -294,7 +283,8 @@ export function CostsOverview({ report, agent, sheet, onPick }: CostsOverviewPro
           }),
           table({
             id: 'returns',
-            title: t('Returns', 'Возвраты'),
+            title: t('Rework', 'Переделки'),
+            info: <Info title={t('Rework', 'Переделки')} info={whatIsReturn()} />,
             head: t('Reached Verify', 'Дошли до Verify'),
             columns: [cards, usd, share],
             by: 'cards',

@@ -56,7 +56,9 @@ function Chart({ metrics, metric, onMetric, span, cut, say, under, room }: Chart
   const [only, setOnly] = useState<string | null>(null);
   const columns = cut.series[0]?.values.map((_, i) => sum(cut.series.map((s) => s.values[i] ?? 0))) ?? [];
   const top = Math.max(0, ...columns) || 1;
-  const ticks = columns.some((x) => x > 0) ? ticksOf(top) : [];
+  // There is no half of a card.
+  const whole = columns.every(Number.isInteger);
+  const ticks = columns.some((x) => x > 0) ? ticksOf(top).filter((x) => !whole || Number.isInteger(x)) : [];
   const gutter = Math.max(0, ...ticks.map((x) => say(x).length)) * 7 + 10;
   const part = (x: number) => `${(x / top) * 100}%`;
   // A small tile keeps the chart: first the legend goes, then the numbers it is not about; in a low one the number stands beside the columns.
@@ -157,13 +159,14 @@ function Cuts({ cuts, cut, onCut, room }: { readonly cuts: readonly ChartCut[]; 
 }
 
 /** The tile with the chart. `chosen`: the way to divide that the person has asked for, if it is among these; otherwise the first one. */
-export function chart({ id, title, about, info, busy, cuts, chosen, onCut, ...thing }: Omit<ChartThing, 'cut'> & { readonly id: string; readonly title: string; readonly about?: string; readonly info?: ReactNode; readonly busy?: boolean; readonly cuts: readonly ChartCut[]; readonly chosen: string | null; readonly onCut: (id: string) => void }): Widget {
+export function chart({ id, title, about, info, undo, busy, cuts, chosen, onCut, ...thing }: Omit<ChartThing, 'cut'> & { readonly id: string; readonly title: string; readonly about?: string; readonly info?: ReactNode; readonly undo?: ReactNode; readonly busy?: boolean; readonly cuts: readonly ChartCut[]; readonly chosen: string | null; readonly onCut: (id: string) => void }): Widget {
   const cut = cuts.find((x) => x.id === chosen) ?? cuts[0] ?? { id: '', title: '', series: [] };
   return {
     id,
     title,
     about,
     info,
+    undo,
     busy,
     need: 12,
     tall: 14,

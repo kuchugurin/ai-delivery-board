@@ -1,11 +1,51 @@
 @layer components {
   /* The tabs differ in length; the window keeps its size, so that the tab under the mouse does not move away. */
   .tabs {
+    gap: var(--space-200);
     min-block-size: 36rem;
   }
 
   .tabs [role='tabpanel'] {
     padding: 0;
+    background: none;
+  }
+
+  /* One choice out of a few, drawn as everywhere on the board: a groove, and the chosen one lies on top of it. */
+  .tabs [role='tablist'] {
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 0.1875rem;
+    border-radius: 0.625rem;
+    background: color-mix(in srgb, var(--semantic-color-text-primary) 9%, var(--semantic-color-surface));
+  }
+
+  .tabs [role='tab'] {
+    block-size: 2rem;
+    padding-inline: var(--space-150);
+    border-radius: 0.5rem;
+    background: none;
+    font-weight: var(--font-weight-regular);
+    white-space: nowrap;
+  }
+
+  .tabs [role='tab'][data-selected] {
+    background: var(--semantic-color-surface);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* In the dark theme what is lighter lies higher. */
+  :global([data-theme='dark']) .tabs [role='tablist'] {
+    background: color-mix(in oklab, var(--semantic-color-text-primary) 8%, transparent);
+  }
+  :global([data-theme='dark']) .tabs [role='tab'][data-selected] {
+    background: color-mix(in oklab, var(--semantic-color-text-primary) 18%, transparent);
+  }
+
+  /* A frame around the rows and a thin line between them; no lines between the columns. */
+  .framed {
+    overflow: hidden;
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: 0.625rem;
   }
 
   .table {
@@ -17,22 +57,33 @@
 
   .table th,
   .table td {
-    padding: var(--space-100) var(--space-150);
-    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    padding: 0.6875rem var(--space-200);
     color: var(--semantic-color-text-primary);
     font-weight: var(--font-weight-regular);
     text-align: start;
     vertical-align: top;
   }
 
-  .table thead th {
-    background: var(--semantic-color-surface-secondary);
+  .table td {
     color: var(--semantic-color-text-secondary);
   }
 
+  .table td strong {
+    color: var(--semantic-color-text-primary);
+  }
+
+  .table thead th {
+    padding-block: var(--space-100);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .table tbody :is(th, td) {
+    border-block-start: var(--border-width-hair) solid color-mix(in srgb, var(--semantic-color-border-default) 60%, transparent);
+  }
+
   .table tbody th {
-    inline-size: 22%;
-    background: var(--semantic-color-surface-secondary);
+    inline-size: 24%;
     font-weight: var(--font-weight-medium);
   }
 

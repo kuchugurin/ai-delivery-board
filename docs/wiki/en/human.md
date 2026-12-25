@@ -40,7 +40,8 @@ There are no roles: whoever has signed in on the page is the human.
 5. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
 6. **Not accepted?** Drag it back to Build. The board asks what has to be redone; the agent reads your answer in the card and
-   in the journal. All answers together are in Costs, **Returns**: the same reason twice is a rule you have not written down.
+   in the journal. All answers together are in Costs, **Rework**, with what each return has cost: the same reason twice is a rule you have
+   not written down.
 7. **What's new.** The number on the tab counts the cards agents have touched since you last looked. Open **Refusals**: if they
    repeat, an agent misunderstands the process or is trying to get around it. The "i" next to a refusal says whether the rule can be
    changed and where. **Full log** is the evidence: who changed what. A
@@ -68,6 +69,7 @@ There are no roles: whoever has signed in on the page is the human.
 
 - **The tiles of Costs** stand as you like. Take one by its title and put it anywhere: a dashed frame shows where it will stand, and the others make
   way. Pull any edge or corner for another size. A round arrow above them puts everything back.
+  The button in the upper right corner opens the tile in all the room there is; there the arrows go from one tile to the next, and Esc brings back all of them.
 
 All of this changes only what you see, and only in this browser.
 

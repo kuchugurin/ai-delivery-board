@@ -31,6 +31,9 @@
     color: var(--semantic-color-text-secondary);
     font-size: var(--font-size-200);
   }
+  .barNote:empty {
+    display: none;
+  }
 
   /* What the numbers are counted on is news when it is old. */
   .old {

@@ -92,6 +92,8 @@ export interface AttributedPart extends UsagePart {
   readonly tenant: string;
   /** The hour of the answers, `2026-12-24T09:00:00Z`: only when it was asked for. */
   readonly hour?: string;
+  /** Their minute, `2026-12-24T09:41:00Z`: the same. */
+  readonly minute?: string;
 }
 
 /** Whose the tokens are: a project, and its card or work outside cards. */
@@ -101,13 +103,18 @@ export interface Target {
 }
 export type Touch = Extract<TraceEvent, { kind: 'touch' }>;
 
-const hourOf = (at: string): string | undefined => (Number.isNaN(Date.parse(at)) ? undefined : `${new Date(at).toISOString().slice(0, 13)}:00:00Z`);
+/** The start of the hour or of the minute; `undefined`: there is no such time. */
+export function startOfThe(unit: 'hour' | 'minute', at: string): string | undefined {
+  if (Number.isNaN(Date.parse(at))) return undefined;
+  const utc = new Date(at).toISOString();
+  return unit === 'hour' ? `${utc.slice(0, 13)}:00:00Z` : `${utc.slice(0, 16)}:00Z`;
+}
 
 /**
  * Split the session tokens between cards. `targetOf`: whose card was touched, `null` when it does not count; `outside`: whose a session
- * without a touch is. `hourly`: answers of different hours are separate parts.
+ * without a touch is. `by`: answers of different hours, or of different minutes, are separate parts.
  */
-export function split(trace: SessionTrace, targetOf: (touch: Touch) => Target | null, outside: Target | null, hourly = false): AttributedPart[] {
+export function split(trace: SessionTrace, targetOf: (touch: Touch) => Target | null, outside: Target | null, by: 'hour' | 'minute' | null = null): AttributedPart[] {
   const events = trace.events;
   const touchAt: Array<Target | null> = events.map((e) => (e.kind === 'touch' ? targetOf(e) : null));
   // The next touch for every place; after the last one, the last.
@@ -118,7 +125,7 @@ export function split(trace: SessionTrace, targetOf: (touch: Touch) => Target | 
     next[i] = upcoming;
   }
   let last: Target | null = null;
-  const parts = new Map<string, Target & { model: string; messages: number; tokens: Tokens; cost: number | null; hour: string | undefined }>();
+  const parts = new Map<string, Target & { model: string; messages: number; tokens: Tokens; cost: number | null; at: string | undefined }>();
   events.forEach((e, i) => {
     if (touchAt[i]) last = touchAt[i];
     if (e.kind !== 'usage') return;
@@ -126,9 +133,9 @@ export function split(trace: SessionTrace, targetOf: (touch: Touch) => Target | 
     if (target === null) return;
     // Answers with a recorded cost and without one are separate parts: one unknown must not throw the known money away.
     const known = e.cost_usd !== null;
-    const hour = hourly ? (hourOf(e.at) ?? hourOf(trace.ended_at)) : undefined;
-    const key = `${target.tenant}\u0000${target.card ?? ''}\u0000${e.model}\u0000${known}\u0000${hour ?? ''}`;
-    const part = parts.get(key) ?? { ...target, model: e.model, messages: 0, tokens: zeroTokens(), cost: known ? 0 : null, hour };
+    const at = by === null ? undefined : (startOfThe(by, e.at) ?? startOfThe(by, trace.ended_at));
+    const key = `${target.tenant}\u0000${target.card ?? ''}\u0000${e.model}\u0000${known}\u0000${at ?? ''}`;
+    const part = parts.get(key) ?? { ...target, model: e.model, messages: 0, tokens: zeroTokens(), cost: known ? 0 : null, at };
     parts.set(key, part);
     part.messages += 1;
     addTokens(part.tokens, e.tokens);
@@ -141,7 +148,7 @@ export function split(trace: SessionTrace, targetOf: (touch: Touch) => Target | 
     messages: p.messages,
     tokens: p.tokens,
     cost_usd: p.cost === null ? null : Math.round(p.cost * 1e6) / 1e6,
-    ...(p.hour === undefined ? {} : { hour: p.hour }),
+    ...(by === null || p.at === undefined ? {} : { [by]: p.at }),
   }));
 }
 
@@ -150,11 +157,11 @@ export function split(trace: SessionTrace, targetOf: (touch: Touch) => Target | 
  * not a project with a board); `known` are the existing projects: a touch of any other name is not a touch.
  * Cards on a server are counted there (send.ts), so a touch of one says nothing here.
  */
-export function attribute(trace: SessionTrace, folderTenant: string | null, known: ReadonlySet<string>): AttributedPart[] {
+export function attribute(trace: SessionTrace, folderTenant: string | null, known: ReadonlySet<string>, by: 'minute' | null = null): AttributedPart[] {
   const targetOf = (touch: Touch): Target | null => {
     if (touch.server) return null;
     const tenant = isUnsaid(touch.tenant) ? folderTenant : projectNamed(touch.tenant, known);
     return tenant === null ? null : { tenant, card: touch.card };
   };
-  return split(trace, targetOf, folderTenant === null ? null : { tenant: folderTenant, card: null });
+  return split(trace, targetOf, folderTenant === null ? null : { tenant: folderTenant, card: null }, by);
 }

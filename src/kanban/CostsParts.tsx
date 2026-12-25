@@ -10,7 +10,7 @@ export const Bar = ({ value, max }: { readonly value: number; readonly max: numb
   </span>
 );
 
-/** The "i" after a title. It opens to the right of it: the titles stand at the left edge. */
+/** The "i" in the corner of a tile. What it says opens to the left of it: the tile may stand at the right edge. */
 export const Info = ({ title, info }: { readonly title: string; readonly info: CtbFieldInfoText }) => (
-  <CtbFieldInfo label={title} placement="bottom start" {...(typeof info === 'string' ? { meaning: info } : { parts: info })} />
+  <CtbFieldInfo label={title} placement="bottom end" {...(typeof info === 'string' ? { meaning: info } : { parts: info })} />
 );
