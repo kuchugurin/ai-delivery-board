@@ -9,7 +9,7 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
-## Unreleased
+## 0.10.0
 
 **What you need to do**: only if you let agents accept on your word (the pencil in the header of Release). That is gone: move the cards in Verify to
 Release yourself. Boards that had it switched on open as before.
@@ -20,7 +20,6 @@ Release yourself. Boards that had it switched on open as before.
   of `move_card`: the board could not check that you had said it. Quotes on cards accepted earlier stay.
 - **A guide to the harness around your agents.** [Checks that catch a mistake before you do](docs/wiki/en/harness.md): keys, tests, libraries, dangerous
   code, another agent. With ready commands, and a way to see each of them fail.
-
 - **Any time on every sheet of the costs.** 7 days, 30 days, a month, a quarter, half a year, a year or all the time: one switch for My costs, the project,
   Cards and Rework. A month, a quarter, half a year and a year begin with their first day and are compared with the same days of the one before.
 - **What a time means on each sheet.** On Cards stand the cards accepted in it, each at its whole price, and those worked on and not accepted yet. On

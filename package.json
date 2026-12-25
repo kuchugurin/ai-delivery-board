@@ -1,6 +1,6 @@
 {
   "name": "ai-delivery-board",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "A local SDLC board for one person: holds coding agents to your delivery rules and shows what accepted work costs",
   "license": "FSL-1.1-ALv2",
   "keywords": [
