@@ -35,4 +35,6 @@ export interface Caller {
   readonly claim: string | null;
   /** The conversation, when the agent names it by itself. Not the same as a connection: several talks may share one. */
   readonly conversation: string | null;
+  /** The number the client has given to this very call. Claude Code names the same one where it tells what it spent. */
+  readonly call?: string | null;
 }

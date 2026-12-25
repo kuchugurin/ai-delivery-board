@@ -54,9 +54,12 @@ export function touchesIn(text: string): Array<{ tenant: string; card: string }>
  * How agents name a connector tool in their logs: `mcp__kanban__move_card` (Claude Code, Codex), `kanban_move_card`
  * (opencode). A second connector is named after its project: `kanban-shop`. Reading a card is not work on it.
  */
-const TOOL_RE = /(?:^|__)kanban(?:-(.+?))?_{1,2}(?:take_card|leave_card|update_card|move_card|trash_card|prepare_artifacts)$/;
+const WORK = ['take_card', 'leave_card', 'update_card', 'move_card', 'trash_card', 'prepare_artifacts'];
+/** Whether a call of this tool is work on the card it names. */
+export const isWork = (tool: string): boolean => WORK.includes(tool);
+const TOOL_RE = new RegExp(`(?:^|__)kanban(?:-(.+?))?_{1,2}(?:${WORK.join('|')})$`);
 /** The connector of a board on a server: `onmyok-shop`, as the page of the server names it. */
-const SERVER_TOOL_RE = /(?:^|__)onmyok-(.+?)_{1,2}(?:take_card|leave_card|update_card|move_card|trash_card|prepare_artifacts)$/;
+const SERVER_TOOL_RE = new RegExp(`(?:^|__)onmyok-(.+?)_{1,2}(?:${WORK.join('|')})$`);
 
 export function touchOfTool(name: string, input: unknown): { tenant: string; card: string; server?: true } | null {
   const there = SERVER_TOOL_RE.exec(name);

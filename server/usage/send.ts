@@ -19,7 +19,7 @@ import { connectorName, isUnsaid, projectNamed, split } from './attribute.ts';
 import type { AttributedPart, SessionTrace, Touch } from './attribute.ts';
 import { keyOf, readLogs } from './logs.ts';
 import type { SourceReport } from './logs.ts';
-import { digest, markOf } from './mark.ts';
+import { fingerprint, markOf } from './mark.ts';
 import type { UsageSources } from './sources.ts';
 
 /** One hour of one model on one card. */
@@ -125,8 +125,6 @@ const see = (trace: SessionTrace, local: LocalBoards): Seen => ({
   ),
 });
 
-/** Not the session itself: nobody finds the log by it, and the same session is the same everywhere. */
-export const fingerprint = (key: string): string => `${key.split(':', 1)[0]}:${digest(key)}`;
 export const unplacedOf = (days: ReadonlyMap<string, number>): Unplaced[] => [...days].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, tokens]) => ({ day, tokens }));
 const plainPath = (path: string): string => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path));
 

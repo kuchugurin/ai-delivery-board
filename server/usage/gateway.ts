@@ -12,12 +12,11 @@
 // NOTHING TWICE. Claude Code, Codex and opencode tell the gateway their session, by the same name as in their logs. So it gets the same
 // fingerprint here and on the computer, and of the two the server believes the computer, which knows the cards.
 
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { addTokens, TOKEN_KINDS, totalTokens, zeroTokens } from '../../src/domain/economics.ts';
 import type { Billing, HarnessId, Tokens } from '../../src/domain/economics.ts';
-import { digest } from './mark.ts';
-import { SendProblem, fingerprint, unplacedOf } from './send.ts';
+import { digest, fingerprint, printOf } from './mark.ts';
+import { SendProblem, unplacedOf } from './send.ts';
 import type { Link, SentHour, SentSession } from './send.ts';
 
 export interface Gateway {
@@ -115,8 +114,6 @@ function tokensOf(row: LogRow): Tokens {
   return t;
 }
 const PROGRAMS: readonly (readonly [RegExp, HarnessId])[] = [[/^claude-cli\b/i, 'claude-code'], [/^codex/i, 'codex'], [/\bopencode\b/i, 'opencode']];
-/** The address of a person as the server compares it. */
-export const printOf = (email: string): string => createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
 
 /** `null`: it cost nothing, or was answered from the cache of the gateway itself. */
 export function portionOf(row: LogRow): Portion | null {

@@ -7,9 +7,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { firstHour, gatewayAt, placeAll, portionOf, printOf, readGateway, tryGateway } from '../server/usage/gateway';
+import { firstHour, gatewayAt, placeAll, portionOf, readGateway, tryGateway } from '../server/usage/gateway';
 import type { Gateway, Portion } from '../server/usage/gateway';
-import { fingerprint } from '../server/usage/send';
+import { fingerprint, printOf } from '../server/usage/mark';
 
 const NOW = Date.parse('2026-12-24T17:40:00Z');
 const row = (more: object = {}, meta: object = {}) => ({

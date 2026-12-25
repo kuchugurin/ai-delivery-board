@@ -107,6 +107,12 @@ function codexTurn(params: Json): { session: string | null; model: string | null
   return { session: said('session_id'), model: said('model') };
 }
 
+/** Claude Code numbers every call of a tool; its telemetry has the same number as `tool_use_id`. */
+const callOf = (params: Json): string | null => {
+  const said = isObj(params._meta) ? params._meta['claudecode/toolUseId'] : undefined;
+  return typeof said === 'string' ? identity(said) : null;
+};
+
 async function toolCall({ run, req, params }: Call, client: { name: string | null; session: string | null }): Promise<Json> {
   if (typeof params.name !== 'string') throw new McpError(CODE.params, 'name must be a string', 400);
   if (params.arguments !== undefined && !isObj(params.arguments)) throw new McpError(CODE.params, 'arguments must be an object', 400);
@@ -118,7 +124,7 @@ async function toolCall({ run, req, params }: Call, client: { name: string | nul
   const agent = { name: own.name ?? client.name, model: turn.model ?? (typeof args.model === 'string' ? identity(args.model) : null) ?? own.model, session: conversation ?? client.session };
   // The session of a connection is not a conversation: one opencode window holds several talks over one connection.
   const claim = typeof args.claim === 'string' ? identity(args.claim) : null;
-  const answer = await run({ agent, claim, conversation }, params.name, args);
+  const answer = await run({ agent, claim, conversation, call: callOf(params) }, params.name, args);
   if (!answer) throw new McpError(CODE.params, `Unknown tool: ${params.name}`, 200);
   return { content: [{ type: 'text', text: answer.text }], isError: answer.isError };
 }
