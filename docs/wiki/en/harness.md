@@ -1,8 +1,19 @@
 # The harness around your agents
 
-The board keeps order: without criteria, without a check and without your OK, no work gets through. But it does not read code. A harness
-is the checks around an agent: they catch a mistake before it reaches you. Together they make an **AI SPDLC**, a Secure Product
-Development Life Cycle with AI agents, from idea to release.
+The board works without it: tasks, acceptance and costs depend on nothing here. But the board does not read code. If your agents write
+something people will use, put checks around them: they catch a mistake before it reaches you. That is a harness.
+
+Secure development of a digital product is shared work of those who answer for the product, for security and for IT. With AI agents this way
+of working is called an **AI SPDLC**, a Secure Product Development Life Cycle. The board and the harness do not replace it, but they give all
+three one card:
+
+| Who | What they ask | What they look at on the card |
+|---|---|---|
+| CPO, product | What has to come out | Acceptance criteria and the result of each |
+| CISO, security | What can go wrong | Data class, risks, criteria with the checks |
+| CIO, IT | Who did it, and for how much | Agents, cost, forecast, rework |
+
+In a small team this is one person with three questions.
 
 ## What it is made of
 
