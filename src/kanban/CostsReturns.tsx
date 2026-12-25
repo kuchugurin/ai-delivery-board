@@ -37,8 +37,8 @@ const BACK = paintOf(4);
 export const whatIsReturn = () => [
   { term: t('A return', 'Возврат'), text: t('A card was sent back to be redone: from Verify, or after it had been accepted.', 'Карточку отправили обратно на доработку: из Verify или уже после приёмки.') },
   { term: t('Its price', 'Его цена'), text: t('All the agents have spent on the card from the return until the next one.', 'Всё, что агенты потратили на карточку после возврата и до следующего.') },
-  { term: t('For a time', 'За период'), text: t('Returns made in it, each with all it has cost since, and cards that came to Verify for the first time.', 'Возвраты за это время, каждый со всем, что он с тех пор стоил, и карточки, которые впервые дошли до Verify.') },
-  { term: t('At the first try', 'С первого раза'), text: t('The card has reached Verify and was never sent back.', 'Карточка дошла до Verify, и её ни разу не вернули.') },
+  { term: t('For a time', 'За период'), text: t('Returns made in it, each with all it has cost since, and cards accepted or sent back for the first time.', 'Возвраты за это время, каждый со всем, что он с тех пор стоил, и карточки, которые впервые приняли или вернули.') },
+  { term: t('At the first try', 'С первого раза'), text: t('The card is accepted and was never sent back. One that still waits in Verify is not counted.', 'Карточку приняли и ни разу не возвращали. Та, что ещё ждёт в Verify, не считается.') },
 ];
 
 const TOP = ['clean', 'returns', 'usd', 'each', 'tokens'] as const;
@@ -46,7 +46,7 @@ type Top = (typeof TOP)[number];
 
 /** Each number on top, of all the time or of one column. */
 function said(id: Top, x: ReworkSum): string {
-  if (id === 'clean') return x.checked < ENOUGH ? '-' : percent(x.clean, x.checked) || '0%';
+  if (id === 'clean') return x.decided < ENOUGH ? '-' : percent(x.clean, x.decided) || '0%';
   if (id === 'returns') return String(x.returns);
   // The work after a return is not in the ledger yet.
   if (x.tokens === 0) return '-';
@@ -64,17 +64,17 @@ interface CostsReturnsProps {
 export function CostsReturns({ report, time, sheet }: CostsReturnsProps) {
   const { board, filter, openCardRef, saidIn } = useKanban();
   const whole = useMemo(() => (board === null ? null : returnsPicture(board)), [board]);
-  // Counted from the returns and the first checks of this time; a return keeps all that it has cost.
+  // Counted from the returns and the first decisions of this time; a return keeps all that it has cost.
   const picture = useMemo(() => (whole && time ? returnsWithin(whole, time) : whole), [whole, time]);
   const sections = useMemo(() => insightsOf(report, '').sections.map((s) => s.section), [report]);
   const [at, setAt] = useState<number | null>(null);
   const [top, setTop] = useState<Top>('clean');
   if (board === null || whole === null || picture === null) return null;
-  if (whole.checked === 0 && whole.list.length === 0) {
+  if (whole.decided === 0 && whole.list.length === 0) {
     return (
       <CtbEmptyState
         icon="undo"
-        title={t('Nothing was checked yet', 'Проверять было нечего')}
+        title={t('Nothing was accepted or sent back yet', 'Пока ничего не приняли и не вернули')}
         description={t(
           'A return is a card sent back from Verify to be redone. Here you will see how many cards pass at the first try, why the others came back and what that has cost.',
           'Возврат - это когда карточку из Verify отправляют обратно на доработку. Здесь будет видно, сколько карточек проходит с первого раза, почему вернулись остальные и сколько это стоило.',
@@ -92,7 +92,7 @@ export function CostsReturns({ report, time, sheet }: CostsReturnsProps) {
     const of = (now: number, was: number) => (before === null ? { words: '' } : changeSaid(now, was, ago));
     const each = (x: ReworkSum) => (x.returns === 0 ? 0 : x.usd / x.returns);
     // Two shares are named, not divided: "20% more" of a share says nothing.
-    const was = before === null || before.checked < ENOUGH ? '' : percent(before.clean, before.checked) || '0%';
+    const was = before === null || before.decided < ENOUGH ? '' : percent(before.clean, before.decided) || '0%';
     return {
       clean: was === '' ? { words: '' } : { note: t(`was ${was}`, `было ${was}`), words: t(`It was ${was} ${ago}`, `Было ${was} ${ago}`) },
       returns: of(total.returns, before?.returns ?? 0),
@@ -105,8 +105,8 @@ export function CostsReturns({ report, time, sheet }: CostsReturnsProps) {
   const titles: Readonly<Record<Top, { readonly title: string; readonly hint: string; readonly note?: string }>> = {
     clean: {
       title: t('At the first try', 'С первого раза'),
-      note: t(`${total.clean} of ${total.checked} checked`, `${total.clean} из ${total.checked} проверенных`),
-      hint: t(`Reached Verify and were never sent back: ${total.clean} of ${cards(total.checked)}. Of fewer than ${ENOUGH} the share is not counted`, `Дошли до Verify, и их ни разу не вернули: ${total.clean} из ${total.checked}. Если карточек меньше ${ENOUGH}, доля не считается`),
+      note: t(`${total.clean} of ${total.decided} reviewed`, `${total.clean} из ${total.decided} рассмотренных`),
+      hint: t(`Accepted and never sent back: ${total.clean} of ${cards(total.decided)} that were accepted or sent back. Of fewer than ${ENOUGH} the share is not counted`, `Приняты и ни разу не возвращались: ${total.clean} из ${total.decided}, которые приняли или вернули. Если карточек меньше ${ENOUGH}, доля не считается`),
     },
     returns: { title: t('Sent back', 'Возвратов'), hint: t(`${returnsSaid(total.returns)} of ${cards(picture.cards)}`, `Всего ${returnsSaid(total.returns)}, вернулись ${cards(picture.cards)}`) },
     usd: {
@@ -121,11 +121,11 @@ export function CostsReturns({ report, time, sheet }: CostsReturnsProps) {
   const cut: ChartCut =
     top === 'clean'
       ? {
-          id: 'checks',
+          id: 'decisions',
           title: '',
           series: [
             { id: 'clean', title: t('At the first try', 'С первого раза'), paint: FATE.accepted.paint, values: buckets.map((b) => b.clean) },
-            { id: 'back', title: t('Were sent back', 'Возвращали'), paint: BACK, values: buckets.map((b) => b.checked - b.clean) },
+            { id: 'back', title: t('Were sent back', 'Возвращали'), paint: BACK, values: buckets.map((b) => b.decided - b.clean) },
           ],
         }
       : one(titles[top].title, (x) => (top === 'returns' ? x.returns : top === 'tokens' ? x.tokens : top === 'usd' ? x.usd : x.returns === 0 ? 0 : x.usd / x.returns));
@@ -147,7 +147,7 @@ export function CostsReturns({ report, time, sheet }: CostsReturnsProps) {
               value: said(id, total),
               ...((note) => (note ? { note } : {}))(changes[id].note ?? titles[id].note),
               // One day has too few cards for a share.
-              on: (n) => ((b) => (b === undefined ? '-' : id === 'clean' ? t(`${b.clean} of ${b.checked}`, `${b.clean} из ${b.checked}`) : said(id, b)))(buckets[n]),
+              on: (n) => ((b) => (b === undefined ? '-' : id === 'clean' ? t(`${b.clean} of ${b.decided}`, `${b.clean} из ${b.decided}`) : said(id, b)))(buckets[n]),
             })),
             metric: top,
             onMetric: (id) => setTop(id as Top),
@@ -187,7 +187,7 @@ export function CostsReturns({ report, time, sheet }: CostsReturnsProps) {
 /** Whether a card that was sent back costs more than one that passed at once. */
 function compared(report: EconomicsReport, picture: ReturnsPicture): Widget {
   const { back } = picture;
-  const reached = report.cards.filter((c) => picture.checks.has(c.id));
+  const decided = report.cards.filter((c) => picture.decisions.has(c.id));
   const line = (id: string, title: string, paint: string, icon: 'check' | 'undo', list: readonly CardEconomics[]): TableLine => {
     const p = pricesOf(list);
     return { id, title, lead: <Badge icon={icon} paint={paint} />, values: { cards: list.length, mean: p.mean, tokens: p.tokens }, size: p.mean ?? 0, paint, hint: `${title}: ${cards(list.length)}` };
@@ -195,11 +195,11 @@ function compared(report: EconomicsReport, picture: ReturnsPicture): Widget {
   return table({
     id: 'compare',
     title: t('A card costs', 'Цена карточки'),
-    head: t('Reached Verify', 'Дошли до Verify'),
+    head: t('Decision', 'Решение'),
     by: 'mean',
     lines: [
-      line('clean', t('At the first try', 'С первого раза'), FATE.accepted.paint, 'check', reached.filter((c) => !back.has(c.id))),
-      line('back', t('Sent back', 'Возвращали'), BACK, 'undo', reached.filter((c) => back.has(c.id))),
+      line('clean', t('At the first try', 'С первого раза'), FATE.accepted.paint, 'check', decided.filter((c) => !back.has(c.id))),
+      line('back', t('Sent back', 'Возвращали'), BACK, 'undo', decided.filter((c) => back.has(c.id))),
     ],
     columns: [
       { id: 'cards', title: t('Cards', 'Карточек'), wide: 62, say: String, rank: 1 },
@@ -258,7 +258,7 @@ function where(report: EconomicsReport, picture: ReturnsPicture, byId: ReadonlyM
   const back = new Set(picture.list.map((x) => x.card.id));
   const group = (id: string, title: string, head: string, idOf: (c: CardEconomics) => string, faceOf: (id: string) => Face): Widget => {
     const all = new Map<string, Set<string>>();
-    for (const card of new Set([...picture.checks.keys(), ...back])) {
+    for (const card of new Set([...picture.decisions.keys(), ...back])) {
       const c = byId.get(card);
       if (c) all.set(idOf(c), (all.get(idOf(c)) ?? new Set()).add(card));
     }
@@ -282,7 +282,7 @@ function where(report: EconomicsReport, picture: ReturnsPicture, byId: ReadonlyM
         };
       }),
       columns: [
-        { id: 'cards', title: t('Checked', 'Проверено'), wide: 70, say: String, adds: true, rank: 1, hint: t('Cards that have reached Verify', 'Карточки, дошедшие до Verify') },
+        { id: 'cards', title: t('Reviewed', 'Рассмотрено'), wide: 84, say: String, adds: true, rank: 1, hint: t('Cards that were accepted or sent back', 'Карточки, которые приняли или вернули') },
         { id: 'back', title: t('Sent back', 'Вернули'), wide: 62, say: String, adds: true },
         { id: 'share', title: t('Share', 'Доля'), wide: 46, say: (n) => `${Math.round(n * 100)}%`, rank: 2, hint: t(`Of fewer than ${ENOUGH} cards it is not counted`, `Если карточек меньше ${ENOUGH}, не считается`) },
         { id: 'usd', title: t('Rework', 'Переделка'), wide: 74, say: price, adds: true, rank: 3 },

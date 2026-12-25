@@ -24,6 +24,10 @@ There are no roles: whoever has signed in on the page is the human.
 
 ## A daily routine
 
+Begin with the button **Waiting for you** beside the tabs: it says how many cards and questions wait for your decision. Its list keeps apart what can be
+accepted now, what does not meet all its criteria yet, and the questions of agents. A press on a line opens the card. When nothing waits for you, there is no
+button.
+
 1. **Questions.** A question mark on a card: an agent has come to a choice that is yours. Open the card, choose an option or write your
    own answer, then tell the agent in the chat that you have answered. **Filter**, "Waiting for your answer", shows all such cards. What
    you decided stays in the card under **Decided**.
@@ -33,10 +37,11 @@ There are no roles: whoever has signed in on the page is the human.
 3. **The report**, on a big or sensitive card: what was done and why, what the review found, what can go wrong with the data. Are the findings
    closed? If nobody has read the code, ask another agent to.
 4. **Accept.** Under each criterion stands what the check showed and who made it; red means it does not hold. Read the row **Agent decided**:
-   would you have chosen the same? Check the criteria and drag the card to Release.
+   would you have chosen the same? Check the criteria and press **Accept** at the top of the window. While something is
+   not met the button is locked, and what is missing stands beside it.
 5. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
-6. **Not accepted?** Drag it back to Build. The board asks what has to be redone; the agent reads your answer in the card and
+6. **Not accepted?** Press **Send back**: the card goes to where it was handed over from, usually Build. The board asks what has to be redone; the agent reads your answer in the card and
    in the journal. All answers together are in Costs, **Rework**, with what each return has cost: the same reason twice is a rule you have
    not written down.
 7. **What's new.** The number on the tab counts the cards agents have touched since you last looked. Open **Refusals**: if they

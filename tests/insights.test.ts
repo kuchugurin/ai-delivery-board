@@ -157,33 +157,36 @@ describe('what was sent back', () => {
     b.trash.push({ ...gone, shelf: { at: NOW, from: 'build', reason: 'no' } });
     const p = returnsPicture(b);
     expect(p.list.map((x) => [x.card.id, x.nth, x.move.reason])).toEqual([['K-001', 2, 'No test'], ['K-002', 1, 'Wrong total'], ['K-001', 1, undefined]]);
-    expect([p.cards, p.checked]).toEqual([2, 3]);
+    // The third one waits for a decision again.
+    expect([p.cards, p.decided]).toEqual([2, 2]);
   });
 
   it('a return costs what was spent after it, until the next one, and stands on its own day', () => {
     const b = emptyBoard();
-    const [twice, once, clean] = [add(b, 'build'), add(b, 'release', '', 'small', '2026-11-09T12:00:00+03:00'), add(b, 'verify')];
+    const [twice, once, clean, waits] = [add(b, 'build'), add(b, 'release', '', 'small', '2026-11-09T12:00:00+03:00'), add(b, 'release', '', 'small', '2026-11-07T12:00:00+03:00'), add(b, 'verify')];
     const move = (day: string, from: StageId, to: StageId) => ({ at: `2026-11-${day}T12:00:00+03:00`, from, to });
     twice.history = [move('03', 'build', 'verify'), move('04', 'verify', 'build'), move('05', 'build', 'verify'), move('06', 'verify', 'build')];
     once.history = [move('06', 'build', 'verify'), move('07', 'verify', 'build'), move('08', 'build', 'verify'), move('09', 'verify', 'release')];
-    clean.history = [move('06', 'build', 'verify')];
+    clean.history = [move('06', 'build', 'verify'), move('07', 'verify', 'release')];
+    // In Verify and never sent back, but nobody has said yet that it is good.
+    waits.history = [move('06', 'build', 'verify')];
     const after = (card: string, usd: number, returned: number) => {
       const s = session(card, usd);
       return { ...s, key: `${s.key}-${returned}`, parts: s.parts.map((p) => ({ ...p, returned })) };
     };
     const l = ledger(session(twice.id, 10), after(twice.id, 3, 1), after(twice.id, 4, 2), session(once.id, 20), after(once.id, 5, 1), session(clean.id, 7));
     const report = economicsReport('shop', b, l, CONFIG);
-    expect(report.cards.map((c) => [c.actual.api_usd, c.redone.map((x) => x.api_usd)])).toEqual([[17, [3, 4]], [25, [5]], [7, []]]);
+    expect(report.cards.map((c) => [c.actual.api_usd, c.redone.map((x) => x.api_usd)])).toEqual([[17, [3, 4]], [25, [5]], [7, []], [0, []]]);
     const { step, total, buckets } = reworkOf(report, returnsPicture(b));
-    expect([step, total]).toEqual(['day', { checked: 3, clean: 1, returns: 3, usd: 12, tokens: 12e6 }]);
-    expect(buckets.filter((x) => x.checked + x.returns > 0).map((x) => [x.start.slice(8), x.checked, x.clean, x.returns, x.usd])).toEqual([['03', 1, 0, 0, 0], ['04', 0, 0, 1, 3], ['06', 2, 1, 1, 4], ['07', 0, 0, 1, 5]]);
-    expect(reworkOf(report, returnsPicture(b), (id) => id === once.id).total).toEqual({ checked: 1, clean: 0, returns: 1, usd: 5, tokens: 5e6 });
+    expect([step, total]).toEqual(['day', { decided: 3, clean: 1, returns: 3, usd: 12, tokens: 12e6 }]);
+    expect(buckets.filter((x) => x.decided + x.returns > 0).map((x) => [x.start.slice(8), x.decided, x.clean, x.returns, x.usd])).toEqual([['04', 1, 0, 1, 3], ['06', 0, 0, 1, 4], ['07', 2, 1, 1, 5]]);
+    expect(reworkOf(report, returnsPicture(b), (id) => id === once.id).total).toEqual({ decided: 1, clean: 0, returns: 1, usd: 5, tokens: 5e6 });
   });
 
-  it('nothing was checked: there is no time and no share, and not an error', () => {
+  it('nothing was decided: there is no time and no share, and not an error', () => {
     const b = emptyBoard();
     add(b, 'build');
-    expect(reworkOf(economicsReport('shop', b, ledger(), CONFIG), returnsPicture(b))).toEqual({ step: 'day', total: { checked: 0, clean: 0, returns: 0, usd: 0, tokens: 0 }, buckets: [] });
+    expect(reworkOf(economicsReport('shop', b, ledger(), CONFIG), returnsPicture(b))).toEqual({ step: 'day', total: { decided: 0, clean: 0, returns: 0, usd: 0, tokens: 0 }, buckets: [] });
   });
 });
 
@@ -355,15 +358,15 @@ describe('only one time', () => {
 
   it('a card that was ever sent back has not passed at the first try, in no time', () => {
     const b = emptyBoard();
-    const [sent, clean] = [add(b, 'build'), add(b, 'verify')];
+    const [sent, clean] = [add(b, 'build'), add(b, 'release')];
     const move = (day: string, from: StageId, to: StageId) => ({ at: `2026-${day}T12:00:00+03:00`, from, to });
-    sent.history = [move('10-30', 'build', 'verify'), move('11-04', 'verify', 'build')];
-    clean.history = [move('11-06', 'build', 'verify')];
+    sent.history = [move('10-29', 'build', 'verify'), move('10-30', 'verify', 'release'), move('11-04', 'release', 'build')];
+    clean.history = [move('11-05', 'build', 'verify'), move('11-06', 'verify', 'release')];
     const report = economicsReport('shop', b, ledger(session(sent.id, 10)), CONFIG);
     const picture = returnsPicture(b);
-    expect(reworkOf(report, picture, undefined, NOVEMBER).total).toMatchObject({ checked: 1, clean: 1, returns: 1 });
-    expect(reworkOf(report, picture, undefined, { from: '2026-10-01', to: '2026-10-31' }).total).toMatchObject({ checked: 1, clean: 0, returns: 0 });
-    expect(returnsWithin(picture, NOVEMBER)).toMatchObject({ cards: 1, checked: 1 });
+    expect(reworkOf(report, picture, undefined, NOVEMBER).total).toMatchObject({ decided: 1, clean: 1, returns: 1 });
+    expect(reworkOf(report, picture, undefined, { from: '2026-10-01', to: '2026-10-31' }).total).toMatchObject({ decided: 1, clean: 0, returns: 0 });
+    expect(returnsWithin(picture, NOVEMBER)).toMatchObject({ cards: 1, decided: 1 });
     expect(reworkOf(report, picture, undefined, NOVEMBER).buckets).toHaveLength(30);
   });
 });

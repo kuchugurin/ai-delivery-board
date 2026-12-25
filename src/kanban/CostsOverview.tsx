@@ -203,16 +203,16 @@ function kindsOf({ now, kinds }: Insights, measure: Measure): TableLine[] {
 }
 
 function returnsOf(report: EconomicsReport, picture: ReturnsPicture): TableLine[] {
-  if (picture.checked === 0) return [];
-  const reached = report.cards.filter((c) => picture.checks.has(c.id));
-  const clean = [...picture.checks.keys()].filter((id) => !picture.back.has(id)).length;
-  const line = (id: string, icon: 'check' | 'undo', paint: string, title: string, cards: number, list: typeof reached): TableLine => {
+  if (picture.decided === 0) return [];
+  const decided = report.cards.filter((c) => picture.decisions.has(c.id));
+  const clean = [...picture.decisions.keys()].filter((id) => !picture.back.has(id)).length;
+  const line = (id: string, icon: 'check' | 'undo', paint: string, title: string, cards: number, list: typeof decided): TableLine => {
     const { usd } = addUp(list.map((c) => spentOf(c.actual)));
-    return { id, lead: <Badge icon={icon} paint={paint} />, title, values: { cards, usd, share: picture.checked < ENOUGH ? '' : percent(cards, picture.checked) }, size: cards, paint, hint: t(`of ${picture.checked} that reached Verify`, `из ${picture.checked}, дошедших до Verify`) };
+    return { id, lead: <Badge icon={icon} paint={paint} />, title, values: { cards, usd, share: picture.decided < ENOUGH ? '' : percent(cards, picture.decided) }, size: cards, paint, hint: t(`of ${picture.decided} that were accepted or sent back`, `из ${picture.decided}, которые приняли или вернули`) };
   };
   return [
-    line('clean', 'check', FATE.accepted.paint, t('At the first try', 'С первого раза'), clean, reached.filter((c) => !picture.back.has(c.id))),
-    line('returned', 'undo', paintOf(4), t('Sent back', 'Возвращали'), picture.checked - clean, reached.filter((c) => picture.back.has(c.id))),
+    line('clean', 'check', FATE.accepted.paint, t('At the first try', 'С первого раза'), clean, decided.filter((c) => !picture.back.has(c.id))),
+    line('returned', 'undo', paintOf(4), t('Sent back', 'Возвращали'), picture.decided - clean, decided.filter((c) => picture.back.has(c.id))),
   ];
 }
 
@@ -309,11 +309,11 @@ export function CostsOverview({ report, time, agent, sheet, onPick }: CostsOverv
             id: 'returns',
             title: t('Rework', 'Переделки'),
             info: <Info title={t('Rework', 'Переделки')} info={whatIsReturn()} />,
-            head: t('Reached Verify', 'Дошли до Verify'),
+            head: t('Decision', 'Решение'),
             columns: [cards, usd, share],
             by: 'cards',
             lines: returnsOf(report, returns),
-            empty: time ? t('No card has reached Verify for the first time in this time.', 'За это время до Verify не дошла ни одна новая карточка.') : t('No card has reached Verify yet.', 'До Verify ещё не дошла ни одна карточка.'),
+            empty: time ? t('No card was accepted or sent back for the first time in this time.', 'За это время не приняли и не вернули ни одной новой карточки.') : t('No card was accepted or sent back yet.', 'Пока не приняли и не вернули ни одной карточки.'),
           }),
           table({ id: 'tasks', title: t('Tasks', 'Задачи'), head: t('Task', 'Задача'), columns: taskColumns(i.sections.some((s) => s.section !== '')), by, lines: tasksOf(report, i, by, openCardRef) }),
           table({ id: 'sections', title: t('Sections', 'Разделы'), head: t('Section', 'Раздел'), columns: [usd, { id: 'ahead', title: t('Ahead', 'Впереди'), wide: 62, say: formatUsdAbout, adds: true }, cards, tokens, subscription, api], by, lines: sectionsOf(i, topics, by) }),

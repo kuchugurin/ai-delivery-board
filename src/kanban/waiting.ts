@@ -1,0 +1,32 @@
+// What waits for the person: work to accept or send back, and questions of agents. One count for the button over the board and for its list.
+import { STAGES, criteriaDone, openQuestions } from '../domain/board';
+import type { Card, Criterion, Question, StageId } from '../domain/board';
+import type { Abilities } from './abilities';
+
+export interface Waiting {
+  /** In Verify, with every criterion met: one press from being accepted. */
+  readonly ready: readonly Card[];
+  /** In Verify, with something not met or not checked. */
+  readonly unmet: readonly Card[];
+  readonly questions: ReadonlyArray<{ readonly card: Card; readonly question: Question }>;
+  readonly total: number;
+}
+
+/** Whoever only looks at the board decides nothing on it, and whoever does not accept work is not told that it waits for them. */
+export function waitingFor(cards: readonly Card[], can: Pick<Abilities, 'write' | 'lead'>): Waiting {
+  const verify = can.write && can.lead ? cards.filter((c) => c.stage === 'verify') : [];
+  const ready = verify.filter(criteriaDone);
+  const unmet = verify.filter((c) => !criteriaDone(c));
+  const questions = can.write ? cards.flatMap((card) => openQuestions(card).map((question) => ({ card, question }))) : [];
+  return { ready, unmet, questions, total: verify.length + questions.length };
+}
+
+/** The criteria that keep a card from being accepted: what does not hold first, then what nobody has checked. */
+export const unmetOf = (card: Pick<Card, 'criteria'>): Criterion[] => [...card.criteria.filter((c) => !c.done && c.failed), ...card.criteria.filter((c) => !c.done && !c.failed)];
+
+/** Where work goes when it is sent back: to where it was handed over from. A card that came past Plan and Build goes to Build, where work is done. */
+export function returnStage(card: Pick<Card, 'history'>): StageId {
+  const from = card.history.filter((h) => h.to === 'verify').at(-1)?.from;
+  const at = (id: string | undefined) => STAGES.findIndex((s) => s.id === id);
+  return at(from) >= at('plan') && at(from) < at('verify') ? (from as StageId) : 'build';
+}

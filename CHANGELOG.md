@@ -9,6 +9,20 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## Unreleased
+
+**What is new**
+
+- **Accept and Send back are buttons.** They stand at the top of a card in Verify, with what keeps it from being accepted: the first criterion that is not met,
+  in its own words. The list of stages and dragging work as before.
+- **What waits for you is one press away from any tab.** The button "Waiting for you" beside the tabs counts the cards to accept and the questions of agents.
+  Its list keeps what can be accepted now apart from what cannot. When nothing waits, there is no button.
+
+**What is fixed**
+
+- **"At the first try" counts only what you have decided on.** Cards that still waited in Verify were counted as passed: "7 of 7" could stand there with three
+  accepted. Now a card counts from the day you accept it or send it back.
+
 ## 0.10.0
 
 **What you need to do**: only if you let agents accept on your word (the pencil in the header of Release). That is gone: move the cards in Verify to

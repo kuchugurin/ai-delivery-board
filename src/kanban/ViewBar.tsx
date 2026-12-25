@@ -8,6 +8,7 @@ import { CardsFileButton } from './CardsFile';
 import { ColoursPopover } from './ColoursPopover';
 import { FilterPopover } from './FilterPopover';
 import { useKanban } from './KanbanProvider';
+import { WaitingPopover } from './WaitingPopover';
 import { EMPTY_FILTER, FACTS, GROUPS, conditionsOf, filterIsActive } from './view';
 import type { GroupBy } from './view';
 import { ZOOM_MAX, ZOOM_MIN } from './useZoom';
@@ -20,6 +21,7 @@ export function ViewBar({ zoom, onExcel }: { readonly zoom: Zoom; readonly onExc
   const all = board?.cards.length ?? 0;
   return (
     <FloatingToolbar label={t('Tools', 'Инструменты')} quiet className={styles.viewBar}>
+      <WaitingPopover />
       {cards && filterIsActive(filter) ? (
         <span className={styles.viewShown} data-kanban-shown="">
           {t(`${visibleCards.length} of ${all}`, `${visibleCards.length} из ${all}`)}

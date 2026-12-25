@@ -17,6 +17,7 @@ import { inStage } from './age';
 import { CheckerRow } from './CheckerRow';
 import { CardForm } from './CardForm';
 import { CommitBlock } from './CommitBlock';
+import { DecisionBar } from './DecisionBar';
 import { EconomicsBlock } from './EconomicsBlock';
 import { HandOverBlock } from './HandOverBlock';
 import { PANEL_MAX, PANEL_MIN, PANEL_WIDTH, centred, inside, widthOf } from './geometry';
@@ -240,6 +241,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
       <header className={styles.viewHead}>
         <h2 className={styles.viewTitle}>{card.title}</h2>
         <QuestionBlock card={card} />
+        <DecisionBar card={card} board={board} onAnswer={report} />
 
         {/* The facts, in the order of the form: where the work is and what is next, then the short ones in pairs, then its links. */}
         <table className={`${styles.grid} ${styles.sheet}`} aria-label={t('Card', 'Карточка')}>
