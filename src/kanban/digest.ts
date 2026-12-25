@@ -105,6 +105,9 @@ export function tally(entries: readonly ActivityEntry[], seen: number): Tally {
   return { byAgents: cards.agents.size, handedOver: cards.verify.size, asked, accepted: cards.release.size, refused };
 }
 
+/** What can be said about the log: its chain is whole, it breaks somewhere, or it has none, as on a server, and nothing is said. */
+export const chainOf = ({ broken_at }: { readonly broken_at?: number | null }): 'whole' | 'broken' | 'none' => (broken_at === undefined ? 'none' : broken_at === null ? 'whole' : 'broken');
+
 /** Why a rule said no, in words. The log keeps only the code. */
 export function refusalWords(code: string): string {
   const words: Record<string, string> = {
@@ -158,8 +161,8 @@ function humanRule(action: string): RuleHint {
       return {
         term: t('Who accepts work', 'Кто принимает работу'),
         text: t(
-          'You can change it: the pencil in the header of Release. Agents may then accept on your word. Taking accepted work back stays with a human.',
-          'Меняется: карандаш в шапке Release. Можно разрешить агентам принимать по вашему слову. Вернуть принятое может только человек.',
+          'Always on: you move the card to Release yourself. Nothing said in a chat does it for you, and accepted work is taken back only by you.',
+          'Не отключается: в Release карточку переводите вы сами. Слова в чате этого не заменяют, и вернуть принятое можете только вы.',
         ),
       };
     case 'update':
@@ -185,10 +188,6 @@ function humanRule(action: string): RuleHint {
 export function ruleHints(code: string, actions: readonly string[]): RuleHint[] {
   const order = { term: t('Order of the stages', 'Порядок стадий'), text: t('Always on: it is the same for every card.', 'Не отключается: он один для всех карточек.') };
   const hints: Record<string, RuleHint> = {
-    word_required: {
-      term: t('Who accepts work', 'Кто принимает работу'),
-      text: t('Here an agent accepts only with a quote of your words. You can change it: the pencil in the header of Release.', 'Здесь агент принимает, только если процитирует вас. Меняется: карандаш в шапке Release.'),
-    },
     wip_limit: { term: t('Limit of the column', 'Лимит колонки'), text: t('You can change it: the pencil in the header of Plan or Build.', 'Меняется: карандаш в шапке Plan или Build.') },
     other_agent_required: { term: t('Who checks', 'Кто проверяет'), text: t('You can change it in the card: "Who checks" under the criteria.', 'Меняется в карточке: "Кто проверяет" под критериями.') },
     report_required: {

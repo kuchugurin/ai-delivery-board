@@ -9,8 +9,7 @@
 //     with sensitive data with its risks. A human is never held up by a report an agent owes;
 //   - ACCEPTANCE IS A HUMAN ACT: Release, Retro, the archive, deletion and WIP limits are closed to agents, and so is
 //     loosening a card (a lower data class or track, rewritten criteria once the work has started);
-//   - a human may let agents carry their word (`accept_by: 'word'`): then an agent moves Verify → Release by quoting what
-//     the human said, and the quote stays on the card;
+//     No setting opens this to an agent, and what the human said in a chat does not either: the board could not check it;
 //   - a card id (K-001, K-002, ...) is never reused, not even after deletion: docs/pdlc/<id>/ may refer to it;
 //   - only accepted work goes to the archive; the trash needs a one-line reason. A card moves whole and is never in two
 //     places at once;
@@ -47,16 +46,6 @@ export type WipStage = (typeof WIP_STAGES)[number];
 export const DEFAULT_WIP: Readonly<Record<WipStage, number>> = { plan: 3, build: 3 };
 export const isWipStage = (s: string): s is WipStage => (WIP_STAGES as readonly string[]).includes(s);
 
-/**
- * How work is accepted: by a human's hand on the board page, or also by an agent that quotes the human's word. Only a
- * human switches it; a board without the field accepts by hand.
- */
-export const ACCEPT_MODES = [
-  { id: 'page', get title() { return t('By hand on this page', 'Рукой на этой странице'); } },
-  { id: 'word', get title() { return t('Also by an agent, on my word', 'Ещё и агент, по моему слову'); } },
-] as const;
-export type AcceptMode = (typeof ACCEPT_MODES)[number]['id'];
-
 /** Accepted work: only from here does a card go to the archive or get committed from the board. */
 export const ACCEPTED_STAGES: readonly StageId[] = ['release', 'retro'];
 
@@ -91,7 +80,7 @@ export const shelfWord = (id: ShelfId): string => SHELVES.find((s) => s.id === i
 export const LIMITS = {
   title: 200,
   criterion: 300,
-  /** What was got on a criterion: "287 of 287". The rest belongs to the record and the documents. */
+  /** What was got on a criterion: "40 of 40". The rest belongs to the record and the documents. */
   result: 300,
   criteria: 50,
   /** Cards that come from a file at once. */
@@ -103,7 +92,7 @@ export const LIMITS = {
   newSection: 40,
   record: 50_000,
   reason: 200,
-  /** What the human said when they accepted the work, quoted by an agent. */
+  /** What the human answered to a question. */
   word: 500,
   /** Each part of the report of a hand-over. Short on purpose: it is read before accepting, and every word costs tokens. */
   report: 600,
@@ -140,7 +129,7 @@ export interface Criterion {
   done: boolean;
   /** Checked, and it does not hold. An open criterion without this mark has not been checked. */
   failed?: true;
-  /** What was got, in one line: "287 of 287", "7 of 287"; for one that is not checked, why. */
+  /** What was got, in one line: "40 of 40", "38 of 40"; for one that is not checked, why. */
   result?: string;
   check_by?: CheckerId;
   /** Who gave the mark and the result: the name of the agent, empty if it gave none; `null` is a human. Set by the board. */
@@ -305,8 +294,6 @@ export interface Board {
   next_number: number;
   next_journal: number;
   wip: Record<WipStage, number>;
-  /** Optional: absent means `page`. */
-  accept_by?: AcceptMode;
   /** The order within a stage is the order in this list. */
   cards: Card[];
   /** Newest first. */
@@ -365,8 +352,6 @@ export const REPORT_PARTS = ['solution', 'review', 'risks'] as const;
 /** What the rules need to know besides the board: who is asking and what they say along with it. */
 export interface Gate {
   readonly actor: Actor;
-  /** The human's words an agent quotes to accept the work. Counts only on a board with `accept_by: 'word'`. */
-  readonly word?: unknown;
   /** Why the card goes back, one line. Asked for by a return and by nothing else. */
   readonly reason?: unknown;
   /** What the agent decided without the human. Asked for by a hand-over and by nothing else. */
@@ -460,6 +445,8 @@ export function isValidDate(s: string): boolean {
  * its cards in it. The next write saves the current schema. Nothing from the old file is lost.
  */
 export function upgradeBoard(raw: unknown): unknown {
+  // Until 0.10.0 a project could let agents accept on the word of a human. Nobody but a human does now, whatever its file says.
+  if (isObj(raw) && 'accept_by' in raw) return upgradeBoard(Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'accept_by')));
   if (isObj(raw) && raw.schema === 2) return { ...raw, schema: SCHEMA };
   if (!isObj(raw) || raw.schema !== 1 || !Array.isArray(raw.cards)) return raw;
   return {
@@ -568,7 +555,6 @@ export function validateBoard(raw: unknown): string[] {
   if (!isObj(wip) || WIP_STAGES.some((s) => !isInt(wip[s]) || !wipOk(wip[s] as number))) {
     p.push(`wip must hold integer plan and build from ${LIMITS.wipMin} to ${LIMITS.wipMax}`);
   }
-  if (raw.accept_by !== undefined && !oneOf(ACCEPT_MODES, raw.accept_by)) p.push(`accept_by must be one of ${ACCEPT_MODES.map((m) => m.id).join(', ')}, or absent`);
   const seen = new Map<string, string>();
   const note = (id: string | null, at: string) => {
     if (id === null) return;
@@ -793,7 +779,7 @@ function settleCriteria(was: readonly Criterion[], sent: readonly SentCriterion[
       // What an agent wrote when the criterion was open cannot say now that it holds. Another agent may well get the same.
       if (result === '' || (old?.done !== true && result === old?.result && old.checked_by === (gate.name ?? ''))) throw new Refusal(
         'result_required',
-        t(`Say in one line what you got when you checked "${c.text}": for example "287 of 287".`, `Скажите одной строкой, что получили, когда проверяли "${c.text}": например "287 из 287".`),
+        t(`Say in one line what you got when you checked "${c.text}": for example "40 of 40".`, `Скажите одной строкой, что получили, когда проверяли "${c.text}": например "40 из 40".`),
       );
     }
     const checkedBy = said ? (gate.actor === 'human' ? null : (gate.name ?? '')) : old?.checked_by;
@@ -829,16 +815,6 @@ function cleanAnswer(answer: unknown): string {
   const said = squash(typeof answer === 'string' ? answer : '').replace(/[\u00ab\u00bb\u201c-\u201e]/g, '"');
   if (!/[\p{L}\p{N}]/u.test(said)) throw new Refusal('answer_required', t('Choose an option or write your own answer.', 'Выберите вариант или напишите свой ответ.'));
   if (said.length > LIMITS.word) throw new Refusal('answer_too_long', t(`The answer: up to ${LIMITS.word} characters.`, `Ответ - до ${LIMITS.word} знаков.`));
-  return said;
-}
-
-/** The human's words, quoted by an agent: one line, as said. Empty when there are none. */
-function cleanWord(word: unknown): string {
-  if (word === undefined || word === null) return '';
-  if (typeof word !== 'string') throw new Refusal('invalid_word', t('word must be a string: what the human said.', 'word - строка: что сказал человек.'), 400);
-  const said = squash(word);
-  if (!/[\p{L}\p{N}]/u.test(said)) return ''; // invisible characters and bare punctuation are not a word
-  if (said.length > LIMITS.word) throw new Refusal('word_too_long', t(`Quote up to ${LIMITS.word} characters: the sentence in which the human accepted the work.`, `Цитата - до ${LIMITS.word} знаков: фраза, которой человек принял работу.`));
   return said;
 }
 
@@ -936,8 +912,7 @@ function requireHuman(gate: Gate, en: string, ru: string): void {
   if (gate.actor !== 'human') throw humanOnly(en, ru);
 }
 
-export const acceptMode = (board: Pick<Board, 'accept_by'>): AcceptMode => board.accept_by ?? 'page';
-/** What the human said when an agent accepted the card for them; `null` when a human accepted it by hand. */
+/** What an agent quoted when it accepted the card, which it could do until 0.10.0; `null` when a human accepted it. */
 export const acceptedOnWord = (card: Pick<Card, 'history'>): string | null => [...card.history].reverse().find((h) => h.from === 'verify' && h.to === 'release')?.word ?? null;
 
 export type MovingCard = Pick<Card, 'id' | 'stage' | 'criteria' | 'track' | 'data_class'>;
@@ -970,22 +945,10 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
   if (card.stage === stage) return null;
   if (stage !== 'inbox' && !hasCriteria(card)) return noCriteria();
   if (gate.actor !== 'human' && (isAccepted(stage) || isAccepted(card.stage))) {
-    if (acceptMode(board) !== 'word' || card.stage !== 'verify' || stage !== 'release') {
-      return humanOnly(
-        'Accepting work and reopening accepted work is up to a human on the board page. An agent hands the card over in Verify.',
-        'Принять работу или вернуть принятое может только человек на странице доски. Агент сдаёт карточку в Verify.',
-      );
-    }
-    if (cleanWord(gate.word) === '') {
-      return new Refusal(
-        'word_required',
-        t(
-          'This project accepts work on the word of a human. Quote in word what they said about this card. If they have not said it, leave the card in Verify and ask.',
-          'В этом проекте работу принимают по слову человека. Процитируйте в word, что он сказал об этой карточке. Если не говорил - оставьте карточку в Verify и спросите.',
-        ),
-        403,
-      );
-    }
+    return humanOnly(
+      'Accepting work and reopening accepted work is up to a human on the board page. An agent hands the card over in Verify.',
+      'Принять работу или вернуть принятое может только человек на странице доски. Агент сдаёт карточку в Verify.',
+    );
   }
   if (stage === 'release' && card.stage !== 'verify' && card.stage !== 'retro') {
     return new Refusal('release_from_verify', t('Release is entered only from Verify.', 'В Release карточка входит только из Verify.'));
@@ -1244,9 +1207,7 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
   firstForecast(board, card, to, gate);
   place(board, card, to, before as string | null);
   if (orderKey(board) === was) return card; // an empty move leaves neither history nor a journal line
-  // The quote is kept only where it opened the gate: an agent took the card into Release.
-  const word = to === 'release' && gate.actor !== 'human' ? cleanWord(gate.word) : '';
-  if (from !== to) card.history.push({ at: now, from, to, ...(word ? { word } : {}), ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}) });
+  if (from !== to) card.history.push({ at: now, from, to, ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}) });
   card.updated_at = now;
   journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to, before: before as string | null, reason: why || null }, card);
   return card;
@@ -1394,10 +1355,4 @@ export function setWip(board: Board, stage: unknown, limit: unknown, gate: Gate 
     throw new Refusal('invalid_wip', t(`A WIP limit is a whole number from ${LIMITS.wipMin} to ${LIMITS.wipMax}.`, `WIP-лимит - целое число от ${LIMITS.wipMin} до ${LIMITS.wipMax}.`));
   }
   board.wip[stage] = limit;
-}
-
-export function setAcceptMode(board: Board, mode: unknown, gate: Gate = AGENT_GATE): void {
-  requireHuman(gate, 'Only a human decides who may accept work.', 'Кто может принимать работу, решает только человек.');
-  if (!oneOf(ACCEPT_MODES, mode)) throw new Refusal('invalid_accept_by', t('accept_by must be page or word.', 'accept_by - page или word.'), 400);
-  board.accept_by = mode;
 }

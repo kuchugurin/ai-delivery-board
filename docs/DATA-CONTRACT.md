@@ -81,7 +81,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `next_number` | integer ≥ 1 | number of the next card; numbers are not reused |
 | `next_journal` | integer ≥ 1 | number of the next journal line |
 | `wip` | `{plan, build}` | WIP limits, integers 1-99, 3 and 3 by default |
-| `accept_by` | `page` or `word`, optional | who takes a card into Release (section 6, rule 4); without it, `page` |
+| `accept_by` | `page` or `word`, only in files written before 0.10.0 | nothing: it is not read, and the next write leaves it out (section 6, rule 4) |
 | `cards` | `Card[]` | cards on the board; the order within a stage is the order in the list |
 | `archive` | `ShelvedCard[]` | accepted work taken off the board, newest first |
 | `trash` | `ShelvedCard[]` | not being done, with a reason, newest first |
@@ -112,7 +112,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `questions` | `Question[]`, up to 50, optional | what agents have asked the human about this card, the oldest first (rule 14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, optional | what the work was expected to take when the card entered Build for the first time. The board writes it once; nobody sends it (section 12) |
 | `created_at`, `updated_at` | local ISO time | |
-| `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by the agent that moved the card to Release; `reason` is why the card was sent back (rule 12); `own_decisions` is what the agent decided without the human (rule 15) |
+| `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by an agent that moved the card to Release, which it could do until 0.10.0; `reason` is why the card was sent back (rule 12); `own_decisions` is what the agent decided without the human (rule 15) |
 
 `ShelvedCard` is the same card plus `shelf: {at, from, reason}`: `from` is the stage it returns to, `reason` is required in
 the trash and `null` in the archive.
@@ -152,9 +152,8 @@ The board checks these on every write through the API. "A human" is someone sign
 4. **Acceptance is a human act.** A card enters Release only from Verify and only with every criterion checked, and Retro
    only from Release; from Retro it may step back to Release. Only **a human** moves cards into Release and Retro or out of them.
 
-   One exception, which only **a human** can switch on for a project: with `accept_by: "word"` an agent may also move a card
-   from Verify to Release if it quotes the human's word, up to 500 characters. The other conditions stay. The quote is kept
-   in `history` and shown on the card. The board cannot check that the words were said.
+   There is no exception. Until 0.10.0 a project could let agents accept by quoting the human (`accept_by: "word"`); the board could not
+   check that the words were said. Quotes left then stay in `history` and are shown on the card.
 5. **A big or sensitive card is handed over with a report.** An agent that moves a card into Verify from a stage before it, by a move or by
    an edit, says along with it:
 
@@ -273,7 +272,6 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `GET /api/tenants/<project>/pulls` | | `{pulls: {repo, problem, cards}}` (section 9) |
 | `DELETE …/cards/<id>` | | human only |
 | `PATCH /api/tenants/<project>/wip` | `{stage: "plan" \| "build", limit}` | human only |
-| `PATCH /api/tenants/<project>/acceptance` | `{accept_by: "page" \| "word"}` | human only |
 | `GET /api/tenants/<project>/journal` | | `{journal}` |
 | `POST /api/tenants/<project>/journal/ack` | `{ids: ["J-1", …]}` | `{journal, acknowledged}` |
 | `GET /api/tenants/<project>/activity` | | `{activity: {entries, total, broken_at, shelved}}`: the last 500 entries, and who last sent each card to the archive or the trash |
@@ -296,9 +294,9 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 
 | Status | `code` |
 |---|---|
-| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_accept_by`, `invalid_word`, `invalid_subscription`, `invalid_day` |
+| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_subscription`, `invalid_day` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
-| 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `word_required`, `other_agent_required` |
+| 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `other_agent_required` |
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past` |
 | 415 | `content_type` |

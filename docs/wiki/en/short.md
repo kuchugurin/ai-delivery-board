@@ -38,7 +38,7 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | Rows, groups, what the cards say | <!--view--> View |
 | See the whole board at once | <!--fit--> Fit, after the line next to the search |
 | Bring a card back | <!--archive--> Archive and Trash at the top |
-| Change a limit, let agents accept | <!--edit--> The pencil at Plan, Build and Release; it comes with the mouse |
+| Change a limit | <!--edit--> The pencil at Plan and Build; it comes with the mouse |
 | Learn what was done without you | The tab What's new |
 | Learn what it costs | The tab Costs: the usual price of a task, where the money went, what is ahead |
 

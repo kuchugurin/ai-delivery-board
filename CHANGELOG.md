@@ -11,7 +11,15 @@ again. Boards of an older schema are upgraded when they are read.
 
 ## Unreleased
 
+**What you need to do**: only if you let agents accept on your word (the pencil in the header of Release). That is gone: move the cards in Verify to
+Release yourself. Boards that had it switched on open as before.
+
 **What is new**
+
+- **Only you accept work, with no exceptions.** The setting "Also by an agent, on my word" is removed, together with its address in the API and the `word`
+  of `move_card`: the board could not check that you had said it. Quotes on cards accepted earlier stay.
+- **A guide to the harness around your agents.** [Checks that catch a mistake before you do](docs/wiki/en/harness.md): keys, tests, libraries, dangerous
+  code, another agent. With ready commands, and a way to see each of them fail.
 
 - **Any time on every sheet of the costs.** 7 days, 30 days, a month, a quarter, half a year, a year or all the time: one switch for My costs, the project,
   Cards and Rework. A month, a quarter, half a year and a year begin with their first day and are compared with the same days of the one before.
@@ -21,6 +29,7 @@ again. Boards of an older schema are upgraded when they are read.
 **What is fixed**
 
 - A time is compared only with one that the work filled. A project that began in the middle of the last month showed growth that was not there.
+- On a phone the search field covered the button that fits the board to the screen. It now has a row of its own.
 
 ## 0.9.0
 
@@ -147,7 +156,7 @@ the past anew by the corrected rules.
 
 **What is new**
 
-- **A criterion says what came out of the check**: "287 of 287" or "7 of 287", and who checked. "Does not hold" and "not
+- **A criterion says what came out of the check**: "40 of 40" or "38 of 40", and who checked. "Does not hold" and "not
   checked yet" are different now, and neither lets the card into Release.
 - **You choose who checks a criterion**: whoever did the work, another agent, or only a human. An agent can ask for a stricter check
   but not for a milder one.

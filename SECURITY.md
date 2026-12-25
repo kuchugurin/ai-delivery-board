@@ -15,7 +15,7 @@ a tunnel or `--host`: it has one user and no access control between people.
 | Risk | Answer |
 |---|---|
 | Somebody at your computer opens the address of the board | A browser gets nothing before the human has signed in: no cards, no project names, no files. When the session ends, the page is covered |
-| An agent accepts its own work, deletes or archives cards | These need a human session, unless you let agents accept on your word (see below). The code is one-time and printed to the terminal; five wrong tries change it and lock it for a minute. After that the human may switch on the device (a PIN, a finger or a face each time) or a password |
+| An agent accepts its own work, deletes or archives cards | These need a human session, and no setting opens them to an agent. The code is one-time and printed to the terminal; five wrong tries change it and lock it for a minute. After that the human may switch on the device (a PIN, a finger or a face each time) or a password |
 | An agent weakens a card to pass a gate | It cannot lower the data class, make the task size smaller, change who says OK, or rewrite criteria once the card has been in Build |
 | Another site writes to the board through your browser | `Host` and `Origin` are checked, the session is a header and not a cookie, bodies must be JSON, and the page refuses to be shown inside another one. The connector refuses every request that has an `Origin` |
 | An agent reaches a project it does not work on | The connector's address opens one project |
@@ -41,8 +41,8 @@ makes the right way easy and the wrong way visible; it is not a sandbox. If you 
 device does not have this weakness. Neither helps against a program that replaces `config/sign-in.json` and makes the
 board restart; the board says every change of these settings in the terminal.
 
-**Acceptance on your word is a trade.** It is off until you switch it on for a project. When it is on, an agent can claim
-words you did not say. The claim stays on the card and in the log, but nothing stops it in advance.
+**Nothing you say in a chat accepts work.** Until 0.10.0 a project could let agents accept by quoting you, and the board could not check the
+quote. Boards that had this switched on are now accepted by hand, like the others.
 
 The board has no key for agents: any program under your account can call the API or the connector and gets an agent's rights,
 reading included. The sign-in closes the page, not the files: `board/tasks.json` lies in the project folder.

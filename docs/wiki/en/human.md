@@ -2,8 +2,7 @@
 
 ## Only you can
 
-- move a card into Release and Retro, or back out of them (you can let agents carry your word:
-  [who accepts work](agents.md#who-accepts-work));
+- move a card into Release and Retro, or back out of them: [who accepts work](agents.md#who-accepts-work);
 - archive, delete, change WIP limits;
 - lower a data class, make the task size smaller, change who says OK;
 - commit and push from the board.
@@ -15,12 +14,11 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
 | Rule | Where to change it |
 |---|---|
 | How many cards at once in Plan and Build | the pencil in the header of the column, for each project |
-| Who accepts work | the pencil in the header of Release, for each project |
 | Who checks a criterion | **Who checks** under the criteria in the card window |
 | What the report of a hand-over has to say | it depends on the task size and the data class: the pencil in the card window |
 
-The rest is always on, for you too: a card without a criterion stays in Inbox, Release is entered only from Verify, with every
-criterion checked, and a return has a reason. These rules are written in `src/domain/board.ts`.
+The rest is always on, for you too: only you accept, a card without a criterion stays in Inbox, Release is entered only from Verify, with
+every criterion checked, and a return has a reason. These rules are written in `src/domain/board.ts`.
 
 There are no roles: whoever has signed in on the page is the human.
 
@@ -35,8 +33,7 @@ There are no roles: whoever has signed in on the page is the human.
 3. **The report**, on a big or sensitive card: what was done and why, what the review found, what can go wrong with the data. Are the findings
    closed? If nobody has read the code, ask another agent to.
 4. **Accept.** Under each criterion stands what the check showed and who made it; red means it does not hold. Read the row **Agent decided**:
-   would you have chosen the same? Check the criteria and drag the card to Release. If agents accept on your word here, open the released cards and
-   look at the quotes: did you say that, and about this card?
+   would you have chosen the same? Check the criteria and drag the card to Release.
 5. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
 6. **Not accepted?** Drag it back to Build. The board asks what has to be redone; the agent reads your answer in the card and

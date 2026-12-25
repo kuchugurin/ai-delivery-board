@@ -8,7 +8,7 @@
 | Plan | Split it into steps | a free place under the WIP limit |
 | Build | Do it | a free place under the WIP limit |
 | Verify | Check every criterion | an agent says what it decided by itself; for a big or sensitive card also [a short report](#the-report) |
-| Release | **A human said OK** | a human, or an agent [on their word](agents.md#who-accepts-work); from Verify; all criteria checked |
+| Release | **A human said OK** | [a human](agents.md#who-accepts-work); from Verify; all criteria checked |
 | Retro | What we learned | a human; from Release |
 
 A card goes back from Verify or from accepted work with one line: what has to be redone.

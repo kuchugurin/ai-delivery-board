@@ -108,9 +108,9 @@ it('a save may be sent again when the other write was about something else', () 
 });
 
 it('a new mark drops the words of the last one and keeps the ones typed just now', () => {
-  const saved = { text: 'a', done: false, failed: true as const, result: '7 of 287', check_by: 'human' as const };
+  const saved = { text: 'a', done: false, failed: true as const, result: '38 of 40', check_by: 'human' as const };
   expect(marked(saved, saved, 'done')).toEqual({ text: 'a', done: true, check_by: 'human' });
-  expect(marked({ ...saved, result: '287 of 287' }, saved, 'done')).toEqual({ text: 'a', done: true, check_by: 'human', result: '287 of 287' });
+  expect(marked({ ...saved, result: '40 of 40' }, saved, 'done')).toEqual({ text: 'a', done: true, check_by: 'human', result: '40 of 40' });
   expect(marked({ text: 'a', done: true }, undefined, 'failed')).toEqual({ text: 'a', done: false, failed: true });
 });
 

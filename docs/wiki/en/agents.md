@@ -85,14 +85,10 @@ Release: you decide.
 
 ## Who accepts work
 
-The pencil in the header of the Release column decides, for each project:
+You, by hand on this page: an agent stops in Verify, you move the card to Release. No setting changes that. If you write "accepted" in the
+chat, the agent will tell you where to do it: the board could not check what was said there.
 
-- **By hand on this page** (the default). An agent stops in Verify, you move the card.
-- **Also by an agent, on my word.** You write "accepted" in the chat, and the agent moves the card to Release and quotes you.
-  The quote stays on the card. The other conditions do not change: Verify first, all criteria checked.
-
-In the second mode the board trusts the agent to quote you honestly. It cannot check that; it can only show you the quote.
-For work with a high price of error keep the first mode.
+A card accepted before 0.10.0 may show the row **Accepted by an agent, quoting**: until then a project could allow it.
 
 ## What an agent asks you
 
@@ -122,7 +118,7 @@ message in the chat. You read it in the card window under **Report of the hand-o
 
 ## Who checks the work
 
-An agent that ticks a criterion says what it got: "287 of 287". One that does not hold is marked as failed, "7 of 287", and one
+An agent that ticks a criterion says what it got: "40 of 40". One that does not hold is marked as failed, "38 of 40", and one
 that could not be checked stays open and says why. All of it stands under the criterion in the card, with the name of whoever checked.
 
 When the author's own check is not enough, open the card and choose **Who checks** under its criteria. A single criterion can be set
@@ -140,7 +136,6 @@ second one is another. This guards against haste and mistakes, not against inten
 | `code` | What to do |
 |---|---|
 | `human_only` | Stop and ask the human |
-| `word_required` | Ask the human whether they accept the work; quote the answer |
 | `own_decisions_required` | Say in `own_decisions` what it decided without the human; an empty list if there was nothing |
 | `return_reason_required` | Say in `reason` what has to be redone |
 | `criteria_required` | Propose criteria and add them |

@@ -15,7 +15,6 @@ import {
   STAGES,
   TRACKS,
   WIP_STAGES,
-  acceptMode,
   ackJournal,
   answerQuestion,
   askQuestion,
@@ -34,7 +33,7 @@ import {
   withdrawQuestion,
 } from '../src/domain/board.ts';
 import { forecastPhrase } from '../src/domain/economics.ts';
-import type { AcceptMode, Board, Card, CheckerId, Criterion, Question, ShelvedCard, StageId } from '../src/domain/board.ts';
+import type { Board, Card, CheckerId, Criterion, Question, ShelvedCard, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import type { Json } from './http.ts';
 import type { Desk, HeldBy } from './desk.ts';
@@ -111,10 +110,8 @@ function row(card: Card, { held, pulls }: Around = {}): Json {
   });
 }
 
-const ACCEPTANCE: Record<AcceptMode, string> = {
-  page: 'Only a human moves a card to release, by hand on the board page. You stop in verify.',
-  word: 'A human moves the card to release on the board page, or tells you that they accept it. In that case move it to release yourself and quote their words in `word`, exactly as said. Their word covers the card it was said about and no other. "Continue", silence or your own check is not acceptance: leave the card in verify and ask.',
-};
+const ACCEPTANCE =
+  'Only a human moves a card to release, by hand on the board page. You stop in verify. If they tell you in the chat that they accept the work, tell them where to do it: their word does not move the card.';
 
 /** More criteria than this on one card, and the agent is told to propose a split. Nothing is refused. */
 const MANY_CRITERIA = 7;
@@ -128,7 +125,7 @@ const HOW = [
   'Other agents may work in the same folder. Stage only your own files, by name; do not use `git add -A`, stash, reset or switch the branch under them. If start shows cards taken by others, work in a git worktree of your own: this board is reached by its address from any folder.',
   `Keep \`state\` (what is true now) and \`next\` (whose move it is and what to do) current with update_card. The human reads them at a glance: one short sentence each, up to ${SHORT_LINE} characters. Do not collect facts there: what a check showed stands at its criterion; commits, commands, addresses, decisions and quotes go into the record.`,
   'A choice that is the human\'s to make (scope, behaviour, wording, money): do not guess and do not hide it in `next`. Ask with ask_human: one decision, 2 to 4 options, and which one you would take. Do not ask what you can find out yourself. Do what does not depend on the answer, then stop and tell the human that a question waits on the card. If they answer in the chat, close it with close_question and their words.',
-  'Check a criterion only after you verified it, and say in `results` what you got: "287 of 287", not "done". If it does not hold, mark it with `fail`. If you could not check it, leave it open and say why in `results`: "not checked" is an honest answer.',
+  'Check a criterion only after you verified it, and say in `results` what you got: "40 of 40", not "done". If it does not hold, mark it with `fail`. If you could not check it, leave it open and say why in `results`: "not checked" is an honest answer.',
   'If your own check is not enough for a criterion, mark it with needs_other_agent (tests, code) or needs_human (looks, meaning). Whoever did the work does not check it then. If the human asks you to check the work of another agent, do it while the card stands in verify and do not take the card: check or fail its criteria, and send it back with a reason if something has to be redone.',
   'When finished, put "How to check" and a ```commit block with the commit message into the record, move the card to verify with own_decisions, and stop. A large or sensitive card also takes a short report there: get_card names its parts in hand_over_with. Two or three sentences each, only what is true. Do not write files about the work: no design.md, no reports in docs/.',
   'own_decisions is what you decided without the human while you worked: something left out or added, a behaviour, a default, a limit, a library. Go back through the work for it. One line each: what you chose, and instead of what. The human reads it before accepting, so do not soften it, and do not pad it with what nobody would ask about. After a return, name what you decided since. If there was nothing, pass an empty list: the card then shows that you say so.',
@@ -149,7 +146,7 @@ async function start(desk: Desk): Promise<Json> {
   return {
     project: desk.project,
     how_to_work: HOW,
-    acceptance: ACCEPTANCE[acceptMode(board)],
+    acceptance: ACCEPTANCE,
     note: NOTE,
     journal: board.journal.map((j) => ({ id: j.id, text: j.text })),
     // The nearest to the finish come first: finish before you start.
@@ -340,7 +337,7 @@ const move: Run = (desk, a) => {
     const { card, claim } = desk.take(id, undefined);
     return { already_there: row(card), claim };
   }
-  const { board, result, claim } = desk.write({ action: 'move', card: id }, (b, gate) => moveCard(b, id, a.stage, null, desk.now(), { ...gate, word: a.word, reason: a.reason, own_decisions: a.own_decisions, report: { solution: a.solution, review: a.review, risks: a.risks } }));
+  const { board, result, claim } = desk.write({ action: 'move', card: id }, (b, gate) => moveCard(b, id, a.stage, null, desk.now(), { ...gate, reason: a.reason, own_decisions: a.own_decisions, report: { solution: a.solution, review: a.review, risks: a.risks } }));
   return { moved: row(result), ...claimed(claim), ...(isWipStage(result.stage) ? { wip: `${stageCards(board, result.stage).length} of ${board.wip[result.stage]}` } : {}) };
 };
 
@@ -386,7 +383,7 @@ const str = (description: string, values?: readonly string[]): Prop => ({ type: 
 const strings = (description: string): Prop => ({ type: 'array', description, items: { type: 'string' } });
 const results: Prop = {
   type: 'array',
-  description: 'What you got on criteria, one line each: [{"n": 1, "got": "287 of 287"}]. Always with check. With fail: what is wrong. For a criterion you could not check: why. Needs rev',
+  description: 'What you got on criteria, one line each: [{"n": 1, "got": "40 of 40"}]. Always with check. With fail: what is wrong. For a criterion you could not check: why. Needs rev',
   items: { type: 'object', properties: { n: { type: 'integer' }, got: { type: 'string' } }, required: ['n', 'got'], additionalProperties: false },
 };
 const numbers = (description: string): Prop => ({ type: 'array', description, items: { type: 'integer' } });
@@ -472,7 +469,7 @@ const TOOLS: ReadonlyArray<{ readonly tool: Tool; readonly run: Run }> = [
     'move_card',
     'Move a card',
     'Move a card to another stage. build means you are working on it, verify means it is ready for a human to check. The answer to a refused move says what is missing.',
-    { ...CARD, stage: str('Where to', stages), word: str('Only for release, and only if start says that this project accepts work on the word of a human: what they said about this card, quoted exactly'), reason: str('Only to send a card back from verify: what has to be redone, in one line'), own_decisions: strings(`Only for verify, and required there: what you decided without the human, up to ${LIMITS.ownDecisions} lines of up to ${LIMITS.ownDecision} characters. What you chose, and instead of what. An empty list says there was nothing`), solution: str(`Only for verify, and required there for a large card: what you did and why this way, up to ${LIMITS.report} characters`), review: str(`Only for verify, and required there for a large card: who read the code and what they found; if nobody did, say so. Up to ${LIMITS.report} characters`), risks: str(`Only for verify, and required there for confidential and personal data: what can go wrong and what stops it, up to ${LIMITS.report} characters`), ...CLAIM, ...MODEL },
+    { ...CARD, stage: str('Where to', stages), reason: str('Only to send a card back from verify: what has to be redone, in one line'), own_decisions: strings(`Only for verify, and required there: what you decided without the human, up to ${LIMITS.ownDecisions} lines of up to ${LIMITS.ownDecision} characters. What you chose, and instead of what. An empty list says there was nothing`), solution: str(`Only for verify, and required there for a large card: what you did and why this way, up to ${LIMITS.report} characters`), review: str(`Only for verify, and required there for a large card: who read the code and what they found; if nobody did, say so. Up to ${LIMITS.report} characters`), risks: str(`Only for verify, and required there for confidential and personal data: what can go wrong and what stops it, up to ${LIMITS.report} characters`), ...CLAIM, ...MODEL },
     ['card', 'stage'],
     move,
   ),

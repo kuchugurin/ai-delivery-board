@@ -219,7 +219,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const accepted = ACCEPTED_STAGES.includes(card.stage);
-  // An agent can only claim that these words were said: whoever said them sees the claim here.
+  // Cards accepted before 0.10.0: an agent could only claim that these words were said, and whoever said them sees the claim here.
   const said = accepted ? acceptedOnWord(card) : null;
   const returns = returnsOf(card);
   const explained = returns.filter((r) => r.reason !== undefined);

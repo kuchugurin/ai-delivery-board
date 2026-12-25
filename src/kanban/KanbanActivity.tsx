@@ -8,7 +8,7 @@ import type { ActivityEntry } from '../api/client';
 import { localIso, placeTitle, stamp } from '../domain/board';
 import type { Place } from '../domain/board';
 import { t, word } from '../i18n';
-import { digest, refusalWords, ruleHints, tally } from './digest';
+import { chainOf, digest, refusalWords, ruleHints, tally } from './digest';
 import type { DigestItem, DigestStep } from './digest';
 import { modelTitle } from './EconomicsBlock';
 import { formatDate } from './KanbanCard';
@@ -175,7 +175,7 @@ export function KanbanActivity() {
           onChange={(v) => setView(v as ActivityView)}
         />
       </div>
-      {report.broken_at !== null ? (
+      {chainOf(report) === 'broken' ? (
         <p className={trust.broken} role="alert">
           <CtbIcon name="alert-triangle" size="sm" />
           {t(
@@ -185,7 +185,7 @@ export function KanbanActivity() {
         </p>
       ) : null}
       {view === 'log' ? (
-        <Log entries={report.entries.filter((e) => found(e.card))} searched={searched} intact={report.broken_at === null} />
+        <Log entries={report.entries.filter((e) => found(e.card))} searched={searched} intact={chainOf(report) === 'whole'} />
       ) : (
         <div className={trust.feed}>
           {(view === 'refused' ? refused : stories).length === 0 ? (

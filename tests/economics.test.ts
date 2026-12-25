@@ -310,7 +310,7 @@ describe('the forecast a card keeps', () => {
     const first = structuredClone(open(b).forecast);
     moveCard(b, id, 'verify', null, LATER, gate(l));
     const more = ledger(...l.sessions, session('more', [{ card: 'K-001', model: 'opus', messages: 1, tokens: tk({ output: 900_000_000 }), cost_usd: null }]));
-    moveCard(b, id, 'build', null, LATER, gate(more, { reason: 'Found 7 of 287' }));
+    moveCard(b, id, 'build', null, LATER, gate(more, { reason: 'Found 38 of 40' }));
     updateCard(b, id, { estimate_tokens: 5_000_000 }, LATER, gate(more));
     moveCard(b, id, 'plan', null, LATER, gate(more));
     moveCard(b, id, 'build', null, LATER, gate(more));

@@ -14,8 +14,8 @@
     padding-inline: var(--component-shell-workspace-inset-x);
   }
 
-  /* Narrow window: the tools go above the tabs, the tabs stay on the surface they open. */
-  @media (max-width: 720px) {
+  /* Narrow window: the tools go above the tabs, the tabs stay on the surface they open. The same width as at .viewBar below. */
+  @media (max-width: 820px) {
     .tabs > [data-ctb-tabs-head] {
       flex-wrap: wrap-reverse;
       align-items: flex-start;
@@ -607,6 +607,11 @@
     min-inline-size: 0;
   }
 
+  /* Only the search gives way. The icons keep their size, or they would stand under it. */
+  .viewBar > * {
+    flex: none;
+  }
+
   /* Icons on the grey line of the tabs have no plate of their own. */
   .viewBar [data-ctb='icon-button']:not([data-hovered], [data-pressed]) {
     background: transparent;
@@ -621,11 +626,26 @@
     background: var(--semantic-color-border-strong);
   }
 
-  .viewSearch {
+  .viewBar > .viewSearch {
     flex: 0 1 auto;
     inline-size: 16rem;
     min-inline-size: 7rem;
     margin-inline-start: var(--space-50);
+  }
+
+  /* Where even the smallest search does not fit beside the icons, it goes under them. */
+  @media (max-width: 820px) {
+    .viewBar {
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      row-gap: var(--space-75);
+      padding-block-end: var(--space-100);
+    }
+
+    .viewBar > .viewSearch {
+      flex: 1 1 7rem;
+      inline-size: auto;
+    }
   }
 
   .viewShown {
@@ -772,11 +792,6 @@
     align-items: flex-start;
     gap: var(--space-100);
     inline-size: 16rem;
-  }
-
-  .acceptForm {
-    inline-size: 20rem;
-    max-inline-size: 100%;
   }
 
   /* --- card panel --------------------------------------------------------------------------------------- */

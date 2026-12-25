@@ -52,8 +52,8 @@ export interface ActivityReport {
   /** Newest first. */
   readonly entries: readonly ActivityEntry[];
   readonly total: number;
-  /** The number of the first line where the chain breaks; `null` means it is intact. */
-  readonly broken_at: number | null;
+  /** The number of the first line where the chain breaks; `null` means it is intact. Absent where the log is not a file and has no chain: on a server. */
+  readonly broken_at?: number | null;
   /** Who last sent a card to the archive or the trash, by card id. From the whole log, not only from `entries`. */
   readonly shelved: Readonly<Record<string, Pick<ActivityFacts, 'at' | 'actor' | 'agent'>>>;
 }

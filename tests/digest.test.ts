@@ -1,7 +1,7 @@
 // The activity log told as stories. The log itself is checked in session.test.ts; here is only how it reads.
 import { describe, expect, it } from 'vitest';
 import type { ActivityEntry } from '../server/activity';
-import { digest, refusalWords, ruleHints, tally } from '../src/kanban/digest';
+import { chainOf, digest, refusalWords, ruleHints, tally } from '../src/kanban/digest';
 
 let n = 0;
 const entry = (over: Partial<ActivityEntry>): ActivityEntry => ({
@@ -78,6 +78,13 @@ it('says a refusal in words, and an unknown one by its code', () => {
   expect(refusalWords('own_decisions_required')).toBe('it was not said what the agent decided by itself');
   expect(refusalWords('title_too_long')).toBe('too long or too many (title_too_long)');
   expect(refusalWords('brand_new')).toBe('the board did not accept it (brand_new)');
+});
+
+describe('what is said about the log', () => {
+  it('it is called changed only where a line of its chain does not hold', () => {
+    expect([{ broken_at: null }, { broken_at: 1 }, { broken_at: 12 }].map(chainOf)).toEqual(['whole', 'broken', 'broken']);
+    expect(chainOf({})).toBe('none'); // a server keeps the log in its database and says nothing about a chain
+  });
 });
 
 describe('where a rule that said no can be changed', () => {

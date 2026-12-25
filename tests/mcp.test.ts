@@ -398,27 +398,20 @@ describe('the tools', () => {
   });
 });
 
-describe('acceptance on the word of a human', () => {
-  beforeEach(async () => {
+describe('acceptance', () => {
+  it('is never the act of an agent, whatever words it quotes and whatever an old board file says', async () => {
     const { rev } = await tool('create_card', { title: 'x', criteria: ['a'] });
     await tool('update_card', { card: 'K-001', check: [1], results: [{ n: 1, got: 'It works' }], rev });
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] });
-  });
-
-  it('is off until a human turns it on, and an agent cannot', async () => {
-    expect((await tool('move_card', { card: 'K-001', stage: 'release', word: 'ok, accepted' })).refused).toMatch(/^human_only/);
-    const agent = await http(port, 'PATCH', '/api/tenants/shop/acceptance', { accept_by: 'word' });
-    expect([agent.status, agent.data.error.code]).toEqual([403, 'human_only']);
-    expect((await human('PATCH', '/acceptance', { accept_by: 'anyone' })).status).toBe(400);
-  });
-
-  it('then takes a quote, keeps it on the card and shows the move as made by an agent', async () => {
-    expect((await human('PATCH', '/acceptance', { accept_by: 'word' })).data.board.accept_by).toBe('word');
-    expect((await tool('start')).acceptance).toContain('quote their words');
-    expect((await tool('move_card', { card: 'K-001', stage: 'release' })).refused).toMatch(/^word_required/);
-    expect((await tool('move_card', { card: 'K-001', stage: 'release', word: '  ' })).refused).toMatch(/^word_required/);
-    expect((await tool('move_card', { card: 'K-001', stage: 'release', word: 'Да, принимаю K-001' })).moved.stage).toBe('release');
-    expect(board().cards[0].history.at(-1)).toMatchObject({ from: 'verify', to: 'release', word: 'Да, принимаю K-001' });
-    expect(log().at(-1)).toMatchObject({ action: 'move', actor: 'agent', from: 'verify', to: 'release', refused: null });
+    const path = join(root, 'shop', 'board', 'tasks.json');
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), accept_by: 'word' }));
+    expect((await tool('start')).acceptance).toMatch(/^Only a human/);
+    expect((await tool('move_card', { card: 'K-001', stage: 'release' })).refused).toMatch(/^human_only/);
+    expect((await tool('move_card', { card: 'K-001', stage: 'release', word: 'Accepted' })).refused).toMatch(/Unknown arguments: word/);
+    const said = await http(port, 'POST', '/api/tenants/shop/cards/K-001/move', { stage: 'release', word: 'Accepted' });
+    expect([said.status, said.data.error.code]).toEqual([403, 'human_only']);
+    expect((await human('PATCH', '/acceptance', { accept_by: 'word' })).status).toBe(404); // no address to switch it on
+    expect((await human('POST', '/cards/K-001/move', { stage: 'release' })).data.board).toMatchObject({ cards: [{ stage: 'release' }] });
+    expect(board()).not.toHaveProperty('accept_by'); // the next write leaves the old setting out
   });
 });

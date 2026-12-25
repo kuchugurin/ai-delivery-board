@@ -1,6 +1,6 @@
 // What an agent cannot do, and what a card must have on its way. These rules are the reason the board exists.
 import { describe, expect, it } from 'vitest';
-import { LIMITS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, moveCard, moveRefusal, ownDecisionsOf, reportAsked, restoreCard, setAcceptMode, setWip, shelveCard, updateCard, validateBoard } from '../src/domain/board';
+import { LIMITS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, moveCard, moveRefusal, ownDecisionsOf, reportAsked, restoreCard, setWip, shelveCard, updateCard, upgradeBoard, validateBoard } from '../src/domain/board';
 import type { Board, Card, Gate, Report, StageId } from '../src/domain/board';
 import { AGENT, HUMAN, REPORT } from './helpers';
 
@@ -126,34 +126,24 @@ describe('acceptance is a human act', () => {
     expect(code(run)).toBe('human_only');
   });
 
-  it('on the word of a human an agent makes one move only, and the other rules still hold', () => {
-    const word = { ...AGENT, word: 'Accepted, thank you' };
-    const by = (stage: StageId, extra: Partial<Card> = {}) => Object.assign(card(stage, extra), { accept_by: 'word' as const });
-    expect(code(() => setAcceptMode(card('inbox'), 'word', AGENT))).toBe('human_only');
-    const b = by('verify');
-    expect(acceptedOnWord(moveCard(b, 'K-001', 'release', null, NOW, word))).toBe('Accepted, thank you');
-    expect(code(() => moveCard(by('verify'), 'K-001', 'release', null, NOW, AGENT))).toBe('word_required');
-    expect(code(() => moveCard(by('verify'), 'K-001', 'release', null, NOW, { ...AGENT, word: 'x'.repeat(501) }))).toBe('word_too_long');
-    expect(code(() => updateCard(by('verify'), 'K-001', { stage: 'release' }, NOW, AGENT))).toBe('word_required');
-    for (const [from, to] of [['build', 'release'], ['release', 'retro'], ['release', 'build'], ['retro', 'release']] as const) {
-      expect(code(() => moveCard(by(from), 'K-001', to, null, NOW, word))).toBe('human_only');
+  it('no setting and no quoted word lets an agent accept', () => {
+    // An older board could say `accept_by: 'word'`: its file opens, and the word opens nothing.
+    const old = (stage: StageId) => upgradeBoard({ ...card(stage), accept_by: 'word' }) as Board;
+    expect(old('verify')).not.toHaveProperty('accept_by');
+    expect(validateBoard(old('verify'))).toEqual([]);
+    const quoting = { ...AGENT, word: 'Accepted, thank you' };
+    for (const [from, to] of [['verify', 'release'], ['build', 'release'], ['release', 'retro'], ['release', 'build'], ['retro', 'release']] as const) {
+      expect(code(() => moveCard(old(from), 'K-001', to, null, NOW, quoting)), `${from} to ${to}`).toBe('human_only');
     }
-    expect(code(() => moveCard(by('verify', { criteria: [{ text: 'works', done: false }] }), 'K-001', 'release', null, NOW, word))).toBe('criteria_open');
-    // Handed over before the board asked for a report: the word of the human is enough.
-    expect(moveCard(by('verify', { track: 'full' }), 'K-001', 'release', null, NOW, word).stage).toBe('release');
-    expect(code(() => shelveCard(by('release'), 'K-001', 'archive', null, NOW, word))).toBe('human_only');
+    // Neither does a file with the setting put back by hand: nothing reads it.
+    expect(code(() => moveCard(Object.assign(card('verify'), { accept_by: 'word' }), 'K-001', 'release', null, NOW, quoting))).toBe('human_only');
+    expect(code(() => updateCard(old('verify'), 'K-001', { stage: 'release' }, NOW, quoting))).toBe('human_only');
+    expect(moveCard(old('verify'), 'K-001', 'release', null, NOW, HUMAN).stage).toBe('release');
   });
 
-  it('a quote must have words in it', () => {
-    for (const word of ['', '   ', '\u200b', '...', '\u2060\u00ad']) {
-      const b = Object.assign(card('verify'), { accept_by: 'word' as const });
-      expect(code(() => moveCard(b, 'K-001', 'release', null, NOW, { ...AGENT, word }))).toBe('word_required');
-    }
-  });
-
-  it('the quote stays with the card through the archive, and goes when a human accepts the card again by hand', () => {
-    const b = Object.assign(card('verify'), { accept_by: 'word' as const });
-    moveCard(b, 'K-001', 'release', null, NOW, { ...AGENT, word: 'Accepted' });
+  it('a card accepted on a quote before that still shows it, until a human accepts the card again', () => {
+    const b = card('release', { history: [{ at: NOW, from: 'verify', to: 'release', word: 'Accepted' }] });
+    expect(validateBoard(b)).toEqual([]);
     shelveCard(b, 'K-001', 'archive', null, NOW, HUMAN);
     expect(acceptedOnWord(restoreCard(b, 'K-001', NOW, HUMAN))).toBe('Accepted');
     moveCard(b, 'K-001', 'verify', null, NOW, HUMAN);
@@ -187,11 +177,6 @@ describe('acceptance is a human act', () => {
   it('what lives after acceptance stays open: state, next, section, estimate, pull requests', () => {
     const patch = { state: 'on the site', next: 'watch the errors', section: 'Shop', estimate_tokens: 5, pull_requests: [7] };
     expect(updateCard(card('release'), 'K-001', patch, NOW, AGENT)).toMatchObject(patch);
-  });
-
-  it('a human who accepts by hand leaves no quote', () => {
-    const b = Object.assign(card('verify'), { accept_by: 'word' as const });
-    expect(acceptedOnWord(moveCard(b, 'K-001', 'release', null, NOW, { ...HUMAN, word: 'x' }))).toBe(null);
   });
 
   it('a forgotten argument means an agent, so it closes the gate', () => {
@@ -294,7 +279,7 @@ describe('the result of a check', () => {
   it('an agent that checks a criterion says what it got; a human may leave it out', () => {
     expect(code(() => set(open(), { done: true }))).toBe('result_required');
     expect(code(() => set(open(), { done: true, result: ' ' }))).toBe('result_required');
-    expect(set(open(), { done: true, result: '287 of 287' })).toEqual({ text: 'works', done: true, result: '287 of 287', checked_by: 'Codex' });
+    expect(set(open(), { done: true, result: '40 of 40' })).toEqual({ text: 'works', done: true, result: '40 of 40', checked_by: 'Codex' });
     expect(set(open(), { done: true, result: 'ok' }, agent(null)).checked_by).toBe('');
     expect(set(open(), { done: true }, HUMAN)).toEqual({ text: 'works', done: true, checked_by: null });
     expect(code(() => createCard(emptyBoard(), { title: 'x', criteria: DONE }, NOW))).toBe('result_required');
@@ -302,7 +287,7 @@ describe('the result of a check', () => {
 
   it('failed and not checked are different, and neither lets the card into Release', () => {
     const failed = open();
-    expect(set(failed, { done: false, failed: true, result: '7 of 287' })).toEqual({ text: 'works', done: false, failed: true, result: '7 of 287', checked_by: 'Codex' });
+    expect(set(failed, { done: false, failed: true, result: '38 of 40' })).toEqual({ text: 'works', done: false, failed: true, result: '38 of 40', checked_by: 'Codex' });
     const unchecked = open();
     expect(set(unchecked, { done: false, result: 'No access to the test environment' }).failed).toBeUndefined();
     for (const b of [failed, unchecked]) {
@@ -310,13 +295,13 @@ describe('the result of a check', () => {
       expect(code(() => moveCard(b, 'K-001', 'release', null, NOW, HUMAN))).toBe('criteria_open');
     }
     // The words that said why it is open cannot say that it holds.
-    expect(code(() => set(failed, { done: true, result: '7 of 287' }))).toBe('result_required');
-    expect(set(failed, { done: true, result: '287 of 287' })).toEqual({ text: 'works', done: true, result: '287 of 287', checked_by: 'Codex' });
+    expect(code(() => set(failed, { done: true, result: '38 of 40' }))).toBe('result_required');
+    expect(set(failed, { done: true, result: '40 of 40' })).toEqual({ text: 'works', done: true, result: '40 of 40', checked_by: 'Codex' });
   });
 
   it('a client that knows only {text, done} keeps the results, and a new mark drops the old words', () => {
-    const b = open({ failed: true, result: '7 of 287', check_by: 'human', checked_by: 'Codex' });
-    expect(set(b, { done: false })).toEqual({ text: 'works', done: false, failed: true, result: '7 of 287', check_by: 'human', checked_by: 'Codex' });
+    const b = open({ failed: true, result: '38 of 40', check_by: 'human', checked_by: 'Codex' });
+    expect(set(b, { done: false })).toEqual({ text: 'works', done: false, failed: true, result: '38 of 40', check_by: 'human', checked_by: 'Codex' });
     expect(set(b, { done: true }, HUMAN)).toEqual({ text: 'works', done: true, check_by: 'human', checked_by: null });
     expect(set(b, { done: false })).toEqual({ text: 'works', done: false, check_by: 'human' });
   });
@@ -328,7 +313,7 @@ describe('the result of a check', () => {
   it('for another agent: not the one that did the work; it may still say that it fails', () => {
     const b = open({ check_by: 'other_agent' });
     expect(code(() => set(b, { done: true, result: 'ok' }))).toBe('other_agent_required');
-    expect(set(b, { done: false, failed: true, result: '7 of 287' }).failed).toBe(true);
+    expect(set(b, { done: false, failed: true, result: '38 of 40' }).failed).toBe(true);
     expect(set(b, { done: true, result: 'ok' }, agent('Claude Code', true)).checked_by).toBe('Claude Code');
     expect(set(open({ check_by: 'other_agent' }), { done: true }, HUMAN).done).toBe(true);
   });

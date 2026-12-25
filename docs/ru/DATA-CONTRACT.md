@@ -83,7 +83,7 @@ API. Документ - договор между доской и проекта
 | `next_number` | целое ≥ 1 | номер следующей карточки; номера не переиспользуются |
 | `next_journal` | целое ≥ 1 | номер следующей строки журнала |
 | `wip` | `{plan, build}` | WIP-лимиты, целые 1-99, по умолчанию 3 и 3 |
-| `accept_by` | `page` или `word`, необязательное | кто переводит карточку в Release (§6, правило 4); без поля - `page` |
+| `accept_by` | `page` или `word`, только в файлах, записанных до 0.10.0 | ничего: поле не читается, следующая запись его убирает (§6, правило 4) |
 | `cards` | `Card[]` | карточки на доске; порядок в стадии - порядок в списке |
 | `archive` | `ShelvedCard[]` | принятое, убранное с доски; новые первыми |
 | `trash` | `ShelvedCard[]` | "не делаем" с причиной; новые первыми |
@@ -114,7 +114,7 @@ API. Документ - договор между доской и проекта
 | `questions` | `Question[]`, до 50, необязательное | что агенты спросили у человека об этой карточке, старые первыми (правило 14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, необязательное | чего ждали от задачи, когда карточка впервые вошла в Build. Доска пишет его один раз, прислать его нельзя (§12) |
 | `created_at`, `updated_at` | местное время ISO | |
-| `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release; `reason` - почему карточку вернули (правило 12); `own_decisions` - что агент решил без человека (правило 15) |
+| `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release (мог до 0.10.0); `reason` - почему карточку вернули (правило 12); `own_decisions` - что агент решил без человека (правило 15) |
 
 `ShelvedCard` - та же карточка и `shelf: {at, from, reason}`. Здесь `from` - стадия, куда карточка вернётся,
 а `reason` - причина: у корзины обязательна, у архива `null`.
@@ -155,9 +155,8 @@ API. Документ - договор между доской и проекта
 4. **Приёмка - действие человека.** В Release карточка входит только из Verify и только когда отмечены все критерии;
    в Retro - только из Release; из Retro можно шагнуть назад в Release. Ввести в Release и Retro и вывести оттуда может только **человек**.
 
-   Есть одно исключение, и включает его для проекта только **человек**: при `accept_by: "word"` агент тоже может перевести
-   карточку из Verify в Release, если процитирует слово человека, до 500 знаков. Остальные условия те же. Цитата хранится
-   в `history` и видна на карточке. Проверить, что слова были сказаны, доска не может.
+   Исключений нет. До 0.10.0 проект мог разрешить агентам принимать работу, цитируя человека (`accept_by: "word"`); проверить, что слова
+   были сказаны, доска не могла. Цитаты с тех времён остаются в `history` и видны на карточке.
 5. **Большую и чувствительную карточку сдают с записью.** Агент, который переводит карточку в Verify из более ранней стадии, переносом или
    правкой, вместе с этим говорит:
 
@@ -283,7 +282,6 @@ API. Документ - договор между доской и проекта
 | `GET /api/session` · `POST {code}`, `{password}` или `{device}` · `DELETE` | | вход человека, только со страницы доски |
 | `GET /api/sign-in` | | какие способы входа включены: `{password, devices}` |
 | `POST /api/sign-in/challenge` · `PUT`, `DELETE …/password` · `POST …/devices` · `DELETE …/devices/<id>` | | изменить их; только вошедший человек, со страницы доски |
-| `PATCH /api/tenants/<проект>/acceptance` | `{accept_by: "page" \| "word"}` | только человек |
 | `GET /api/tenants/<проект>/journal` | | `{journal}` |
 | `GET /api/tenants/<проект>/file?path=<путь>` | | файл проекта для вкладки (§8); отказ - `text/plain` словами. Вкладка заголовков не шлёт, поэтому вход ставит ещё cookie `kanban-files-<порт>`: она открывает эти файлы и больше ничего |
 | `POST /api/tenants/<проект>/journal/ack` | `{ids: ["J-1", …]}` | `{journal, acknowledged}` |
@@ -302,9 +300,9 @@ API. Документ - договор между доской и проекта
 
 | Статус | `code` |
 |---|---|
-| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_accept_by`, `invalid_word`, `invalid_subscription`, `invalid_day` |
+| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_subscription`, `invalid_day` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
-| 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `word_required`, `other_agent_required` |
+| 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `other_agent_required` |
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past` |
 | 415 | `content_type` |

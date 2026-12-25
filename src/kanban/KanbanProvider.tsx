@@ -13,7 +13,7 @@ import { ApiError, api } from '../api/client';
 import type { ActivityReport, BoardMeta, BoardPayload, EconomicsReport, GitView, Held, PullsReport } from '../api/client';
 import { t } from '../i18n';
 import { isReturn } from '../domain/board';
-import type { AcceptMode, Board, Card, CardFields, CardPatch, ImportedCard, ShelfId, StageId, WipStage } from '../domain/board';
+import type { Board, Card, CardFields, CardPatch, ImportedCard, ShelfId, StageId, WipStage } from '../domain/board';
 import { EVERYTHING } from './abilities';
 import type { Abilities } from './abilities';
 import { tally } from './digest';
@@ -141,7 +141,6 @@ export interface KanbanContextValue {
   readonly answerReturn: (reason: string | null) => Promise<OperationResult>;
   readonly deleteCard: (id: string) => Promise<OperationResult>;
   readonly setWip: (stage: WipStage, limit: number) => Promise<OperationResult>;
-  readonly setAcceptMode: (mode: AcceptMode) => Promise<OperationResult>;
   readonly shelveCard: (id: string, shelf: ShelfId, reason: string | null) => Promise<OperationResult>;
   readonly restoreCard: (id: string) => Promise<OperationResult>;
   /** Answer what an agent has asked on the card. */
@@ -580,7 +579,6 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       },
       deleteCard: (id) => write((v) => api.deleteCard(tenant, v, id)),
       setWip: (stage, limit) => write((v) => api.setWip(tenant, v, stage, limit)),
-      setAcceptMode: (mode) => write((v) => api.setAcceptMode(tenant, v, mode)),
       shelveCard: (id, shelf, reason) => write((v) => api.shelveCard(tenant, v, id, shelf, reason)),
       restoreCard: (id) => write((v) => api.restoreCard(tenant, v, id)),
       answerQuestion: (id, question, answer) => write(() => api.answerQuestion(tenant, id, question, answer)),

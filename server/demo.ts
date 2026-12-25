@@ -101,18 +101,18 @@ const boards = {
     card(8, 'Catalog', 'Compare two products', 'inbox'),
     card(9, 'Storefront', 'Dark theme', 'design', { track: 'full' }),
     // The one to try: the tests are green, and what was asked for is not there. Open it, read the results, send it back with a reason.
-    card(10, 'Catalog', 'Search in every product list', 'verify', {
+    card(10, 'Checkout', 'One-step payment', 'verify', {
       state: 'All 412 tests pass',
       next: 'Your decision: the check of the other agent has failed',
       history: [
         { at: ago(2, '09:40'), from: 'plan', to: 'build' },
-        { at: ago(1, '17:15'), from: 'build', to: 'verify', own_decisions: ['Search went only into the lists built on the shared table, the rest are as they were'] },
+        { at: ago(1, '17:15'), from: 'build', to: 'verify', own_decisions: ['The email goes out together with the payment: if the mail server is slow, nobody sends it again'] },
       ],
       criteria: [
-        { text: 'A product is found by a part of its name', done: true, result: '20 of 20 queries', checked_by: 'Claude Code' },
-        { text: 'Search works in every list of the shop', done: false, failed: true, result: 'Works in 7 lists of 287', check_by: 'other_agent', checked_by: 'Codex' },
+        { text: 'A payment goes through in one step', done: true, result: '40 of 40 payments', checked_by: 'Claude Code' },
+        { text: 'An email arrives after every payment', done: false, failed: true, result: '40 payments, 38 emails', check_by: 'other_agent', checked_by: 'Codex' },
       ],
-      record: '**What it is.** The search field of the main list, in every list of the shop.\n\n**How to check** · http://127.0.0.1:3000/lists\n1. Open any list and type a part of a name\n   → only the matching products stay\n\n```commit\nfeat(catalog): K-010 search in every product list\n```',
+      record: '**What it is.** A customer pays in one step and gets an email about it.\n\n**How to check** · http://127.0.0.1:3000/checkout\n1. Pay for an order with the test card\n   → the email arrives within a minute\n\n```commit\nfeat(checkout): K-010 one-step payment\n```',
     }),
     card(11, 'Account', 'Sign in with a passkey', 'release', { track: 'full', history: accepted(6) }),
     card(12, 'Checkout', 'Promo code field', 'release', { history: accepted(1) }),

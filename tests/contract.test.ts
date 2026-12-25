@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020';
 import { describe, expect, it } from 'vitest';
-import { createCard, emptyBoard, moveCard, setAcceptMode, shelveCard, upgradeBoard } from '../src/domain/board';
+import { createCard, emptyBoard, moveCard, shelveCard, upgradeBoard } from '../src/domain/board';
 import { AGENT, HUMAN } from './helpers';
 
 const schema = JSON.parse(readFileSync(resolve(__dirname, '../docs/board.schema.json'), 'utf8'));
@@ -19,10 +19,9 @@ describe('docs/board.schema.json', () => {
     moveCard(b, 'K-001', 'verify', null, NOW, HUMAN);
     moveCard(b, 'K-001', 'release', null, NOW, HUMAN);
     shelveCard(b, 'K-001', 'archive', null, NOW, HUMAN);
-    setAcceptMode(b, 'word', HUMAN);
     createCard(b, { title: 'Fourth', criteria: [{ text: 'ok', done: true, result: '3 of 3' }, { text: 'fast', done: true, result: '0.2 s' }], fixes: 'K-001' }, NOW, { ...AGENT, name: 'Codex' });
     moveCard(b, 'K-004', 'verify', null, NOW, { ...AGENT, own_decisions: ['Search by name only, not by price'] });
-    moveCard(b, 'K-004', 'release', null, NOW, { ...AGENT, word: 'Accepted' });
+    moveCard(b, 'K-004', 'release', null, NOW, HUMAN).history.at(-1)!.word = 'Accepted'; // as agents could leave it before 0.10.0
     const forecast = { at: NOW, basis: 'track' as const, track: 'small' as const, cards: 4, tokens: { about: 20_000_000, low: 10_000_000, high: 30_000_000 }, usd: null };
     moveCard(b, 'K-002', 'build', null, NOW, { ...HUMAN, forecast: () => forecast });
     expect(b.cards.find((c) => c.id === 'K-002')?.forecast).toEqual(forecast);

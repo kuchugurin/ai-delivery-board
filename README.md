@@ -78,7 +78,7 @@ two sites above on Linux. Then open a new terminal.
    ```
 
    → npm asks once whether to install the board (press Enter), and the browser opens it. Type the `Sign-in code` from the terminal: a
-   board with made-up cards, your projects are not touched. Open `K-010`: the tests are green, but the search works in 7 lists of 287.
+   board with made-up cards, your projects are not touched. Open `K-010`: the tests are green, but one criterion failed the check.
    Drag it back to Build and say why. Ctrl+C in the terminal stops the demo
 2. **Start the board on your projects.** In the folder where they are:
 
@@ -109,8 +109,8 @@ Something went wrong? See [If something is wrong](docs/wiki/en/first-steps.md#if
 
 - **A connector for agents.** Claude Code, Codex, Cursor, opencode: one command per project, nothing to install.
 - **One card, one agent.** Two agents do not take the same card: the second one is refused and told who is at work.
-- **Human gates.** Archive, delete, commit and push need a signed-in human: PIN, finger or face, or a password. So does Release,
-  unless you let agents accept on your word; then they must quote it.
+- **Human gates.** Release, archive, delete, commit and push need a signed-in human: PIN, finger or face, or a password. No setting opens
+  them to an agent.
 - **A report with every big task.** A card of size Large does not reach you until the agent has said what was done and why, and what the
   review found; with sensitive data, also the risks. Two or three sentences each, kept in a database and found by any word. No files.
 - **What's new.** What the agents did while you were away, card by card, and where a rule stopped them. Under it is a log of every
@@ -159,7 +159,7 @@ board is for. When you get there, the button Excel above the board brings the ta
 ## Documentation
 
 - [How it works, in one page](docs/wiki/en/short.md)
-- [How to work with the board](docs/wiki/en/README.md): first steps, the stages, the human's day, connecting an agent
+- [How to work with the board](docs/wiki/en/README.md): first steps, the stages, the human's day, connecting an agent, the harness around your agents
 - [Data contract](docs/DATA-CONTRACT.md): the file, the rules, the API
 - [Security](SECURITY.md): what the gates protect from and what they do not
 - [What changed](CHANGELOG.md), and how to update

@@ -22,7 +22,7 @@ export interface HandOver extends Report {
   readonly criteria: readonly Criterion[];
   readonly outcome: Outcome | null;
   readonly outcome_at: string | null;
-  /** The reason of a return, or the words an agent quoted to accept. */
+  /** The reason of a return, or the words an agent quoted to accept, which it could do until 0.10.0. */
   readonly outcome_note: string | null;
 }
 

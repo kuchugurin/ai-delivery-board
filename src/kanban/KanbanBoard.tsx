@@ -7,7 +7,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { CtbFieldInfo, CtbIcon } from '../design-system';
-import { STAGES, acceptMode, isWipStage, stageCards } from '../domain/board';
+import { STAGES, isWipStage, stageCards } from '../domain/board';
 import type { Card, CardFields, StageId } from '../domain/board';
 import { t } from '../i18n';
 import { CanvasWorkspace } from '../workspace/CanvasWorkspace';
@@ -17,7 +17,6 @@ import type { CardMenuHandle, Place } from './CardMenu';
 import { KanbanCard, markStyle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import { mayChange, whyNot } from './abilities';
-import { AcceptEditor } from './AcceptEditor';
 import { QuickAdd } from './QuickAdd';
 import { WipEditor } from './WipEditor';
 import { colourOf, marksOf, valueTitle, valuesOf } from './view';
@@ -239,11 +238,6 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
           {wip !== null && isWipStage(stage.id) && can.lead ? (
             <span className={styles.columnActions}>
               <WipEditor stage={stage.id} limit={wip} />
-            </span>
-          ) : null}
-          {stage.id === 'release' && can.folder ? (
-            <span className={styles.columnActions}>
-              <AcceptEditor mode={acceptMode(board)} />
             </span>
           ) : null}
         </header>

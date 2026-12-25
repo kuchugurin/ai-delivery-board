@@ -250,7 +250,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
                 <CtbTextField
                   label={t(`Result of criterion ${i + 1}`, `Результат по критерию ${i + 1}`)}
                   labelHidden
-                  placeholder={t('What came out: 287 of 287', 'Что получилось: 287 из 287')}
+                  placeholder={t('What came out: 40 of 40', 'Что получилось: 40 из 40')}
                   value={row.result ?? ''}
                   onChange={(result) => setRow(i, { result })}
                 />

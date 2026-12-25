@@ -18,7 +18,7 @@
         "build": { "$ref": "#/$defs/wipLimit" }
       }
     },
-    "accept_by": { "enum": ["page", "word"], "description": "Optional. Who takes a card into Release: only a human on the board page (page, also when absent), or also an agent that quotes the human's word (word). Only a human switches it." },
+    "accept_by": { "enum": ["page", "word"], "description": "Only in files written before 0.10.0. It is not read, and the next write leaves it out: only a human takes a card into Release." },
     "cards": { "type": "array", "items": { "$ref": "#/$defs/card" }, "description": "Cards on the board. The order within a stage is the order in the list." },
     "archive": { "type": "array", "items": { "$ref": "#/$defs/shelvedCard" }, "description": "Accepted work taken off the board. Newest first." },
     "trash": { "type": "array", "items": { "$ref": "#/$defs/trashedCard" }, "description": "Not being done, with a reason. Newest first." },
@@ -53,7 +53,7 @@
               "text": { "type": "string", "maxLength": 300 },
               "done": { "type": "boolean", "description": "Checked, and it holds." },
               "failed": { "const": true, "description": "Optional. Checked, and it does not hold; never together with done. An open criterion without it has not been checked." },
-              "result": { "type": "string", "maxLength": 300, "description": "Optional. What was got, in one line, such as 287 of 287; for a criterion that is not checked, why." },
+              "result": { "type": "string", "maxLength": 300, "description": "Optional. What was got, in one line, such as 40 of 40; for a criterion that is not checked, why." },
               "check_by": { "enum": ["other_agent", "human"], "description": "Optional. Who has to check it: an agent other than the author of the work, or a human." },
               "checked_by": { "type": ["string", "null"], "description": "Optional, set by the board. The name of the agent that gave the mark, empty if it gave none; null is a human." }
             },
@@ -116,7 +116,7 @@
           "items": {
             "type": "object",
             "required": ["at", "from", "to"],
-            "properties": { "at": { "type": "string" }, "from": { "$ref": "#/$defs/place" }, "to": { "$ref": "#/$defs/place" }, "word": { "type": "string", "minLength": 1, "maxLength": 500, "description": "What the human said, quoted by the agent that moved the card to Release on their word." }, "reason": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Why the card was sent back from Verify or from accepted work." }, "own_decisions": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "description": "What the agent decided without the human, said when it handed the card over in Verify. An empty list is its word that there was nothing." } }
+            "properties": { "at": { "type": "string" }, "from": { "$ref": "#/$defs/place" }, "to": { "$ref": "#/$defs/place" }, "word": { "type": "string", "minLength": 1, "maxLength": 500, "description": "What the human said, quoted by an agent that moved the card to Release on their word. Agents could do that until 0.10.0." }, "reason": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Why the card was sent back from Verify or from accepted work." }, "own_decisions": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "description": "What the agent decided without the human, said when it handed the card over in Verify. An empty list is its word that there was nothing." } }
           }
         }
       }
