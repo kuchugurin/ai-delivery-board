@@ -189,7 +189,7 @@ export function spendingOf(book: Book, { days, project }: { readonly days: numbe
   const rows = now.filter((r) => chosen(r.project));
   const done = book.projects.flatMap((p) => p.cards.filter((c) => c.accepted !== null).map((c) => ({ ...c, project: p.name, accepted: c.accepted as string })));
   const costsOf = (list: typeof done) => list.flatMap((c) => (c.tokens > 0 && c.usd !== null ? [c.usd] : []));
-  const usualOf = (list: typeof done): number | null => ((costs) => (costs.length > 0 ? median(costs) : null))(costsOf(list));
+  const usualOf = (list: typeof done, least = FEW): number | null => ((costs) => (costs.length >= least ? median(costs) : null))(costsOf(list));
   const mine = done.filter((c) => chosen(c.project) && inTime(c.accepted));
   const mineBefore = done.filter((c) => chosen(c.project) && inTimeBefore(c.accepted));
   const total = { ...sumsOf(rows), accepted: mine.length, usual: usualOf(mine) };
@@ -200,7 +200,7 @@ export function spendingOf(book: Book, { days, project }: { readonly days: numbe
   for (const r of rows) at.set(startOf(r.day, step), [...(at.get(startOf(r.day, step)) ?? []), r]);
   for (let start = startOf(from, step); start <= to; start = after(start, step)) {
     const cards = mine.filter((c) => startOf(c.accepted, step) === start);
-    buckets.push({ start, ...sumsOf(at.get(start) ?? []), accepted: cards.length, usual: usualOf(cards) });
+    buckets.push({ start, ...sumsOf(at.get(start) ?? []), accepted: cards.length, usual: usualOf(cards, 1) });
   }
 
   const cards = new Map<string, BookCard>(book.projects.flatMap((p) => p.cards.map((c) => [`${p.name} ${c.id}`, c])));
@@ -233,7 +233,7 @@ export function spendingOf(book: Book, { days, project }: { readonly days: numbe
       .filter((p) => p.now.tokens > 0 || p.accepted > 0)
       .sort((a, b) => b.now.usd - a.now.usd || b.now.tokens - a.now.tokens),
     tasks,
-    price: { each: mine.length < FEW ? null : total.usd / mine.length, waiting: on('waiting'), open: on('open'), mean: costs.length > 0 ? costs.reduce((a, b) => a + b, 0) / costs.length : null, usual: total.usual, accepted: mine.length },
+    price: { each: mine.length < FEW ? null : total.usd / mine.length, waiting: on('waiting'), open: on('open'), mean: costs.length >= FEW ? costs.reduce((a, b) => a + b, 0) / costs.length : null, usual: total.usual, accepted: mine.length },
     money: { programs, real: programs.some((p) => p.fee === null) ? null : programs.reduce((n, p) => n + (p.fee ?? 0) + p.outside + p.api, 0), outside: programs.reduce((n, p) => n + p.outside, 0) },
     bound: project !== null || everything === 0 ? null : { project: sumsOf(now).tokens / everything, task: sumsOf(now.filter((r) => r.card !== null)).tokens / everything },
   };

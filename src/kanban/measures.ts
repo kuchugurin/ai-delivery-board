@@ -72,7 +72,7 @@ export function metricsOf(total: Spent, on: (at: number) => Spent, before?: Spen
     one('subscription', PAID.subscription.title(), t('Not paid by the token: what the same work would cost through the API', 'За токены не платят: сколько эта работа стоила бы по API'), 'full'),
     one('api', PAID.api.title(), t('Paid by the token: the tokens by their price. Not compared with invoices', 'Оплата за токены: токены по их цене. Со счетами не сверено'), 'light'),
     one('tokens', t('Tokens', 'Токены'), t('All of them, those read from the cache too', 'Все, вместе с прочитанными из кэша')),
-    one('accepted', t('Accepted', 'Принято'), t('Tasks accepted by a person', 'Задачи, которые принял человек')),
-    one('usual', t('Median task', 'Медиана задачи'), t('Half of the accepted tasks cost less, half cost more', 'Половина принятых задач обошлась дешевле, половина дороже')),
+    one('accepted', t('All accepted', 'Всего принято'), t('Tasks accepted by a person, those without spend too', 'Задачи, которые принял человек, и те, у которых нет расхода')),
+    one('usual', t('Median task', 'Медиана задачи'), t('Half of the accepted tasks cost less, half cost more. Of fewer than five it is not counted', 'Половина принятых задач обошлась дешевле, половина дороже. Если их меньше пяти, не считается')),
   ];
 }

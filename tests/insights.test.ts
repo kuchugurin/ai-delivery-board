@@ -62,9 +62,17 @@ describe('where the money went', () => {
 
   it('an agent without a price has no sum instead of a zero', () => {
     const b = emptyBoard();
-    add(b, 'release');
+    for (let i = 0; i < 3; i++) add(b, 'release');
     add(b, 'inbox');
-    expect(insights(b, ledger(session('K-001', 10)), 'x').ahead).toMatchObject({ usd: null, known: 1 });
+    expect(insights(b, ledger(session('K-001', 10), session('K-002', 10), session('K-003', 10)), 'x').ahead).toMatchObject({ usd: null, known: 1 });
+  });
+
+  it('one dear card says nothing of what is ahead: neither the open ones of its size nor the small ones get its price', () => {
+    const b = emptyBoard();
+    add(b, 'release', '', 'full');
+    add(b, 'inbox', '', 'full');
+    add(b, 'inbox', '', 'small');
+    expect(insights(b, ledger(session('K-001', 194))).ahead).toEqual({ usd: 0, tokens: 0, known: 0, open: 2 });
   });
 
   it('tells reading the same context again from what is new and from the answers', () => {
@@ -74,24 +82,27 @@ describe('where the money went', () => {
 });
 
 describe('the usual cost', () => {
-  it('says nothing until three cards are accepted', () => {
-    const b = emptyBoard();
-    add(b, 'release');
-    add(b, 'release');
-    add(b, 'verify');
-    const i = insights(b, ledger(session('K-001', 1), session('K-002', 1), session('K-003', 90)));
-    expect([i.usual, i.above]).toEqual([null, []]);
+  it('says no median until five cards are accepted, and calls nothing dear until there are three of its size', () => {
+    const with_ = (accepted: number) => {
+      const b = emptyBoard();
+      for (let i = 0; i < accepted; i++) add(b, 'release');
+      add(b, 'verify');
+      const i = insights(b, ledger(...b.cards.map((c) => session(c.id, c.stage === 'release' ? 1 : 90))));
+      return [i.usual, i.above.length];
+    };
+    expect([2, 3, 4, 5].map(with_)).toEqual([[null, 0], [null, 1], [null, 1], [1, 1]]);
   });
 
   it('a card with a model without a price does not pull the usual cost down', () => {
     const b = emptyBoard();
-    for (let i = 0; i < 4; i++) add(b, 'release');
-    const hole = session('K-004', 50);
+    for (let i = 0; i < 6; i++) add(b, 'release');
+    const hole = session('K-006', 50);
     (hole.parts as { model: string }[])[0]!.model = 'unknown';
-    const three = [session('K-001', 10), session('K-002', 10), session('K-003', 10)];
-    expect(insights(b, ledger(...three, hole)).usual).toBe(10);
-    expect(insights(b, ledger(...three.slice(1), hole)).usual).toBe(null);
-    expect(usualOf(economicsReport('shop', b, ledger(...three.slice(1), hole), CONFIG))({ track: 'small' })).toBe(null);
+    const five = ['K-001', 'K-002', 'K-003', 'K-004', 'K-005'].map((id) => session(id, 10));
+    expect(insights(b, ledger(...five, hole)).usual).toBe(10);
+    expect(insights(b, ledger(...five.slice(1), hole)).usual).toBe(null);
+    const sizeOf = (sessions: UsageSession[]) => usualOf(economicsReport('shop', b, ledger(...sessions, hole), CONFIG))({ track: 'small' });
+    expect([sizeOf(five.slice(2)), sizeOf(five.slice(3))]).toEqual([10, null]);
   });
 
   it('is the middle of what each accepted card has cost, whatever the open ones have', () => {
@@ -99,8 +110,9 @@ describe('the usual cost', () => {
     const late = add(b, 'release', '', 'small', '2026-11-09T12:00:00+03:00');
     const early = add(b, 'release', '', 'small', '2026-11-03T12:00:00+03:00');
     const middle = add(b, 'release', '', 'small', '2026-11-05T12:00:00+03:00');
+    const [cheap, dear] = [add(b, 'release'), add(b, 'release')];
     const open = add(b, 'build');
-    const l = ledger(session(late.id, 30), session(early.id, 10), session(middle.id, 20), session(open.id, 99));
+    const l = ledger(session(late.id, 30), session(early.id, 10), session(middle.id, 20), session(cheap.id, 5), session(dear.id, 70), session(open.id, 99));
     expect(insights(b, l).usual).toBe(20);
   });
 
@@ -109,10 +121,11 @@ describe('the usual cost', () => {
     for (let i = 0; i < 2; i++) add(b, 'release', '', 'full');
     for (let i = 0; i < 3; i++) add(b, 'release', '', 'small');
     const l = ledger(...[90, 90, 10, 10, 10].map((usd, i) => session(`K-00${i + 1}`, usd)));
-    expect(usualOf(economicsReport('shop', b, l, CONFIG))({ track: 'full' })).toBe(10);
+    const usual = usualOf(economicsReport('shop', b, l, CONFIG));
+    expect([usual({ track: 'full' }), usual({ track: 'small' })]).toEqual([null, 10]);
   });
 
-  it('compares a card with its own size, and with every size while its own has no history', () => {
+  it('compares a card with its own size, and with nothing while its own has no history', () => {
     const b = emptyBoard();
     for (let i = 0; i < 3; i++) add(b, 'release', '', 'small');
     for (let i = 0; i < 3; i++) add(b, 'release', '', 'full');
@@ -122,9 +135,12 @@ describe('the usual cost', () => {
     const spend = [10, 10, 10, 40, 40, 40, 79, 60, 20];
     const l = ledger(...spend.map((usd, i) => session(`K-00${i + 1}`, usd)));
     const usual = usualOf(economicsReport('shop', b, l, CONFIG));
-    expect([usual({ track: 'small' }), usual({ track: 'full' }), usual({ track: 'trivial' })]).toEqual([10, 40, 25]);
-    // 79 is not twice 40. The rest goes by how many dollars are above the usual, not by how many times.
-    expect(insights(b, l).above.map((x) => [x.card.id, x.usual, x.times])).toEqual([['K-008', 25, 2.4], ['K-009', 10, 2]]);
+    expect([usual({ track: 'small' }), usual({ track: 'full' }), usual({ track: 'trivial' })]).toEqual([10, 40, null]);
+    // 79 is not twice 40, and 60 has nothing to stand beside.
+    expect(insights(b, l).above.map((x) => [x.card.id, x.usual, x.times])).toEqual([['K-009', 10, 2]]);
+    // The first is the one that is above by more dollars, not by more times.
+    const more = ledger(...l.sessions, session('K-007', 11));
+    expect(insights(b, more).above.map((x) => [x.card.id, x.times])).toEqual([['K-007', 2.25], ['K-009', 2]]);
   });
 });
 
@@ -181,8 +197,10 @@ describe('what a card costs', () => {
 
   it('the average, the half and nine of ten are of the accepted ones, and too few of them say nothing', () => {
     expect(pricesOf(of(1, 2, 3, 4, 90).cards)).toEqual({ cards: 5, mean: 20, usual: 3, high: 90, tokens: 20e6 });
-    expect(pricesOf(of(1, 2, 3, 6).cards)).toMatchObject({ cards: 4, mean: 3, usual: 2.5, high: null });
-    expect(pricesOf(of(1, 3).cards, 3)).toEqual({ cards: 2, mean: null, usual: null, high: null, tokens: null });
+    expect(pricesOf(of(1, 2, 3, 6).cards)).toEqual({ cards: 4, mean: null, usual: null, high: null, tokens: null });
+    expect(pricesOf(of(194).cards)).toEqual({ cards: 1, mean: null, usual: null, high: null, tokens: null });
+    // A column of the chart says what was accepted then, be it one card.
+    expect(pricesOf(of(1, 2, 3, 6).cards, 1)).toMatchObject({ cards: 4, mean: 3, usual: 2.5, high: null });
   });
 
   it('by time a card stands on the day of its acceptance, what is not accepted on the days of the work', () => {
@@ -326,13 +344,13 @@ describe('only one time', () => {
 
   it('a card has its whole price in the time it was accepted in, wherever the money was spent', () => {
     const b = emptyBoard();
-    for (const accepted of ['2026-10-31', '2026-11-01', '2026-11-30', '2026-11-15']) add(b, 'release', '', 'small', `${accepted}T12:00:00+03:00`);
-    const l = ledger(session('K-001', 99, at('10', '20')), session('K-002', 10, at('10', '20')), session('K-003', 20, at('11', '04')), session('K-004', 60, at('10', '01')));
+    for (const accepted of ['2026-10-31', '2026-11-01', '2026-11-30', '2026-11-15', '2026-11-15', '2026-11-15']) add(b, 'release', '', 'small', `${accepted}T12:00:00+03:00`);
+    const l = ledger(session('K-001', 99, at('10', '20')), session('K-002', 10, at('10', '20')), session('K-003', 20, at('11', '04')), session('K-004', 60, at('10', '01')), session('K-005', 70, at('10', '02')), session('K-006', 5, at('10', '02')));
     const report = economicsReport('shop', b, l, CONFIG);
-    expect(report.cards.filter((c) => acceptedIn(c, NOVEMBER)).map((c) => c.id)).toEqual(['K-002', 'K-003', 'K-004']);
+    expect(report.cards.filter((c) => acceptedIn(c, NOVEMBER)).map((c) => c.id)).toEqual(['K-002', 'K-003', 'K-004', 'K-005', 'K-006']);
     expect([usualIn(report, NOVEMBER), usualIn(report, { from: '2026-10-01', to: '2026-10-31' })]).toEqual([20, null]);
     const { buckets } = priceTimeOf(report, NOVEMBER);
-    expect(buckets.filter((x) => x.cards > 0).map((x) => [x.start, x.mean])).toEqual([['2026-11-01', 10], ['2026-11-15', 60], ['2026-11-30', 20]]);
+    expect(buckets.filter((x) => x.cards > 0).map((x) => [x.start, x.mean])).toEqual([['2026-11-01', 10], ['2026-11-15', 45], ['2026-11-30', 20]]);
   });
 
   it('a card that was ever sent back has not passed at the first try, in no time', () => {

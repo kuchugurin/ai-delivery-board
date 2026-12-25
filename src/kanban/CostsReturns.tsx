@@ -105,7 +105,7 @@ export function CostsReturns({ report, time, sheet }: CostsReturnsProps) {
   const titles: Readonly<Record<Top, { readonly title: string; readonly hint: string; readonly note?: string }>> = {
     clean: {
       title: t('At the first try', 'С первого раза'),
-      note: t(`${total.clean} of ${total.checked}`, `${total.clean} из ${total.checked}`),
+      note: t(`${total.clean} of ${total.checked} checked`, `${total.clean} из ${total.checked} проверенных`),
       hint: t(`Reached Verify and were never sent back: ${total.clean} of ${cards(total.checked)}. Of fewer than ${ENOUGH} the share is not counted`, `Дошли до Verify, и их ни разу не вернули: ${total.clean} из ${total.checked}. Если карточек меньше ${ENOUGH}, доля не считается`),
     },
     returns: { title: t('Sent back', 'Возвратов'), hint: t(`${returnsSaid(total.returns)} of ${cards(picture.cards)}`, `Всего ${returnsSaid(total.returns)}, вернулись ${cards(picture.cards)}`) },
@@ -203,8 +203,8 @@ function compared(report: EconomicsReport, picture: ReturnsPicture): Widget {
     ],
     columns: [
       { id: 'cards', title: t('Cards', 'Карточек'), wide: 62, say: String, rank: 1 },
-      { id: 'mean', title: t('Average', 'Средняя'), wide: 62, say: price, hint: t('The average price of the accepted ones, rework included', 'Средняя цена принятых, вместе с переделками') },
-      { id: 'tokens', title: t('Tokens each', 'Токенов'), wide: 72, say: formatTokens, rank: 2, hint: t('The average of the accepted ones', 'В среднем на принятую') },
+      { id: 'mean', title: t('Average', 'Средняя'), wide: 62, say: price, hint: t(`The average price of the accepted ones, rework included. Of fewer than ${ENOUGH} it is not counted`, `Средняя цена принятых, вместе с переделками. Если их меньше ${ENOUGH}, не считается`) },
+      { id: 'tokens', title: t('Tokens each', 'Токенов'), wide: 72, say: formatTokens, rank: 2, hint: t(`The average of the accepted ones. Of fewer than ${ENOUGH} it is not counted`, `В среднем на принятую. Если их меньше ${ENOUGH}, не считается`) },
     ],
   });
 }

@@ -25,6 +25,9 @@ Release yourself. Boards that had it switched on open as before.
   Cards and Rework. A month, a quarter, half a year and a year begin with their first day and are compared with the same days of the one before.
 - **What a time means on each sheet.** On Cards stand the cards accepted in it, each at its whole price, and those worked on and not accepted yet. On
   Rework stand the returns made in it, each with all it has cost since.
+- **The costs say when there is too little to go by.** A forecast needs three accepted cards of the same size: before, a small card could get the price of a
+  single large one. An average and a median are said from five accepted cards, on every sheet. Until then there is a dash, and it is said what is missing.
+- **What was counted is said beside the number**: all the accepted cards, those with spend, those that were checked.
 
 **What is fixed**
 

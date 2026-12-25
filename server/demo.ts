@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SCHEMA, localIso } from '../src/domain/board.ts';
-import type { Board, Card, StageId, StageMove } from '../src/domain/board.ts';
+import type { Board, Card, ShelvedCard, StageId, StageMove } from '../src/domain/board.ts';
 import { forecastToSave } from '../src/domain/economics.ts';
 import type { EconomicsConfig, UsageLedger, UsageSession } from '../src/domain/economics.ts';
 import { appendActivity } from './activity.ts';
@@ -131,10 +131,26 @@ const boards = {
   billing: [card(1, 'Documents', 'Invoices in PDF', 'design'), card(2, 'Payments', 'Refund by one button', 'inbox')],
 };
 
-const boardOf = (cards: Card[]): Board => ({ schema: SCHEMA, version: 1, next_number: cards.length + 1, next_journal: 1, wip: { plan: 3, build: 3 }, cards, archive: [], trash: [], journal: [] });
+/** Accepted earlier and put away. The costs need them: three accepted cards of a size make a forecast, five make an average. */
+const earlier = (n: number, days: number, section: string, title: string, extra: Partial<Card> = {}): ShelvedCard => ({
+  ...card(n, section, title, 'release', { date: ago(days + 3).slice(0, 10), created_at: ago(days + 3), history: accepted(days), ...extra }),
+  shelf: { at: ago(days - 1, '09:00'), from: 'release', reason: '' },
+});
+const archives: Readonly<Record<string, ShelvedCard[]>> = {
+  shop: [
+    earlier(14, 12, 'Catalog', 'Sort by price'),
+    earlier(15, 14, 'Delivery', 'Courier delivery by the hour', { track: 'full' }),
+    earlier(16, 17, 'Account', 'Change the email address'),
+    earlier(17, 19, 'Checkout', 'Pay with a saved card', { track: 'full' }),
+    earlier(18, 21, 'Storefront', 'Banner on the first page'),
+    earlier(19, 24, 'Delivery', 'Track the parcel'),
+  ],
+};
 
-// What the agents spent: [card, model, millions of tokens]. The numbers are made up, like everything here.
-const spent: readonly (readonly [card: string | null, model: string, millions: number])[] = [
+const boardOf = (cards: Card[], archive: ShelvedCard[] = []): Board => ({ schema: SCHEMA, version: 1, next_number: cards.length + archive.length + 1, next_journal: 1, wip: { plan: 3, build: 3 }, cards, archive, trash: [], journal: [] });
+
+// What the agents spent: [card, model, millions of tokens, days ago]. The numbers are made up, like everything here.
+const spent: readonly (readonly [card: string | null, model: string, millions: number, days?: number])[] = [
   ['K-011', 'claude-opus-5-6', 42],
   ['K-005', 'claude-opus-5-6', 35],
   ['K-012', 'claude-sonnet-5-6', 11],
@@ -143,6 +159,12 @@ const spent: readonly (readonly [card: string | null, model: string, millions: n
   ['K-004', 'claude-sonnet-5-6', 5],
   ['K-006', 'claude-haiku-5-5', 2],
   [null, 'claude-opus-5-6', 6],
+  ['K-014', 'claude-opus-5-6', 9, 13],
+  ['K-015', 'claude-opus-5-6', 31, 15],
+  ['K-016', 'claude-opus-5-6', 14, 18],
+  ['K-017', 'claude-opus-5-6', 38, 20],
+  ['K-018', 'claude-sonnet-5-6', 17, 22],
+  ['K-019', 'claude-opus-5-6', 12, 25],
 ];
 // The same for the second project, which works through the API and has its own agent.
 const spentOnBilling: typeof spent = [
@@ -150,10 +172,10 @@ const spentOnBilling: typeof spent = [
   ['K-001', 'claude-sonnet-5-6', 7],
   [null, 'claude-haiku-5-5', 3],
 ];
-const session = ([id, model, millions]: (typeof spent)[number], i: number): UsageSession => {
+const session = ([id, model, millions, days]: (typeof spent)[number], i: number): UsageSession => {
   const all = millions * 1_000_000;
   const tokens = { input: all * 0.01, cache_write_5m: all * 0.04, cache_write_1h: 0, cache_read: all * 0.94, output: all * 0.01 };
-  const day = 1 + (i % 7);
+  const day = days ?? 1 + (i % 7);
   return {
     key: `claude-code:demo-${i}`, harness: 'claude-code', session: `demo-${i}`, folder: 'shop', started_at: ago(day, '11:00'), ended_at: ago(day, '12:30'), billing_hint: null,
     parts: [{ card: id, model, messages: 40, tokens, cost_usd: null }],
@@ -191,14 +213,14 @@ export function makeDemo(root: string): Record<string, string> {
   // Work that has started keeps the forecast of its first day, made from the other cards.
   for (const c of boards.shop) {
     if (!['build', 'verify', 'release'].includes(c.stage)) continue;
-    c.forecast = forecastToSave('shop', boardOf(boards.shop.filter((x) => x !== c)), c, ledger, prices, at) ?? undefined;
+    c.forecast = forecastToSave('shop', boardOf(boards.shop.filter((x) => x !== c), archives.shop), c, ledger, prices, at) ?? undefined;
   }
 
   for (const [name, cards] of Object.entries(boards)) {
     const file = join(root, name, 'board', 'tasks.json');
     mkdirSync(join(root, name, 'board'), { recursive: true });
     try {
-      writeFileSync(file, `${JSON.stringify(boardOf(cards), null, 2)}\n`, { flag: 'wx' });
+      writeFileSync(file, `${JSON.stringify(boardOf(cards, archives[name]), null, 2)}\n`, { flag: 'wx' });
     } catch (e) {
       // Left from the last demo, with whatever was tried on it.
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;

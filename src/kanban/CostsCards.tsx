@@ -47,11 +47,11 @@ const TOP = ['mean', 'usual', 'high', 'tokens', 'cards', 'open'] as const;
 type Top = (typeof TOP)[number];
 type Counted = Prices & { readonly open: number };
 const TITLE: Readonly<Record<Top, { readonly title: () => string; readonly hint: () => string; readonly say: (n: number) => string }>> = {
-  mean: { title: () => t('Average', 'Средняя цена'), hint: () => t('All that the accepted cards have cost, divided by their number', 'Всё, что стоили принятые карточки, делённое на их число'), say: price },
-  usual: { title: () => t('Median', 'Медиана'), hint: () => t('Half of the accepted cards cost less, half cost more', 'Половина принятых карточек дешевле, половина дороже'), say: price },
+  mean: { title: () => t('Average', 'Средняя цена'), hint: () => t(`All that the accepted cards have cost, divided by their number. Of fewer than ${ENOUGH} it is not counted`, `Всё, что стоили принятые карточки, делённое на их число. Если их меньше ${ENOUGH}, не считается`), say: price },
+  usual: { title: () => t('Median', 'Медиана'), hint: () => t(`Half of the accepted cards cost less, half cost more. Of fewer than ${ENOUGH} it is not counted`, `Половина принятых карточек дешевле, половина дороже. Если их меньше ${ENOUGH}, не считается`), say: price },
   high: { title: () => t('Nine of ten are under', 'Девять из десяти дешевле'), hint: () => t(`Only one card of ten cost more. Of fewer than ${ENOUGH} it is not counted`, `Дороже только одна карточка из десяти. Если их меньше ${ENOUGH}, не считается`), say: price },
-  tokens: { title: () => t('Tokens for a card', 'Токенов на карточку'), hint: () => t('The average of the accepted cards', 'В среднем на принятую карточку'), say: formatTokens },
-  cards: { title: () => t('Accepted', 'Принято'), hint: () => t('Accepted cards that have spend', 'Принятые карточки, у которых есть расход'), say: String },
+  tokens: { title: () => t('Tokens for a card', 'Токенов на карточку'), hint: () => t(`The average of the accepted cards. Of fewer than ${ENOUGH} it is not counted`, `В среднем на принятую карточку. Если их меньше ${ENOUGH}, не считается`), say: formatTokens },
+  cards: { title: () => t('Accepted with spend', 'Принято с расходом'), hint: () => t('Accepted cards that have spend: the prices are counted from them', 'Принятые карточки, у которых есть расход: по ним и считаются цены'), say: String },
   open: { title: () => t('Not accepted yet', 'Ещё не принято'), hint: () => t('Spent on cards that are in work or wait for acceptance', 'Потрачено на карточки, которые в работе или ждут приёмки'), say: price },
 };
 
@@ -105,7 +105,7 @@ const cardColumns = (): Column[] => [
   { id: 'usd', title: t('Cost', 'Цена'), wide: 62, say: price, adds: true },
   { id: 'times', title: t('To the usual', 'К обычной'), wide: 72, say: times, rank: 1, hint: t('Against the usual price of the same size', 'Во сколько раз цена отличается от обычной для этого размера') },
   { id: 'tokens', title: t('Tokens', 'Токены'), wide: 72, say: formatTokens, adds: true, rank: 2 },
-  { id: 'plan', title: t('Forecast', 'Прогноз'), wide: 62, say: formatUsdAbout, rank: 3, hint: t('What the board expected when the work began', 'Сколько доска ждала, когда работа началась') },
+  { id: 'plan', title: t('Forecast', 'Прогноз'), wide: 62, say: formatUsdAbout, rank: 3, hint: t(`What the board expected when the work began. It needs ${MIN_HISTORY} accepted cards of the same size`, `Сколько доска ждала, когда работа началась. Для этого нужны ${MIN_HISTORY} принятые карточки того же размера`) },
   { id: 'back', title: t('Sent back', 'Возвраты'), wide: 66, say: String, adds: true, rank: 3, hint: t('How many times the card was sent back to be redone', 'Сколько раз карточку отправляли обратно на доработку') },
   { id: 'again', title: t('Rework', 'Переделка'), wide: 74, say: price, adds: true, rank: 4, hint: t('The part of the price spent after the card had been sent back', 'Часть цены, которую потратили после возврата') },
   { id: 'ahead', title: t('Ahead', 'Впереди'), wide: 62, say: formatUsdAbout, adds: true, rank: 4, hint: t('What is left of the forecast', 'Сколько осталось по прогнозу') },
@@ -160,7 +160,7 @@ export function CostsCards({ report, time: looked, agent, sheet }: CostsCardsPro
   const [top, setTop] = useState<Top>('mean');
   const time = useMemo(() => priceTimeOf(report, looked ?? undefined), [report, looked]);
   const mine = useMemo(() => cardsIn(report, looked), [report, looked]);
-  const before = useMemo(() => (looked?.was ? pricesOf(cardsIn(report, looked.was).done, MIN_HISTORY) : null), [report, looked]);
+  const before = useMemo(() => (looked?.was ? pricesOf(cardsIn(report, looked.was).done) : null), [report, looked]);
   const sections = useMemo(() => insightsOf(report, '').sections.map((s) => s.section), [report]);
   const returned = useMemo(() => {
     const all = new Map<string, number>();
@@ -174,13 +174,13 @@ export function CostsCards({ report, time: looked, agent, sheet }: CostsCardsPro
       <CtbEmptyState
         icon="coins"
         title={t('No spend yet', 'Расхода пока нет')}
-        description={t('A forecast appears with the first accepted cards that have spend, or from the estimate on a card.', 'Прогноз появится с первыми принятыми карточками, у которых есть расход, или по оценке в карточке.')}
+        description={t(`A forecast appears when ${MIN_HISTORY} cards of one size with spend are accepted, or from the estimate on a card.`, `Прогноз появится, когда примут ${MIN_HISTORY} карточки одного размера с расходом, или по оценке в карточке.`)}
       />
     );
   }
 
   const done = mine.done.filter((c) => totalTokens(c.actual.tokens) > 0);
-  const total: Counted = { ...pricesOf(done, MIN_HISTORY), open: mine.open };
+  const total: Counted = { ...pricesOf(done), open: mine.open };
   const say = (id: Top) => (n: number | null | undefined) => (n === null || n === undefined || (n === 0 && id !== 'cards') ? '-' : TITLE[id].say(n));
   const nobody = looked ? t('No card with spend was accepted in this time.', 'За это время не приняли ни одной карточки с расходом.') : t('No card with spend is accepted yet.', 'Ни одной карточки с расходом ещё не приняли.');
   // What waited for a person then has been accepted since: nobody can say how much it was.
@@ -200,8 +200,8 @@ export function CostsCards({ report, time: looked, agent, sheet }: CostsCardsPro
             title: t('What a card costs', 'Цена карточки'),
             info: <Info title={t('What a card costs', 'Цена карточки')} info={howPriced()} />,
             metrics: TOP.map((id): Metric => {
-              const { note, words } = changeOf(id);
-              return { id, title: TITLE[id].title(), hint: [TITLE[id].hint(), words].filter(Boolean).join('. '), value: say(id)(total[id]), ...(note ? { note } : {}), on: (n) => say(id)(time.buckets[n]?.[id]) };
+              const { note = id === 'cards' && mine.done.length > done.length ? t(`of ${mine.done.length}`, `из ${mine.done.length}`) : undefined, words } = changeOf(id);
+              return { id, title: TITLE[id].title(), hint: [TITLE[id].hint(), id === 'cards' && mine.done.length > done.length ? t(`${mine.done.length} are accepted in all`, `Всего принято ${mine.done.length}`) : '', words].filter(Boolean).join('. '), value: say(id)(total[id]), ...(note ? { note } : {}), on: (n) => say(id)(time.buckets[n]?.[id]) };
             }),
             metric: top,
             onMetric: (id) => setTop(id as Top),

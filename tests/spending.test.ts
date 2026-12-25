@@ -91,12 +91,16 @@ describe('the price of a task', () => {
   };
   it('all the spend of the time for one accepted task, and a dash when there are fewer than five of them', () => {
     expect(FEW).toBe(5);
-    expect(of(4)).toMatchObject({ each: null, accepted: 4, mean: 10, usual: 10, open: 6 });
+    expect(of(4)).toMatchObject({ each: null, accepted: 4, mean: null, usual: null, open: 6 });
     expect(of(5)).toMatchObject({ each: 12, accepted: 5, mean: 10, usual: 10, open: 6, waiting: 0 });
   });
   it('a task counts whole, also what was spent on it before this time', () => {
-    const b = book({ shop: [board('2026-12-10'), ledger(session('K-001', 10, '2026-12-08'), session('K-001', 30, '2026-10-08'))] });
-    expect(spendingOf(b, MONTH)).toMatchObject({ total: { usd: 10 }, price: { mean: 40, usual: 40 } });
+    const ids = ['K-001', 'K-002', 'K-003', 'K-004', 'K-005'];
+    const b = book({ shop: [board(...ids.map(() => '2026-12-10')), ledger(...ids.flatMap((id) => [session(id, 10, '2026-12-08'), session(id, 30, '2026-10-08')]))] });
+    const now = spendingOf(b, MONTH);
+    expect(now).toMatchObject({ total: { usd: 50 }, price: { mean: 40, usual: 40 } });
+    // On the chart stands what was accepted on that day.
+    expect(now.buckets.map((x) => x.usual).filter((x) => x !== null)).toEqual([40]);
   });
 });
 

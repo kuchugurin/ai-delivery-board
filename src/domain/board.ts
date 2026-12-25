@@ -248,7 +248,7 @@ export const SAVED_BASES = ['track', 'all', 'manual'] as const;
 /** A forecast that can be held against what came out: made before the work, and nothing changes it afterwards. */
 export interface SavedForecast {
   at: string;
-  /** Accepted cards of the same size, accepted cards of every size, or the estimate on the card. */
+  /** Accepted cards of the same size, or the estimate on the card. `all`, cards of every size, is only in older boards: nothing is counted from it now. */
   basis: (typeof SAVED_BASES)[number];
   /** The size the card had then. */
   track: TrackId;

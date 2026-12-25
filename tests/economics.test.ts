@@ -213,9 +213,6 @@ describe('forecast', () => {
     const sub = openCard(b, l).forecast.find((x) => x.agent === 'opus-sub')!;
     expect(sub.low_usd).toBeCloseTo(15 * per, 6);
     expect(sub.high_usd).toBeCloseTo(30 * per, 6);
-    // Two cards show no middle half.
-    const few = setup([10, 20]);
-    expect(openCard(few.b, few.l).forecast[0]).toMatchObject({ basis: 'all', low_usd: null, high_usd: null });
   });
 
   it('a forecast is never below every card it is made from', () => {
@@ -234,12 +231,29 @@ describe('forecast', () => {
     expect(totalTokens(f.find((x) => x.agent === 'opus-sub')!.tokens)).toBeCloseTo(20_000_100, -1);
   });
 
-  it(`fewer than ${MIN_HISTORY} cards on the track: the median of all tracks; no history: no forecast`, () => {
-    const { b, l } = setup([10]);
+  it(`fewer than ${MIN_HISTORY} accepted cards of the size: no forecast, however many there are of another size`, () => {
+    for (const accepted of [[], [10], [10, 20]]) {
+      const { b, l } = setup(accepted);
+      expect([accepted.length, openCard(b, l).forecast]).toEqual([accepted.length, []]);
+    }
+    const { b, l } = setup([10, 20, 30, 40]);
+    expect(openCard(b, l).forecast[0]!.basis).toBe('agent_track');
     b.cards.find((c) => c.title === 'open')!.track = 'full';
-    expect(openCard(b, l).forecast[0].basis).toBe('all');
-    const empty = setup([]);
-    expect(openCard(empty.b, empty.l).forecast).toEqual([]);
+    expect(openCard(b, l).forecast).toEqual([]);
+  });
+
+  it('a forecast that an older board made from cards of every size is not shown and not counted with, and stays in the file', () => {
+    const { b, l } = setup([10]);
+    const open = b.cards.find((c) => c.title === 'open')!;
+    open.stage = 'build';
+    open.forecast = { at: NOW, basis: 'all', track: 'small', cards: 1, tokens: { about: 317_000_000, low: null, high: null }, usd: { about: 194, low: null, high: null } };
+    expect(openCard(b, l)).toMatchObject({ forecast: [], saved: null });
+    expect(validateBoard(b)).toEqual([]);
+    expect(open.forecast.cards).toBe(1);
+    // When there is enough to go by, the card gets a forecast like any other.
+    const more = setup([10, 20, 40]);
+    more.b.cards.find((c) => c.title === 'open')!.forecast = open.forecast;
+    expect(openCard(more.b, more.l)).toMatchObject({ saved: null, forecast: expect.arrayContaining([expect.objectContaining({ basis: 'agent_track', history: 3 })]) });
   });
 
   it('an estimate on the card beats the history and is split by the token mix of the track', () => {
@@ -331,11 +345,14 @@ describe('the forecast a card keeps', () => {
     expect(open(past.b).forecast).toBeUndefined();
   });
 
-  it('nothing to make it from: the card starts without one', () => {
-    const { b, l } = setup([]);
-    moveCard(b, open(b).id, 'build', null, NOW, gate(l));
-    expect(open(b)).toMatchObject({ stage: 'build' });
-    expect('forecast' in open(b)).toBe(false);
+  it('nothing to make it from, or too few cards of its size: the card starts without one', () => {
+    for (const [accepted, track] of [[[], 'small'], [[10, 20], 'small'], [[10, 20, 30, 40], 'trivial']] as const) {
+      const { b, l } = setup([...accepted]);
+      open(b).track = track;
+      moveCard(b, open(b).id, 'build', null, NOW, gate(l));
+      expect(open(b)).toMatchObject({ stage: 'build' });
+      expect([accepted.length, 'forecast' in open(b)]).toEqual([accepted.length, false]);
+    }
   });
 
   it('nobody writes it by hand, not even a human', () => {
@@ -347,6 +364,9 @@ describe('the forecast a card keeps', () => {
   it('a model without a price: the tokens are kept, the dollars come only from cards that have them', () => {
     const { b, l } = setup([10, 20, 40], { model: 'unknown' });
     expect(forecastToSave('beta', b, open(b), l, CONFIG, NOW)).toMatchObject({ tokens: { about: 20_000_000 }, usd: null });
+    // One card with a price is no median either.
+    Object.assign(l.sessions[0]!.parts[0]!, { model: 'opus' });
+    expect(forecastToSave('beta', b, open(b), l, CONFIG, NOW)).toMatchObject({ cards: 3, usd: null });
   });
 
   it('the report shows it, also after acceptance, and the open work is counted from it', () => {

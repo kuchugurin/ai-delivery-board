@@ -226,8 +226,8 @@ export function MySpending({ asked, sheet, stamp, onCard, onTake, onSay, onMissi
     priceLine('each', t('Spend for one accepted', 'Расход на одну принятую'), price.each ?? '-', price.each === null ? t(`Fewer than ${FEW} accepted in this time: the number would say nothing`, `За это время принято меньше ${FEW}: число ничего бы не сказало`) : t(`All the spend of this time divided by ${price.accepted} accepted`, `Весь расход за это время на ${price.accepted} принятых`)),
     priceLine('waiting', t('Spent on those waiting', 'Ушло на ждущие приёмки'), price.waiting, t('Spent in this time on tasks that stand in Verify', 'Потрачено за это время на задачи, которые стоят в Verify'), 'waiting'),
     priceLine('open', t('Spent on those in work', 'Ушло на те, что в работе'), price.open, t('Spent in this time on tasks that are not finished', 'Потрачено за это время на незаконченные задачи'), 'open'),
-    priceLine('mean', t('An accepted task, mean', 'Принятая задача, средняя'), price.mean, t('What the accepted tasks themselves have cost since their first day', 'Сколько стоили сами принятые задачи с первого дня'), 'accepted'),
-    priceLine('usual', t('An accepted task, median', 'Принятая задача, медиана'), price.usual, t('Half of the accepted tasks cost less, half cost more', 'Половина принятых задач обошлась дешевле, половина дороже'), 'accepted'),
+    priceLine('mean', t('An accepted task, mean', 'Принятая задача, средняя'), price.mean, t(`What the accepted tasks themselves have cost since their first day. Of fewer than ${FEW} it is not counted`, `Сколько стоили сами принятые задачи с первого дня. Если их меньше ${FEW}, не считается`), 'accepted'),
+    priceLine('usual', t('An accepted task, median', 'Принятая задача, медиана'), price.usual, t(`Half of the accepted tasks cost less, half cost more. Of fewer than ${FEW} it is not counted`, `Половина принятых задач обошлась дешевле, половина дороже. Если их меньше ${FEW}, не считается`), 'accepted'),
   ];
 
   return (
@@ -280,7 +280,7 @@ export function MySpending({ asked, sheet, stamp, onCard, onTake, onSay, onMissi
           table({ id: 'tasks', title: t('Tasks', 'Задачи'), about, head: t('Task', 'Задача'), columns: [usd, tokens, { id: 'project', title: t('Project', 'Проект'), wide: 92 }, { id: 'model', title: t('Model', 'Модель'), wide: 122, rank: 1 }, { id: 'whole', title: t('Since the start', 'С начала'), wide: 70, rank: 2, say: formatUsdShort, hint: t('What it has cost since its first day', 'Сколько она стоила с первого дня') }, subscription, apiColumn], by, lines: tasks, empty: t('No task had spend in this time.', 'За это время на задачи ничего не ушло.') }),
           table({ id: 'models', title: t('Models', 'Модели'), about, head: t('Model', 'Модель'), columns: [usd, tokens, share, subscription, apiColumn], by, lines: group((r) => r.model, orders.models, titleOf), total: together }),
           table({ id: 'programs', title: t('Programs', 'Программы'), about, head: t('Program', 'Программа'), columns: [usd, tokens, share, subscription, apiColumn], by, lines: group((r) => r.harness, orders.programs, harnessTitle), total: together }),
-          table({ id: 'fates', title: t('What came of it', 'Что из этого вышло'), about, head: t('Result', 'Результат'), columns: [usd, { id: 'cards', title: t('Tasks', 'Задачи'), wide: 56, say: String, adds: true }, share, tokens, subscription, apiColumn], by, lines: fates, total: together }),
+          table({ id: 'fates', title: t('What came of it', 'Что из этого вышло'), about, head: t('Result', 'Результат'), columns: [usd, { id: 'cards', title: t('With spend', 'С расходом'), wide: 80, say: String, adds: true }, share, tokens, subscription, apiColumn], by, lines: fates, total: together }),
         ]}
       />
       {fee ? (

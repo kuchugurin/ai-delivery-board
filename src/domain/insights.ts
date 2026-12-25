@@ -104,13 +104,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Accepted, with spend, and every model in it has a price: a sum with a hole in it would pull the usual cost down. */
 const countsAsUsual = (c: CardEconomics): boolean => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0 && !c.actual.unpriced;
 
-/** The usual cost of a card of this size, and of any size while its own has too little history. */
+/** The usual cost of a card of this size; `null` while too few of them are accepted. */
 export function usualOf(report: EconomicsReport): (card: Pick<CardEconomics, 'track'>) => number | null {
-  const done = report.cards.filter(countsAsUsual);
-  const any = done.length >= MIN_HISTORY ? median(done.map((c) => c.actual.api_usd)) : null;
   return ({ track }) => {
     const own = report.tracks.find((s) => s.track === track);
-    return own && own.priced >= MIN_HISTORY ? own.median_api_usd : any;
+    return own && own.priced >= MIN_HISTORY ? own.median_api_usd : null;
   };
 }
 
@@ -195,7 +193,7 @@ export function spentBy(report: EconomicsReport, time: Timeline, idOf: (x: DaySp
 /** What one accepted card costs; `null` while there are too few of them. */
 export function usualIn(report: EconomicsReport, time?: Between): number | null {
   const costs = report.cards.filter((c) => countsAsUsual(c) && (time === undefined || acceptedIn(c, time))).map((c) => c.actual.api_usd);
-  return costs.length >= MIN_HISTORY ? median(costs) : null;
+  return costs.length >= ENOUGH ? median(costs) : null;
 }
 
 /** `time`: only the spend of these days. What is ahead and what is dearer than usual are said of a card as a whole, whatever the time. */
@@ -243,7 +241,7 @@ export function insightsOf(report: EconomicsReport, agentId: string, time?: Betw
 
 // ---------------------------------------------------------------------------------------------- what a card costs
 
-/** Of fewer than this many nobody says "nine of ten" or "a third of them". */
+/** Of fewer than this many nobody says an average, "nine of ten" or "a third of them". */
 export const ENOUGH = 5;
 
 /** What accepted cards have cost. `null`: there are too few of them to say. */
@@ -258,8 +256,8 @@ export interface Prices {
 const meanOf = (list: readonly number[]): number | null => (list.length === 0 ? null : list.reduce((n, x) => n + x, 0) / list.length);
 export const highOf = (list: readonly number[]): number | null => (list.length < ENOUGH ? null : ([...list].sort((a, b) => a - b)[Math.ceil(list.length * 0.9) - 1] ?? null));
 
-/** `least`: from how many cards the average and the median are said. */
-export function pricesOf(cards: readonly CardEconomics[], least = 1): Prices {
+/** `least`: from how many cards the average and the median are said. A column of a chart shows any: how many cards it has is said beside it. */
+export function pricesOf(cards: readonly CardEconomics[], least = ENOUGH): Prices {
   const done = cards.filter((c) => c.place !== null && isAccepted(c.place) && totalTokens(c.actual.tokens) > 0);
   // A card with a model without a price costs more than its sum says.
   const usd = done.filter(countsAsUsual).map((c) => c.actual.api_usd);
@@ -287,7 +285,7 @@ export function priceTimeOf(report: EconomicsReport, time?: Between): PriceTime 
     step,
     buckets: starts.map((start) => ({
       start,
-      ...pricesOf(accepted.filter((c) => startOf(dayOf(c.accepted_at ?? ''), step) === start)),
+      ...pricesOf(accepted.filter((c) => startOf(dayOf(c.accepted_at ?? ''), step) === start), 1),
       open: report.days.reduce((n, x) => (x.card !== null && open.has(x.card) && within(time, x.day) && startOf(x.day, step) === start ? n + x.api_usd : n), 0),
     })),
   };

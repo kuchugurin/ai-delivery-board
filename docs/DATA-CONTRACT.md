@@ -461,24 +461,26 @@ For every open card and every agent, the first that exists:
 1. `estimate_tokens` of the card, split into token kinds like accepted cards of the same size;
 2. the `forecast` the card keeps since its work started, split the same way;
 3. the median of accepted cards of the same size where this agent spent more than half of the tokens, if there are at least 3;
-4. the median of accepted cards of the same size, if there are at least 3;
-5. the median of all accepted cards.
+4. the median of accepted cards of the same size, if there are at least 3.
+
+Otherwise there is no forecast: what a large card took says nothing about a small one. An accepted card counts when it has spend.
 
 The median is taken of whole cards and then split into token kinds the way those cards are. `low_usd` and `high_usd` are the
-middle half of those cards: a quarter took less, a quarter took more. With fewer than 3 cards, and for an estimate, they are `null`.
+middle half of those cards: a quarter took less, a quarter took more. For an estimate they are `null`.
 
 **The forecast a card keeps.** When a card enters Build for the first time, whoever moves it, the board writes `forecast` on it:
-`at`, `basis` (`track`: accepted cards of the same size, `all`: of every size, `manual`: the estimate), `track` (the size the card
-had), `cards` (how many it is made from), `tokens` and `usd` as `{about, low, high}`. It names no agent: it is what such cards took,
-whoever made them. A return, a new estimate or new history does not change it, and the API refuses the field with `unknown_field`.
+`at`, `basis` (`track`: accepted cards of the same size, `manual`: the estimate), `track` (the size the card had), `cards` (how many it
+is made from), `tokens` and `usd` as `{about, low, high}`; `usd` is `null` when fewer than 3 of those cards have a price for every model.
+It names no agent: it is what such cards took, whoever made them. A return, a new estimate or new history does not change it, and the API refuses the field with `unknown_field`.
 A card that had already been in Build or further stays without one, and so does a card for which there is nothing to make it from
-or whose prices or spend log cannot be read.
+or whose prices or spend log cannot be read. Older boards have forecasts with the basis `all`, made from cards of every size, even from a
+single one: they stay in the file, and the board neither shows them nor counts with them.
 
 `GET /api/tenants/<project>/economics` returns `{report}` with `cards`, `unattributed`, `total`, `tracks`,
 `weeks` (spend by the week a session ended in, from its Monday) and `days` (the same by day, card, model and
 way of paying: `{day, card, model, harness, billing, api_usd, tokens, kinds, hole}`; `card: null` outside cards, `api_usd: 0` also where the model has no price,
 `kinds` are the five kinds of tokens, `hole: true` says that a part has no price: out of these days the page makes the costs of any time). A card there has `section` and `accepted_at`: when it last
-entered Release, `null` if it is not accepted; `saved` is the forecast it keeps, or `null`; `redone` is a list of `{api_usd, tokens}`: what was spent after its first
+entered Release, `null` if it is not accepted; `saved` is the forecast it keeps, or `null` (also for the basis `all`); `redone` is a list of `{api_usd, tokens}`: what was spent after its first
 return until the second, after the second, and so on. On a server the time of work is known to the hour, so the hour of the return counts as after it. Set an estimate with
 `PATCH …/cards/<id>` and `{patch: {estimate_tokens}}`; a wrong value gets `422 invalid_estimate`.
 
@@ -490,7 +492,8 @@ projects (`rows` are the `days` above with the name of the project, without `kin
 
 - **Spend per accepted task**: all the spend of the time divided by the number of different tasks accepted in it. With fewer than 5 of them
   there is a dash. Beside it stands what the same time took for tasks that wait for acceptance and for those in work. The mean and the median
-  are of the accepted tasks themselves, with all they have cost since their start.
+  are of the accepted tasks themselves, with all they have cost since their start; of fewer than 5 there is a dash too, on every sheet of the costs.
+  A column of a chart shows any number of them: how many there were is said beside it.
 - **Bound**: which part of all the tokens belongs to a project, and which to a task. Tokens outside the projects are in the whole.
 - **Price of a subscription** for a time: every day costs a month divided by its days, from the day named or from the first work.
   The projects and the work outside them share it by tokens, for each month and price apart. The part that went outside is a line of its own.

@@ -412,7 +412,7 @@ function redoneOf(ledger: UsageLedger, config: EconomicsConfig): ReadonlyMap<str
 
 // ---------------------------------------------------------------------------------------------- forecast
 
-/** How many accepted cards a track needs for its median to mean something. With fewer, the history of all tracks is used. */
+/** How many accepted cards a track needs for its median to mean something. With fewer there is no forecast: what a large card took says nothing about a small one. */
 export const MIN_HISTORY = 3;
 
 /**
@@ -428,8 +428,6 @@ export type ForecastBasis =
   | 'agent_track'
   /** The median of accepted cards on the same track, all agents. */
   | 'track'
-  /** The median of all accepted cards: the track has no history yet. */
-  | 'all'
   /** An estimate set on the card by a human or an agent. */
   | 'manual';
 
@@ -437,7 +435,6 @@ export const BASIS_TITLES: Readonly<Record<ForecastBasis, string>> = {
   get saved() { return t('as it was when the work started', 'каким он был в начале работы'); },
   get agent_track() { return t("from this agent's tasks of the same size", 'по задачам этого агента того же размера'); },
   get track() { return t("from all agents' tasks of the same size", 'по задачам того же размера у всех агентов'); },
-  get all() { return t('from tasks of every size', 'по задачам всех размеров'); },
   get manual() { return t('estimate on the card', 'оценка в карточке'); },
 };
 
@@ -512,6 +509,12 @@ interface HistoryCard {
   readonly spend: Spend;
 }
 
+/**
+ * The forecast a card keeps, if it can be relied on. Boards used to write one made from cards of every size, even from a single card: such a guess stays in
+ * the file, and nothing is counted from it.
+ */
+export const keptForecast = (card: Pick<Card, 'forecast'>): SavedForecast | null => (card.forecast && card.forecast.basis !== 'all' ? card.forecast : null);
+
 /** Whether this agent (harness and model) did most of the card. One that helped with a small part says nothing about the whole. */
 function didMost(spend: Spend, agent: AgentProfile): boolean {
   const mine = spend.lines.filter((l) => l.harness === agent.harness && l.model === agent.model).reduce((n, l) => n + totalTokens(l.tokens), 0);
@@ -532,41 +535,43 @@ function forecastFor(card: Card, agent: AgentProfile, history: HistoryCard[], co
   const split = (total: number) => scale(mixOf((sameTrack.length ? sameTrack : history).map((h) => h.spend.tokens)), total);
   const estimate = card.estimate_tokens ?? null;
   if (estimate !== null && estimate > 0) return priced(split(estimate), 'manual', 0, { low: null, high: null });
-  if (card.forecast) return priced(split(card.forecast.tokens.about), 'saved', card.forecast.cards, card.forecast.tokens);
+  const kept = keptForecast(card);
+  if (kept) return priced(split(kept.tokens.about), 'saved', kept.cards, kept.tokens);
   const own = sameTrack.filter((h) => didMost(h.spend, agent));
   const from = (list: HistoryCard[], basis: ForecastBasis) => priced(typical(list.map((h) => h.spend.tokens)), basis, list.length, spanOf(list.map((h) => totalTokens(h.spend.tokens))));
   if (own.length >= MIN_HISTORY) return from(own, 'agent_track');
   if (sameTrack.length >= MIN_HISTORY) return from(sameTrack, 'track');
-  if (history.length > 0) return from(history, 'all');
   return null;
 }
 
 /**
  * The forecast the card keeps from the moment its work starts. It names no agent: who finishes the card is not known yet, so it
- * is what accepted cards of its size took, whoever made them. `null`: neither an estimate nor an accepted card with spend.
+ * is what accepted cards of its size took, whoever made them. `null`: no estimate, and too few accepted cards of its size.
  */
 export function forecastToSave(tenant: string, board: Board, card: Card, ledger: UsageLedger, config: EconomicsConfig, now: string): SavedForecast | null {
   const history = historyOf(board, spendOf(ledger, config, tenant).byCard);
   const sameTrack = history.filter((h) => h.track === card.track);
-  const own = sameTrack.length >= MIN_HISTORY;
-  const pool = own ? sameTrack : history;
+  const enough = sameTrack.length >= MIN_HISTORY;
   // A card with a model of unknown price costs more than its sum says.
-  const priced = pool.filter((h) => !h.spend.unpriced);
+  const pricedOf = (list: readonly HistoryCard[]) => list.filter((h) => !h.spend.unpriced);
   const cents = (n: number) => Math.round(n * 100) / 100;
   const estimate = card.estimate_tokens ?? 0;
   if (estimate > 0) {
+    // What a token costs hardly depends on the size of the task.
+    const priced = pricedOf(enough ? sameTrack : history);
     const tokens = priced.reduce((n, h) => n + totalTokens(h.spend.tokens), 0);
     const usd = priced.reduce((n, h) => n + h.spend.api_usd, 0);
     return { at: now, basis: 'manual', track: card.track, cards: 0, tokens: { about: estimate, low: null, high: null }, usd: tokens === 0 ? null : { about: cents((usd / tokens) * estimate), low: null, high: null } };
   }
-  if (pool.length === 0) return null;
+  if (!enough) return null;
+  const priced = pricedOf(sameTrack);
   return {
     at: now,
-    basis: own ? 'track' : 'all',
+    basis: 'track',
     track: card.track,
-    cards: pool.length,
-    tokens: mapSpan(spanOf(pool.map((h) => totalTokens(h.spend.tokens))), Math.round),
-    usd: priced.length === 0 ? null : mapSpan(spanOf(priced.map((h) => h.spend.api_usd)), cents),
+    cards: sameTrack.length,
+    tokens: mapSpan(spanOf(sameTrack.map((h) => totalTokens(h.spend.tokens))), Math.round),
+    usd: priced.length < MIN_HISTORY ? null : mapSpan(spanOf(priced.map((h) => h.spend.api_usd)), cents),
   };
 }
 
@@ -585,9 +590,9 @@ export interface CardEconomics {
   /** The part of `actual` that was spent after the card had been sent back: after the first return, after the second, and so on. */
   readonly redone: ReadonlyArray<{ readonly api_usd: number; readonly tokens: number }>;
   readonly estimate_tokens: number | null;
-  /** A forecast for every connected agent. Empty when there is neither history nor an estimate. */
+  /** A forecast for every connected agent. Empty when there is no estimate and too few accepted cards of this size. */
   readonly forecast: AgentForecast[];
-  /** The forecast the card has kept since its work started; `null` when there was none to keep. */
+  /** The forecast the card has kept since its work started; `null` when there was none to rely on. */
   readonly saved: SavedForecast | null;
 }
 
@@ -721,7 +726,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     redone: redone.get(card.id) ?? [],
     estimate_tokens: card.estimate_tokens ?? null,
     forecast: isAccepted(place) || place === 'trash' ? [] : config.agents.map((a) => forecastFor(card, a, history, config)).filter((f): f is AgentForecast => f !== null),
-    saved: card.forecast ?? null,
+    saved: keptForecast(card),
   }));
   // Spend on ids that are no longer on the board (deleted): the money is gone, so it is shown.
   const known = new Set(all.map((x) => x.card.id));

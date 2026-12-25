@@ -345,7 +345,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
                 label={t('Estimated spend', 'Оценка расхода')}
                 parts={[
                   { term: t('What', 'Что'), text: t('All tokens an agent will use on the task, in millions. Most of them are cache reads.', 'Сколько токенов уйдёт на задачу у агента, всего, в миллионах. Большая часть - чтение из кэша.') },
-                  { term: t('Empty', 'Пусто'), text: t('A forecast from accepted cards of the same size.', 'Прогноз по принятым карточкам того же размера.') },
+                  { term: t('Empty', 'Пусто'), text: t('A forecast from accepted cards of the same size, when there are 3 of them.', 'Прогноз по принятым карточкам того же размера, когда их будет 3.') },
                 ]}
               />
             }

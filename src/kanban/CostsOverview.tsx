@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react';
 import { CtbEmptyState } from '../design-system';
 import { placeTitle } from '../domain/board';
 import type { Place } from '../domain/board';
-import { billingTitle, formatTokens, formatUsdAbout, formatUsdShort, harnessTitle, isAccepted, reportWithin, totalTokens } from '../domain/economics';
+import { MIN_HISTORY, billingTitle, formatTokens, formatUsdAbout, formatUsdShort, harnessTitle, isAccepted, reportWithin, totalTokens } from '../domain/economics';
 import type { AgentProfile, DaySpend, EconomicsReport, Spend } from '../domain/economics';
-import { FATES, acceptedIn, fateOf, insightsOf, returnsPicture, returnsWithin, spentBy, usualIn } from '../domain/insights';
+import { ENOUGH, FATES, acceptedIn, fateOf, insightsOf, returnsPicture, returnsWithin, spentBy, usualIn } from '../domain/insights';
 import type { Between, Insights, ReturnsPicture } from '../domain/insights';
 import { count, locale, t } from '../i18n';
 import { whatIsReturn } from './CostsReturns';
@@ -49,6 +49,7 @@ const howSpent = () => [
 ];
 const howAhead = () => [
   { term: t('One card', 'Одна карточка'), text: t('Its estimate, and without one the usual cost of its size, less what it has already spent.', 'Её оценка, а без неё обычная цена её размера, за вычетом уже потраченного.') },
+  { term: t('Without a forecast', 'Без прогноза'), text: t(`Fewer than ${MIN_HISTORY} cards of its size with spend are accepted. Such a card is not in the sum.`, `Карточек её размера с расходом принято меньше ${MIN_HISTORY}. В сумму такая карточка не входит.`) },
   { term: t('The sum', 'Сумма'), text: t('All open cards, from Inbox to Verify, with the same tokens at the price of each agent.', 'Все открытые карточки, от Inbox до Verify, с теми же токенами по цене каждого агента.') },
   { term: t('The chosen agent', 'Выбранный агент'), text: t('It is the one the sections count what is ahead with.', 'По нему считается, сколько впереди у разделов.') },
 ];
@@ -207,7 +208,7 @@ function returnsOf(report: EconomicsReport, picture: ReturnsPicture): TableLine[
   const clean = [...picture.checks.keys()].filter((id) => !picture.back.has(id)).length;
   const line = (id: string, icon: 'check' | 'undo', paint: string, title: string, cards: number, list: typeof reached): TableLine => {
     const { usd } = addUp(list.map((c) => spentOf(c.actual)));
-    return { id, lead: <Badge icon={icon} paint={paint} />, title, values: { cards, usd, share: percent(cards, picture.checked) }, size: cards, paint, hint: t(`of ${picture.checked} that reached Verify`, `из ${picture.checked}, дошедших до Verify`) };
+    return { id, lead: <Badge icon={icon} paint={paint} />, title, values: { cards, usd, share: picture.checked < ENOUGH ? '' : percent(cards, picture.checked) }, size: cards, paint, hint: t(`of ${picture.checked} that reached Verify`, `из ${picture.checked}, дошедших до Verify`) };
   };
   return [
     line('clean', 'check', FATE.accepted.paint, t('At the first try', 'С первого раза'), clean, reached.filter((c) => !picture.back.has(c.id))),
@@ -294,12 +295,15 @@ export function CostsOverview({ report, time, agent, sheet, onPick }: CostsOverv
             id: 'ahead',
             title: t('Ahead', 'Осталось сделать'),
             info: <Info title={t('Ahead', 'Осталось сделать')} info={howAhead()} />,
-            about: i.ahead.known < i.ahead.open ? t(`${i.ahead.known} of ${tasks(i.ahead.open)}`, `${i.ahead.known} из ${tasks(i.ahead.open)}`) : tasks(i.ahead.open),
+            about: i.ahead.known > 0 && i.ahead.known < i.ahead.open ? t(`a forecast for ${i.ahead.known} of ${i.ahead.open}`, `прогноз для ${i.ahead.known} из ${i.ahead.open}`) : tasks(i.ahead.open),
             head: t('Agent', 'Агент'),
             columns: [{ ...usd, say: formatUsdAbout }, { ...tokens, say: formatTokens }, paid],
             by: 'usd',
-            lines: aheadWith(report, agent, onPick),
-            empty: t('No agent is written down in the settings.', 'В настройках нет ни одного агента.'),
+            lines: i.ahead.known === 0 && i.ahead.open > 0 ? [] : aheadWith(report, agent, onPick),
+            empty:
+              report.config.agents.length === 0
+                ? t('No agent is written down in the settings.', 'В настройках нет ни одного агента.')
+                : t(`No forecast yet. It appears when ${MIN_HISTORY} cards of one size with spend are accepted, or from an estimate on a card.`, `Прогноза пока нет. Он появится, когда примут ${MIN_HISTORY} карточки одного размера с расходом, или по оценке в карточке.`),
           }),
           table({
             id: 'returns',
@@ -315,7 +319,7 @@ export function CostsOverview({ report, time, agent, sheet, onPick }: CostsOverv
           table({ id: 'sections', title: t('Sections', 'Разделы'), head: t('Section', 'Раздел'), columns: [usd, { id: 'ahead', title: t('Ahead', 'Впереди'), wide: 62, say: formatUsdAbout, adds: true }, cards, tokens, subscription, api], by, lines: sectionsOf(i, topics, by) }),
           table({ id: 'spenders', title: t('Models', 'Модели'), head: t('Model', 'Модель'), columns: [usd, tokens, paid, { id: 'program', title: t('Program', 'Программа'), wide: 88 }], by: by === 'subscription' || by === 'api' ? 'usd' : by, lines: spendersOf(report, i, by) }),
           table({ id: 'kinds', title: t('What the tokens went to', 'На что ушли токены'), head: t('Tokens', 'Токены'), columns: [usd, tokens, share], by: by === 'tokens' ? 'tokens' : 'usd', lines: kindsOf(i, by), empty: t('No model here has a price.', 'Ни у одной модели здесь нет цены.') }),
-          table({ id: 'fates', title: t('What came of it', 'Что из этого вышло'), head: t('Result', 'Результат'), columns: [usd, cards, tokens, subscription, api], by, lines: fatesOf(i, by) }),
+          table({ id: 'fates', title: t('What came of it', 'Что из этого вышло'), head: t('Result', 'Результат'), columns: [usd, { ...cards, title: t('With spend', 'С расходом'), wide: 80 }, tokens, subscription, api], by, lines: fatesOf(i, by) }),
         ]}
       />
     </Read.Provider>

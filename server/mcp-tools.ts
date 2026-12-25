@@ -32,7 +32,7 @@ import {
   updateCard,
   withdrawQuestion,
 } from '../src/domain/board.ts';
-import { forecastPhrase } from '../src/domain/economics.ts';
+import { forecastPhrase, keptForecast } from '../src/domain/economics.ts';
 import type { Board, Card, CheckerId, Criterion, Question, ShelvedCard, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import type { Json } from './http.ts';
@@ -235,7 +235,7 @@ async function get(desk: Desk, a: Args): Promise<Json> {
     source: card.source ? `${card.source.system} ${card.source.ref}` : null,
     estimate_tokens: card.estimate_tokens,
     // What it was expected to cost at API prices when the work started.
-    forecast: card.forecast ? forecastPhrase(card.forecast) : null,
+    forecast: ((kept) => (kept ? forecastPhrase(kept) : null))(keptForecast(card)),
     history: card.history.slice(-5).map((h) => compact({ ...h })),
     updated_at: card.updated_at,
     rev: revOf(card),

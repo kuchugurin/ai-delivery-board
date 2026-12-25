@@ -9,6 +9,7 @@
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { CtbFieldInfo } from '../design-system';
+import { isOpen } from '../domain/insights';
 import { TRACKS, stamp } from '../domain/board';
 import type { SavedForecast } from '../domain/board';
 import {
@@ -60,9 +61,7 @@ function savedBasis(s: SavedForecast): string {
   const from =
     s.basis === 'manual'
       ? t('It is the estimate on the card.', 'Это оценка из карточки.')
-      : s.basis === 'track'
-        ? t(`The median of accepted cards of size ${size}: ${s.cards}.`, `Медиана принятых карточек размера ${size}, их было ${s.cards}.`)
-        : t(`The median of all accepted cards: ${s.cards}.`, `Медиана всех принятых карточек, их было ${s.cards}.`);
+      : t(`The median of accepted cards of size ${size}: ${s.cards}.`, `Медиана принятых карточек размера ${size}, их было ${s.cards}.`);
   return `${when} ${from}`;
 }
 
@@ -73,9 +72,6 @@ function forecastBasis(data: CardEconomics): string {
   const volumes = new Set(data.forecast.map((f) => formatTokens(totalTokens(f.tokens))));
   const volume = volumes.size === 1 ? t(` That is about ${[...volumes][0]} tokens.`, ` Это около ${[...volumes][0]} токенов.`) : '';
   if (bases.has('manual')) return `${BASIS_TITLES.manual[0]?.toUpperCase()}${BASIS_TITLES.manual.slice(1)}: ${tokens} ${t('tokens', 'токенов')}.`;
-  if (bases.has('all')) {
-    return `${t(`The median of all accepted cards: there are fewer than ${MIN_HISTORY} of size ${track}.`, `Медиана всех принятых карточек: размера ${track} среди них меньше ${MIN_HISTORY}.`)}${volume}`;
-  }
   const own = bases.has('agent_track') ? t(' An agent with enough such tasks has a median of its own.', ' У агента, у которого таких задач достаточно, медиана своя.') : '';
   return `${t(`The median of accepted cards of size ${track}.`, `Медиана принятых карточек размера ${track}.`)}${own}${volume}`;
 }
@@ -151,6 +147,8 @@ export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
   const saved = data?.saved ?? null;
   // One card, one forecast to look at: the kept one, and before the work starts those of the agents.
   const choice = data !== null && data.forecast.length > 0 && (saved === null || newEstimate(data));
+  // Work that is over, or was thrown away, waits for no forecast.
+  const later = data !== null && isOpen(data) ? t(`It appears when ${MIN_HISTORY} cards of size ${trackOf(data)} with spend are accepted, or from an estimate on the card.`, `Появится, когда примут ${MIN_HISTORY} карточки размера ${trackOf(data)} с расходом, или по оценке в карточке.`) : null;
   const how = [
     {
       term: t('Actual', 'Факт'),
@@ -158,6 +156,7 @@ export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
     },
     ...(saved ? [{ term: t('Forecast', 'Прогноз'), text: savedBasis(saved) }] : []),
     ...(choice && data ? [{ term: saved ? t('New estimate', 'Новая оценка') : t('Forecast', 'Прогноз'), text: forecastBasis(data) }] : []),
+    ...(later !== null && !saved && !choice ? [{ term: t('Forecast', 'Прогноз'), text: later }] : []),
     ...((saved && saved.tokens.low !== null) || (choice && data?.forecast.some((f) => f.low_usd !== null))
       ? [{ term: t('Usually', 'Обычно'), text: t('The middle half of those cards: a quarter cost less, a quarter more.', 'Половина этих карточек, что посередине: четверть обошлась дешевле, четверть дороже.') }]
       : []),
@@ -175,10 +174,8 @@ export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
         <p className={styles.error}>{error}</p>
       ) : data === null ? null : !spent && !choice && !saved ? (
         <p className={kanban.panelNote}>
-          {t(
-            'No spend in the agent logs and no forecast: there are no accepted cards with spend and no estimate.',
-            'Расхода по логам агентов нет, прогноза тоже: нет принятых карточек с расходом и нет оценки.',
-          )}
+          {t('No spend in the agent logs.', 'Расхода по логам агентов нет.')}
+          {later === null ? null : ` ${t('No forecast yet.', 'Прогноза пока нет.')} ${later}`}
         </p>
       ) : (
         <>
