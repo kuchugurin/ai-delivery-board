@@ -9,15 +9,16 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
-## Unreleased
+## 0.9.0
+
+**What you need to do**: open Costs and press **Count again** once. The price of returns is counted from the logs of the agents, and the past gets it only then.
 
 **What is new**
 
 - **What a card costs.** The sheet Cards of the costs shows the average, the median and the price nine of ten cards stay under, how many cards stand at which
   price, and the same by model, section and size. Each card has its forecast, its returns and what they have cost beside its price.
 - **What rework costs.** The sheet Returns is now called Rework. It shows how many cards pass the check at the first try, what was spent on a card after it had
-  been sent back, for what reason, and with which model, in which section and at which size that happens more often. Press **Count again** once: the
-  price of a return is counted from the logs of the agents.
+  been sent back, for what reason, and with which model, in which section and at which size that happens more often.
 - **Which folders are outside the projects.** `npx ai-delivery-board@latest costs --outside` lists the folders with work that belongs to no project of the
   server. The list stays on this computer.
 - **A tile of the costs in all the room of the sheet.** Press the button in its upper right corner. The arrows, on the tile and on the keyboard, go

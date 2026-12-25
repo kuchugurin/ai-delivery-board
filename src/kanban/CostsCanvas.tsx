@@ -45,10 +45,9 @@ export interface Widget {
 const ROW = 36;
 const GAP = 12;
 const PADDING = 16;
-/** The icons in the corner, inside the padding: two of them on the sheet, whether a tile has both or not, so that the numbers of neighbours stand in one line;
- *  with the arrows and the count between them when the tile is alone. */
-const CORNER = 44;
-const CORNER_WHOLE = 140;
+/** What stands in the corner, inside the padding: the button that opens the tile, and with it the arrows and the count when the tile is alone. */
+const CORNER = 24;
+const CORNER_WHOLE = 116;
 
 /** In a window narrower than this the tiles stand by two; on a phone one under another, and there is nothing to lay out. */
 const WIDE = 1000;
@@ -351,10 +350,10 @@ export function CostsCanvas({ label, sheet, widgets }: { readonly label: string;
                         {w.title}
                         {w.about ? <span>{w.about}</span> : null}
                       </h3>
+                      {w.info ? <span className={styles.info}>{w.info}</span> : null}
                       {w.undo ? <span className={styles.undo}>{w.undo}</span> : null}
                       {side ? <span className={styles.side}>{side}</span> : null}
                       <span className={styles.corner}>
-                        {w.info}
                         {whole && line.length > 1 ? (
                           <>
                             {stepTo(w.id, -1)}
