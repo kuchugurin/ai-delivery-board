@@ -1,9 +1,11 @@
 // How the cards are looked at: the filter, the grouping and the colours. Pure functions, shared by the board and the list.
 // Nothing of this is written to a board file.
 
-import { ACCEPTED_STAGES, DATA_CLASSES, TRACKS, hasCriteria, openQuestions } from '../domain/board.ts';
-import type { Card, DataClassId, TrackId } from '../domain/board.ts';
+import { ACCEPTED_STAGES, DATA_CLASSES, TRACKS, goesOn, hasCriteria, localIso, milestoneOf, openQuestions } from '../domain/board.ts';
+import type { Board, Card, DataClassId, Milestone, TrackId } from '../domain/board.ts';
+import { inOrder } from '../domain/timeline.ts';
 import { t } from '../i18n/index.ts';
+import { dayShort } from './timeline/words.ts';
 
 // ---------------------------------------------------------------------------------------------- filter
 
@@ -29,12 +31,14 @@ export interface KanbanFilter {
 
 export const EMPTY_FILTER: KanbanFilter = { query: '', tracks: new Set(), dataClasses: new Set(), section: null, owner: null, only: new Set() };
 
-/** What the card itself does not know: who holds it now, what GitHub says and what was said when it was handed over. */
+/** What the card itself does not know: who holds it now, what GitHub says, what was said when it was handed over and what its milestone is called. */
 export interface CardFacts {
   readonly held: boolean;
   readonly pullTrouble: boolean;
   /** The search has found its words in what was said at a hand-over. */
   readonly said?: boolean;
+  /** The title of its milestone. */
+  readonly milestone?: string;
 }
 
 /** How many conditions are set, the search aside: it is always in sight. */
@@ -54,22 +58,30 @@ export function matchesFilter(card: Card, f: KanbanFilter, facts: CardFacts = NO
   if (f.only.has('pull_trouble') && !facts.pullTrouble) return false;
   if (f.only.has('no_criteria') && hasCriteria(card)) return false;
   if (f.only.has('recent') && !(now - Date.parse(card.updated_at) <= WEEK)) return false;
-  return facts.said === true || matchesQuery(card, f.query);
+  return facts.said === true || matchesQuery(card, f.query, facts.milestone);
 }
 
-function matchesQuery(card: Card, query: string): boolean {
+function matchesQuery(card: Card, query: string, milestone = ''): boolean {
   const q = query.trim().toLowerCase();
-  return q === '' || [card.id, card.title, card.section, card.ok_owner, ...card.criteria.map((c) => c.text)].some((s) => s.toLowerCase().includes(q));
+  return q === '' || [card.id, card.title, card.section, card.ok_owner, milestone, ...card.criteria.map((c) => c.text)].some((s) => s.toLowerCase().includes(q));
 }
 
 /**
  * The same search for the tabs that speak of cards by number: the costs and the log. They remember cards that have left the
- * board, so the archive and the trash are looked through as well, and a deleted card is found by its number.
+ * board, so the archive and the trash are looked through as well, and a deleted card is found by its number. The log speaks of
+ * milestones too: one is found by its title.
  */
-export function finds(board: { readonly cards: readonly Card[]; readonly archive: readonly Card[]; readonly trash: readonly Card[] }, query: string, saidIn: ReadonlySet<string> = new Set()): (id: string | null) => boolean {
+export function finds(
+  board: { readonly cards: readonly Card[]; readonly archive: readonly Card[]; readonly trash: readonly Card[] } & Pick<Board, 'timeline'>,
+  query: string,
+  saidIn: ReadonlySet<string> = new Set(),
+): (id: string | null) => boolean {
   const q = query.trim().toLowerCase();
   if (q === '') return () => true;
-  const found = new Set([...board.cards, ...board.archive, ...board.trash].filter((c) => matchesQuery(c, q)).map((c) => c.id));
+  const found = new Set([
+    ...[...board.cards, ...board.archive, ...board.trash].filter((c) => matchesQuery(c, q, milestoneOf(board, c.milestone)?.title)).map((c) => c.id),
+    ...(board.timeline?.milestones ?? []).filter((m) => m.title.toLowerCase().includes(q)).map((m) => m.id),
+  ]);
   return (id) => id !== null && (found.has(id) || saidIn.has(id) || id.toLowerCase().includes(q));
 }
 
@@ -83,7 +95,7 @@ export function toggled<T>(set: ReadonlySet<T>, value: T, on: boolean = !set.has
 // ---------------------------------------------------------------------------------------------- grouping
 
 /** A field of the card that splits the board into groups. */
-export type GroupField = 'section' | 'track' | 'data_class' | 'ok_owner';
+export type GroupField = 'section' | 'track' | 'data_class' | 'ok_owner' | 'milestone';
 export type GroupBy = GroupField | 'none';
 export type ColourField = 'section' | 'track' | 'data_class';
 export type ColourBy = ColourField | 'none';
@@ -95,6 +107,13 @@ export const GROUPS = [
   { id: 'data_class', get title() { return t('Data class', 'Класс данных'); } },
   { id: 'ok_owner', get title() { return t('Who says OK', 'Владелец "ок"'); } },
 ] as const satisfies ReadonlyArray<{ id: GroupBy; title: string }>;
+const BY_MILESTONE = { id: 'milestone', get title() { return t('Milestone', 'Контрольная точка'); } } as const satisfies { id: GroupBy; title: string };
+
+type WithTimeline = Pick<Board, 'timeline'>;
+/** What this board can be grouped by: by milestone only where there are milestones. */
+export const groupingsOf = (board: WithTimeline): ReadonlyArray<{ readonly id: GroupBy; readonly title: string }> => (board.timeline?.milestones.length ? [...GROUPS, BY_MILESTONE] : GROUPS);
+/** How this board is grouped. The choice is remembered for all the projects of a person, and not every one of them has milestones. */
+export const groupOf = (view: Pick<KanbanView, 'group'>, board: WithTimeline): GroupBy => groupingsOf(board).find((g) => g.id === view.group)?.id ?? 'none';
 
 export const COLOURS = [
   { id: 'section', get title() { return t('Section', 'Раздел'); } },
@@ -102,19 +121,51 @@ export const COLOURS = [
   { id: 'data_class', get title() { return t('Data class', 'Класс данных'); } },
 ] as const satisfies ReadonlyArray<{ id: ColourField; title: string }>;
 
+/** The day a milestone is due, or what has become of it. */
+export function milestoneDay(m: Milestone, today: string = localIso(new Date()).slice(0, 10)): string {
+  if (m.cancelled) return t('cancelled', 'отменена');
+  return m.reached ? t(`reached ${dayShort(m.reached.on, today)}`, `пройдена ${dayShort(m.reached.on, today)}`) : dayShort(m.due, today);
+}
+/** A milestone where cards are spoken of. */
+export const milestoneTitle = (m: Milestone, today?: string): string => `${m.title} · ${milestoneDay(m, today)}`;
+/** The milestones a card can be put into: those that go on, by their days. The ones in `kept` stay whatever has become of them. */
+export const milestonesFor = (board: WithTimeline, ...kept: readonly (string | null | undefined)[]): Milestone[] =>
+  inOrder((board.timeline?.milestones ?? []).filter((m) => goesOn(m) || kept.includes(m.id)));
+
+/** With more milestones reached than this, all but the last few share one row: a board of thirty releases does not begin with the past. */
+export const REACHED = { shown: 5, kept: 3 };
+const EARLIER = 'earlier';
+/** What the field says about a card, as the value of its row. A milestone the board no longer knows is none. */
+export function valueBy(field: GroupField, board: WithTimeline = {}): (card: Card) => string {
+  if (field !== 'milestone') return (card) => card[field];
+  const milestones = inOrder(board.timeline?.milestones ?? []);
+  const reached = milestones.filter((m) => m.reached);
+  const earlier = new Set(reached.length > REACHED.shown ? reached.slice(0, -REACHED.kept) : []);
+  const rows = new Map(milestones.map((m) => [m.id, earlier.has(m) ? EARLIER : m.id]));
+  return (card) => rows.get(card.milestone ?? '') ?? '';
+}
+/** The row of a milestone that is reached or cancelled: nothing is added to it, and it is folded until somebody looks into it. */
+export const isOver = (field: GroupField, value: string, board: WithTimeline): boolean => field === 'milestone' && value !== '' && !goesOn(milestoneOf(board, value));
+
 /** How a value of the field reads on the screen. */
-export function valueTitle(field: GroupField, value: string): string {
+export function valueTitle(field: GroupField, value: string, board: WithTimeline = {}): string {
   if (field === 'track') return TRACKS.find((x) => x.id === value)?.title ?? value;
   if (field === 'data_class') return DATA_CLASSES.find((x) => x.id === value)?.title ?? value;
+  if (field === 'milestone') {
+    const m = milestoneOf(board, value);
+    if (m !== undefined) return milestoneTitle(m);
+    return value === EARLIER ? t('Reached earlier', 'Пройдено раньше') : t('No milestone', 'Без точки');
+  }
   if (value !== '') return value;
   return field === 'section' ? t('No section', 'Без раздела') : t('Nobody is named', 'Никто не назван');
 }
 
-/** The values of the field on this board, in the order they are shown: known lists keep theirs, the rest goes by open work. */
-export function valuesOf(cards: readonly Card[], field: GroupField): string[] {
-  const present = new Set(cards.map((c) => c[field] as string));
+/** The values of the field on this board, in the order they are shown: known lists keep theirs, milestones go by their days, the rest goes by open work. */
+export function valuesOf(cards: readonly Card[], field: GroupField, board: WithTimeline = {}): string[] {
+  const present = new Set(cards.map(valueBy(field, board)));
   if (field === 'track') return TRACKS.map((x) => x.id as string).filter((x) => present.has(x));
   if (field === 'data_class') return DATA_CLASSES.map((x) => x.id as string).filter((x) => present.has(x));
+  if (field === 'milestone') return [EARLIER, ...inOrder(board.timeline?.milestones ?? []).map((m) => m.id), ''].filter((x) => present.has(x));
   const open = new Map<string, number>();
   for (const c of cards) if (!ACCEPTED_STAGES.includes(c.stage)) open.set(c[field], (open.get(c[field]) ?? 0) + 1);
   return [...present].sort((a, b) => Number(a === '') - Number(b === '') || (open.get(b) ?? 0) - (open.get(a) ?? 0) || a.localeCompare(b));
@@ -184,7 +235,7 @@ export function readView(text: string | null): KanbanView {
     const raw = JSON.parse(text ?? '{}') as { group?: unknown; facts?: unknown; coloured?: unknown; colour?: unknown };
     const facts = raw.facts;
     return {
-      group: GROUPS.find((g) => g.id === raw.group)?.id ?? DEFAULT_VIEW.group,
+      group: [...GROUPS, BY_MILESTONE].find((g) => g.id === raw.group)?.id ?? DEFAULT_VIEW.group,
       facts: Array.isArray(facts) ? FACTS.map((f) => f.id).filter((id) => facts.includes(id)) : DEFAULT_VIEW.facts,
       // An earlier page kept "no colours" as one of the fields.
       coloured: raw.coloured !== false && raw.colour !== 'none',

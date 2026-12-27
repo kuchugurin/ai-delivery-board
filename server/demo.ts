@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SCHEMA, localIso } from '../src/domain/board.ts';
-import type { Board, Card, ShelvedCard, StageId, StageMove } from '../src/domain/board.ts';
+import type { Board, Card, ShelvedCard, StageId, StageMove, Timeline } from '../src/domain/board.ts';
 import { forecastToSave } from '../src/domain/economics.ts';
 import type { EconomicsConfig, UsageLedger, UsageSession } from '../src/domain/economics.ts';
 import { appendActivity } from './activity.ts';
@@ -22,6 +22,8 @@ const ago = (days: number, time = '10:00'): string => {
   return localIso(d);
 };
 const at = ago(9);
+/** The same as a day, ahead of today or behind it. */
+const day = (ahead: number): string => ago(-ahead).slice(0, 10);
 
 const card = (n: number, section: string, title: string, stage: StageId, extra: Partial<Card> = {}): Card => ({
   id: `K-${String(n).padStart(3, '0')}`,
@@ -44,8 +46,9 @@ const card = (n: number, section: string, title: string, stage: StageId, extra: 
   ...extra,
 });
 
-/** Handed over the day before, accepted `days` ago. */
-const accepted = (days: number): StageMove[] => [
+/** Handed over the day before, accepted `days` ago; the work began two days earlier, or as it is said. */
+const accepted = (days: number, began = days + 3): StageMove[] => [
+  { at: ago(began, '14:00'), from: 'plan', to: 'build' },
   { at: ago(days + 1, '17:30'), from: 'build', to: 'verify' },
   { at: ago(days, '16:00'), from: 'verify', to: 'release' },
 ];
@@ -53,7 +56,7 @@ const accepted = (days: number): StageMove[] => [
 const boards = {
   shop: [
     card(1, 'Checkout', 'Gift cards', 'inbox', { criteria: [], state: 'An idea from support' }),
-    card(2, 'Catalog', 'Search by photo', 'discovery', { track: 'full' }),
+    card(2, 'Catalog', 'Search by photo', 'discovery', { track: 'full', milestone: 'M-3', history: [{ at: ago(9, '10:30'), from: 'inbox', to: 'discovery' }] }),
     card(3, 'Account', 'Order history export', 'plan', {
       track: 'full',
       data_class: 'personal',
@@ -64,6 +67,11 @@ const boards = {
     }),
     // The other one to try: an agent has come to a choice that is not its own to make.
     card(4, 'Catalog', 'Faster product page', 'build', {
+      milestone: 'M-3',
+      history: [
+        { at: ago(6, '10:20'), from: 'inbox', to: 'plan' },
+        { at: ago(1, '12:41'), from: 'plan', to: 'build' },
+      ],
       state: 'Images are lazy, fonts are next',
       next: 'Your choice of the fonts, then the measurement',
       questions: [
@@ -78,6 +86,7 @@ const boards = {
       ],
     }),
     card(5, 'Checkout', 'Checkout without an account', 'verify', {
+      milestone: 'M-2',
       history: [
         { at: ago(4, '16:20'), from: 'build', to: 'verify' },
         { at: ago(4, '18:05'), from: 'verify', to: 'build', reason: 'The email is still in the order after delivery' },
@@ -96,12 +105,13 @@ const boards = {
       next: 'Check the second criterion',
       record: '**What it is.** A guest can buy without signing up.\n\n**How to check** · http://127.0.0.1:3000/checkout\n1. Put an item in the cart and check out\n   → the order page opens without a sign-in\n\n```commit\nfeat(checkout): K-005 guest checkout\n```',
     }),
-    card(6, 'Storefront', 'New footer', 'release', { track: 'trivial', criteria: [{ text: 'Links open', done: true }], history: accepted(8) }),
+    card(6, 'Storefront', 'New footer', 'release', { track: 'trivial', criteria: [{ text: 'Links open', done: true }], history: accepted(8, 9) }),
     card(7, 'Delivery', 'Pick-up points on the map', 'inbox'),
-    card(8, 'Catalog', 'Compare two products', 'inbox'),
+    card(8, 'Catalog', 'Compare two products', 'inbox', { milestone: 'M-3' }),
     card(9, 'Storefront', 'Dark theme', 'design', { track: 'full' }),
     // The one to try: the tests are green, and what was asked for is not there. Open it, read the results, send it back with a reason.
     card(10, 'Checkout', 'One-step payment', 'verify', {
+      milestone: 'M-2',
       state: 'All 412 tests pass',
       next: 'Your decision: the check of the other agent has failed',
       history: [
@@ -114,10 +124,11 @@ const boards = {
       ],
       record: '**What it is.** A customer pays in one step and gets an email about it.\n\n**How to check** · http://127.0.0.1:3000/checkout\n1. Pay for an order with the test card\n   → the email arrives within a minute\n\n```commit\nfeat(checkout): K-010 one-step payment\n```',
     }),
-    card(11, 'Account', 'Sign in with a passkey', 'release', { track: 'full', history: accepted(6) }),
-    card(12, 'Checkout', 'Promo code field', 'release', { history: accepted(1) }),
+    card(11, 'Account', 'Sign in with a passkey', 'release', { track: 'full', milestone: 'M-2', history: accepted(6) }),
+    card(12, 'Checkout', 'Promo code field', 'release', { milestone: 'M-2', history: accepted(1) }),
     // The same way to its end: sent back once, checked again, accepted, and dearer than usual because of that.
     card(13, 'Catalog', 'Filter by size', 'release', {
+      milestone: 'M-3',
       criteria: [{ text: 'The filter works in every category', done: true, result: '14 of 14', check_by: 'other_agent', checked_by: 'Codex' }],
       history: [
         { at: ago(5, '10:00'), from: 'plan', to: 'build' },
@@ -138,16 +149,42 @@ const earlier = (n: number, days: number, section: string, title: string, extra:
 });
 const archives: Readonly<Record<string, ShelvedCard[]>> = {
   shop: [
-    earlier(14, 12, 'Catalog', 'Sort by price'),
-    earlier(15, 14, 'Delivery', 'Courier delivery by the hour', { track: 'full' }),
-    earlier(16, 17, 'Account', 'Change the email address'),
-    earlier(17, 19, 'Checkout', 'Pay with a saved card', { track: 'full' }),
-    earlier(18, 21, 'Storefront', 'Banner on the first page'),
-    earlier(19, 24, 'Delivery', 'Track the parcel'),
+    earlier(14, 12, 'Catalog', 'Sort by price', { milestone: 'M-3' }),
+    earlier(15, 14, 'Delivery', 'Courier delivery by the hour', { track: 'full', milestone: 'M-1' }),
+    earlier(16, 17, 'Account', 'Change the email address', { milestone: 'M-1' }),
+    earlier(17, 19, 'Checkout', 'Pay with a saved card', { track: 'full', milestone: 'M-1' }),
+    earlier(18, 21, 'Storefront', 'Banner on the first page', { milestone: 'M-1' }),
+    earlier(19, 24, 'Delivery', 'Track the parcel', { milestone: 'M-1' }),
   ],
 };
 
-const boardOf = (cards: Card[], archive: ShelvedCard[] = []): Board => ({ schema: SCHEMA, version: 1, next_number: cards.length + archive.length + 1, next_journal: 1, wip: { plan: 3, build: 3 }, cards, archive, trash: [], journal: [] });
+/**
+ * What has to be ready, and by what day: one milestone is reached, one is near and waits for the human, one is far. The cards accepted above give the pace
+ * for its forecast. `billing` has none, as a project that does not need dates.
+ */
+const timelines: Readonly<Record<string, Timeline>> = {
+  shop: {
+    next_milestone: 4,
+    milestones: [
+      { id: 'M-1', title: 'First orders with delivery', due: day(-12), created_at: ago(27), shifts: [], reached: { at: ago(14, '16:10'), on: day(-14) } },
+      // The one somebody counts on: it keeps its first date and says why it moved.
+      {
+        id: 'M-2',
+        title: 'Checkout in under a minute',
+        due: day(5),
+        created_at: ago(27),
+        pinned: { at: ago(9, '11:00'), first: day(1), cards: 3 },
+        shifts: [{ at: ago(5, '11:20'), from: day(1), to: day(5), cause: 'more_work', reason: 'Support asked for a checkout without an account' }],
+      },
+      { id: 'M-3', title: 'The right item is easy to find', due: day(40), created_at: ago(27), shifts: [] },
+    ],
+    pauses: [],
+  },
+};
+
+const boardOf = (cards: Card[], archive: ShelvedCard[] = [], timeline?: Timeline): Board => ({
+  schema: SCHEMA, version: 1, next_number: cards.length + archive.length + 1, next_journal: 1, wip: { plan: 3, build: 3 }, cards, archive, trash: [], journal: [], ...(timeline ? { timeline } : {}),
+});
 
 // What the agents spent: [card, model, millions of tokens, days ago]. The numbers are made up, like everything here.
 const spent: readonly (readonly [card: string | null, model: string, millions: number, days?: number])[] = [
@@ -220,7 +257,7 @@ export function makeDemo(root: string): Record<string, string> {
     const file = join(root, name, 'board', 'tasks.json');
     mkdirSync(join(root, name, 'board'), { recursive: true });
     try {
-      writeFileSync(file, `${JSON.stringify(boardOf(cards, archives[name]), null, 2)}\n`, { flag: 'wx' });
+      writeFileSync(file, `${JSON.stringify(boardOf(cards, archives[name], timelines[name]), null, 2)}\n`, { flag: 'wx' });
     } catch (e) {
       // Left from the last demo, with whatever was tried on it.
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;

@@ -1,17 +1,18 @@
-// What waits for the person, one press away from any tab: the button says how many, its list opens the card. Nothing waits: there is no button.
+// What waits for the person, one press away from any tab: the button says how many, its list opens the card or the milestone. Nothing waits: there is no button.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { CtbPopover } from '../design-system';
-import type { Card } from '../domain/board';
+import type { Card, Milestone } from '../domain/board';
 import { t } from '../i18n';
 import { useKanban } from './KanbanProvider';
 import { changedOf, unmetOf, waitingFor } from './waiting';
 import styles from './Kanban.module.css';
 
 export function WaitingPopover() {
-  const { board, can, pulls, openCardRef } = useKanban();
+  const { board, can, pulls, openCardRef, openTimeline } = useKanban();
   const [open, setOpen] = useState(false);
-  const { ready, unmet, changed, questions, total } = waitingFor(board?.cards ?? [], can, pulls);
+  if (board === null) return null;
+  const { ready, unmet, changed, questions, milestones, total } = waitingFor(board, can, pulls);
   if (total === 0) return null;
 
   const line = (key: string, card: Card, text: string, note: string, hint: string) => (
@@ -29,6 +30,23 @@ export function WaitingPopover() {
         <span className={styles.waitingId}>{card.id}</span>
         <span className={styles.waitingText}>{text}</span>
         <span className={styles.waitingNote}>{note}</span>
+      </button>
+    </li>
+  );
+  const lineOf = (m: Milestone) => (
+    <li key={m.id}>
+      <button
+        type="button"
+        className={styles.waitingLine}
+        title={m.title}
+        data-kanban-waiting-milestone={m.id}
+        onClick={() => {
+          setOpen(false);
+          openTimeline(m.id);
+        }}
+      >
+        <span className={styles.waitingText}>{t(`"${m.title}": all its cards are accepted`, `"${m.title}": все карточки приняты`)}</span>
+        <span className={styles.waitingNote}>{t('is that all?', 'это всё?')}</span>
       </button>
     </li>
   );
@@ -61,6 +79,7 @@ export function WaitingPopover() {
         {group(t('Not all criteria are met', 'Выполнены не все критерии'), unmet.map((c) => line(c.id, c, c.title, met(c), `${c.title}\n${unmetOf(c)[0]?.text ?? ''}`)))}
         {group(t('The code has changed after it was accepted', 'Код изменился после приёмки'), changed.map((c) => line(c.id, c, c.title, changedOf(c, pulls).map((p) => `#${p.number}`).join(', '), c.title)))}
         {group(t('Questions to you', 'Вопросы к вам'), questions.map(({ card, question }) => line(`${card.id}:${question.id}`, card, question.text, '', `${card.title}\n${question.text}`)))}
+        {group(t('Milestones', 'Контрольные точки'), milestones.map(lineOf))}
       </div>
     </CtbPopover>
   );

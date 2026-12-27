@@ -149,6 +149,7 @@ export const tokens = {
   "semantic-color-status-info-fg": "#0052b4",
   "semantic-color-status-info-bg": "#e8f0fb",
   "semantic-color-status-info-border": "#c5dcf5",
+  "semantic-color-waiting": "#b7791f",
   "semantic-color-destructive-bg": "#c01f17",
   "semantic-color-destructive-bg-hover": "#9c1812",
   "semantic-color-destructive-text": "#ffffff",

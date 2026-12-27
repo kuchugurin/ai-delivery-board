@@ -13,7 +13,9 @@
 //   - a card id (K-001, K-002, ...) is never reused, not even after deletion: docs/pdlc/<id>/ may refer to it;
 //   - only accepted work goes to the archive; the trash needs a one-line reason. A card moves whole and is never in two
 //     places at once;
-//   - a move made by a human is their word: it leaves a journal line that the agent reads and acknowledges.
+//   - a move made by a human is their word: it leaves a journal line that the agent reads and acknowledges;
+//   - the timeline (milestones, their dates, a pause of the project) is the human's, and it is optional: see timeline.ts. While the
+//     project is paused or cancelled, agents start nothing new; what is begun may be handed over.
 //
 // The file format is snake_case and described in docs/DATA-CONTRACT.md: it is a contract with the projects that read
 // <project>/board/tasks.json themselves.
@@ -112,6 +114,15 @@ export const LIMITS = {
   /** Estimated spend of a task in tokens (see economics.ts). A trillion is more than any task will ever take. */
   estimateMax: 1_000_000_000_000,
   pulls: 20,
+  /** Milestones that go on at once, and all that a project keeps, those that are over too. */
+  milestones: 50,
+  milestonesKept: 500,
+  milestone: 100,
+  /** Changes of the date of one milestone. */
+  shifts: 100,
+  pauses: 50,
+  /** How far from today a milestone may stand: a slip in the year is noticed at once. */
+  yearsAhead: 10,
 } as const;
 
 /** Who checks a criterion, from the least strict: an agent may raise it but not lower it. Absent: whoever does the work. */
@@ -220,6 +231,8 @@ export interface Card {
   pull_requests?: number[];
   /** The card whose defect this one repairs, on the same board. Optional. */
   fixes?: string | null;
+  /** The milestone this card is a part of. Optional. */
+  milestone?: string | null;
   /** What agents have asked the human about this card, the oldest first. Optional. */
   questions?: Question[];
   /** What the work was expected to take when it started. Only the board writes it, once (see firstForecast). */
@@ -287,6 +300,74 @@ export interface JournalEntry {
   text: string;
 }
 
+/** Why a date somebody counts on has moved. `pause` is written by the board, when a project goes on after a pause. */
+export const CAUSES = [
+  { id: 'client', get title() { return t('The client asked', 'Попросил заказчик'); } },
+  { id: 'regulator', get title() { return t('Regulator', 'Регулятор'); } },
+  { id: 'others', get title() { return t('Waited for others', 'Ждали других'); } },
+  { id: 'more_work', get title() { return t('More work came in', 'Добавилась работа'); } },
+  { id: 'harder', get title() { return t('Harder than we thought', 'Сложнее, чем думали'); } },
+  { id: 'priority', get title() { return t('Other work came first', 'Другое важнее'); } },
+  { id: 'outside', get title() { return t('Outside circumstances', 'Внешние обстоятельства'); } },
+  { id: 'pause', get title() { return t('Pause', 'Пауза'); } },
+] as const;
+export type CauseId = (typeof CAUSES)[number]['id'];
+export const causeTitle = (id: string): string => CAUSES.find((c) => c.id === id)?.title ?? id;
+
+/** One change of the date of a milestone. Days are YYYY-MM-DD. */
+export interface Shift {
+  at: string;
+  from: string;
+  to: string;
+  /** Always there when the date was pinned. One of CAUSES; a newer board may know more of them, and the file still opens here. */
+  cause?: string;
+  /** The same in the words of the human, one line. */
+  reason?: string;
+  /** The milestone that was moved, when this one went along with it. */
+  with?: string;
+  /** Who moved it. Only a board with several people says it. */
+  by?: string;
+}
+
+/** A result with a date. What it consists of are the cards that name it. */
+export interface Milestone {
+  /** M-1, M-2: never reused. */
+  id: string;
+  title: string;
+  /** The day it has to be ready by, as it stands now. */
+  due: string;
+  /**
+   * Somebody counts on this date. It moves only with a cause, and with others only when the human says so for it. `first` is the date
+   * it was pinned at, `cards` is how many cards there were then: what the date has to be held against.
+   */
+  pinned?: { at: string; first: string; cards: number };
+  created_at: string;
+  /** The oldest first. */
+  shifts: Shift[];
+  /** A human said that it is done, which they can only when all its cards are accepted. `on` is the day it was. */
+  reached?: { at: string; on: string };
+  /** It will not be done. Its cards stay with it and agents do not start them, so that it can be brought back as it was. */
+  cancelled?: { at: string; reason: string };
+}
+
+/** Days when the project stands still, the first and the last one included. Without `to`: until a human lets it go on. */
+export interface Pause {
+  at: string;
+  from: string;
+  to?: string;
+  reason: string;
+}
+
+/** What has to be ready and by what day. A board without milestones has none of it. */
+export interface Timeline {
+  next_milestone: number;
+  milestones: Milestone[];
+  /** The earliest first; they do not overlap. */
+  pauses: Pause[];
+  /** The whole project is cancelled. Nothing on the board is deleted. */
+  cancelled?: { at: string; reason: string };
+}
+
 export interface Board {
   schema: number;
   /** Grows with every write. A write with a stale version is refused, so nothing is overwritten silently. */
@@ -301,6 +382,8 @@ export interface Board {
   trash: ShelvedCard[];
   /** Newest first. */
   journal: JournalEntry[];
+  /** Absent until the first milestone or pause (see timeline.ts). */
+  timeline?: Timeline;
 }
 
 /** Card fields set by a human or an agent. */
@@ -318,6 +401,7 @@ export interface CardFields {
   estimate_tokens?: number | null;
   pull_requests?: number[];
   fixes?: string | null;
+  milestone?: string | null;
 }
 /** A criterion as it is sent: what is left out stays as it is, `false`, an empty string and `null` take it away. */
 export interface CriterionPatch {
@@ -425,6 +509,7 @@ export const stamp = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5
 // ---------------------------------------------------------------------------------------------- reading the file
 
 const CARD_ID_RE = /^K-\d{3,}$/;
+export const MILESTONE_ID_RE = /^M-[1-9]\d{0,8}$/;
 const JOURNAL_ID_RE = /^J-\d+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
@@ -528,6 +613,9 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (c.fixes !== undefined && c.fixes !== null && !(typeof c.fixes === 'string' && CARD_ID_RE.test(c.fixes))) {
     p.push(`${at}.fixes must look like K-001, or be null`);
   }
+  if (c.milestone !== undefined && c.milestone !== null && !(typeof c.milestone === 'string' && MILESTONE_ID_RE.test(c.milestone))) {
+    p.push(`${at}.milestone must look like M-1, or be null`);
+  }
   if (c.questions !== undefined && !(Array.isArray(c.questions) && c.questions.every(isQuestion) && new Set(c.questions.map((q) => q.id)).size === c.questions.length)) {
     p.push(`${at}.questions must be a list of {id, text, options, at, asked_by} with optional advice; a closed one has closed_at and either answer with answered_by, or withdrawn`);
   }
@@ -541,6 +629,51 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
     p.push(`${at}.history must be a list of {at, from, to} with an optional string word and reason and an optional list of strings own_decisions`);
   }
   return id;
+}
+
+const isDay = (x: unknown): x is string => typeof x === 'string' && isValidDate(x);
+const isText = (x: unknown): x is string => typeof x === 'string';
+const isEnding = (x: unknown): boolean => isObj(x) && isText(x.at) && isText(x.reason);
+const isShift = (x: unknown): boolean =>
+  isObj(x) && isText(x.at) && isDay(x.from) && isDay(x.to) && [x.cause, x.reason, x.with, x.by].every((v) => v === undefined || isText(v));
+const isMilestone = (x: unknown): boolean =>
+  isObj(x) &&
+  isText(x.id) &&
+  MILESTONE_ID_RE.test(x.id) &&
+  isText(x.title) &&
+  isDay(x.due) &&
+  isText(x.created_at) &&
+  (x.pinned === undefined || (isObj(x.pinned) && isText(x.pinned.at) && isDay(x.pinned.first) && isInt(x.pinned.cards) && x.pinned.cards >= 0)) &&
+  Array.isArray(x.shifts) &&
+  x.shifts.every(isShift) &&
+  (x.reached === undefined || (isObj(x.reached) && isText(x.reached.at) && isDay(x.reached.on))) &&
+  (x.cancelled === undefined || isEnding(x.cancelled));
+const isPause = (x: unknown): boolean => isObj(x) && isText(x.at) && isDay(x.from) && (x.to === undefined || (isDay(x.to) && x.to >= x.from)) && isText(x.reason);
+
+/**
+ * The timeline of the file. One problem here and the whole board does not open, so only what the code cannot work without is a problem: a cause this
+ * version does not know is shown as it is, and a card that names a milestone lost in a merge is simply in none.
+ */
+function timelineProblems(line: unknown, p: string[]): void {
+  if (line === undefined) return;
+  if (!isObj(line) || !isInt(line.next_milestone) || !Array.isArray(line.milestones) || !Array.isArray(line.pauses)) {
+    p.push('timeline must be {next_milestone, milestones, pauses} with an optional cancelled, or absent');
+    return;
+  }
+  const next = line.next_milestone;
+  const ids = new Set<string>();
+  line.milestones.forEach((m: unknown, i: number) => {
+    const at = `timeline.milestones[${i}]`;
+    if (!isMilestone(m)) p.push(`${at} must be {id: M-1, title, due, created_at, shifts} with optional pinned, reached and cancelled`);
+    else {
+      const { id } = m as Milestone;
+      if (ids.has(id)) p.push(`${at}.id ${id} is there twice`);
+      if (Number(id.slice(2)) >= next) p.push(`${at}.id ${id} is not below next_milestone`);
+      ids.add(id);
+    }
+  });
+  if (!line.pauses.every(isPause)) p.push('timeline.pauses must be a list of {at, from, reason} with an optional to that is not before from');
+  if (line.cancelled !== undefined && !isEnding(line.cancelled)) p.push('timeline.cancelled must be {at, reason}, or absent');
 }
 
 /** Structural problems of the file (schema 3). An empty list means it can be read and written. */
@@ -603,15 +736,16 @@ export function validateBoard(raw: unknown): string[] {
       }
     });
   }
+  timelineProblems(raw.timeline, p);
   return p.length > 20 ? [...p.slice(0, 20), '…'] : p;
 }
 
 // ---------------------------------------------------------------------------------------------- card fields
 
 const squash = (s: string) => s.split(/\s+/).filter(Boolean).join(' ');
-const FIELD_KEYS = new Set(['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'record', 'source', 'estimate_tokens', 'pull_requests', 'fixes']);
+const FIELD_KEYS = new Set(['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'record', 'source', 'estimate_tokens', 'pull_requests', 'fixes', 'milestone']);
 
-function line(data: Record<string, unknown>, key: string, max: number, label: string): string {
+export function line(data: Record<string, unknown>, key: string, max: number, label: string): string {
   const v = data[key];
   if (typeof v !== 'string') throw new Refusal(`invalid_${key}`, t(`${label} must be a string.`, `${label} - строка.`));
   const s = squash(v);
@@ -668,6 +802,11 @@ function cleanFields(data: unknown, partial: boolean): SentFields {
     const id = data.fixes === '' ? null : data.fixes;
     if (id !== null && !(typeof id === 'string' && CARD_ID_RE.test(id))) throw new Refusal('invalid_fixes', t('fixes is the id of a card, such as K-012, or null.', 'fixes - номер карточки, например K-012, или null.'));
     out.fixes = id;
+  }
+  if ('milestone' in data) {
+    const id = data.milestone === '' ? null : data.milestone;
+    if (id !== null && !(typeof id === 'string' && MILESTONE_ID_RE.test(id))) throw new Refusal('invalid_milestone', t('milestone is the id of a milestone, such as M-2, or null.', 'milestone - номер контрольной точки, например M-2, или null.'));
+    out.milestone = id;
   }
   if ('date' in data) {
     if (typeof data.date !== 'string' || !isValidDate(data.date)) throw new Refusal('invalid_date', t('The date must look like YYYY-MM-DD.', 'Дата - в виде ГГГГ-ММ-ДД.'));
@@ -802,7 +941,7 @@ const returnNeedsReason = () =>
   );
 
 /** A reason: one line. Typographic quotes become straight ones, since autocorrect puts them in by itself. */
-function cleanReason(reason: unknown, missing: () => Refusal): string {
+export function cleanReason(reason: unknown, missing: () => Refusal): string {
   const said = (typeof reason === 'string' ? reason : '').trim().replace(/[\u00ab\u00bb\u201c-\u201e]/g, '"');
   if (!/[\p{L}\p{N}]/u.test(said)) throw missing(); // invisible characters and bare punctuation are not a reason
   if (/\p{Cc}/u.test(said)) throw new Refusal('invalid_reason', t('The reason must be a single line, without line breaks.', 'Причина - одна строка: без переводов строк.'));
@@ -821,7 +960,7 @@ function cleanAnswer(answer: unknown): string {
 // ---------------------------------------------------------------------------------------------- rules
 
 const stageIndex = (s: StageId) => STAGE_IDS.indexOf(s);
-const isAccepted = (s: StageId) => ACCEPTED_STAGES.includes(s);
+export const isAccepted = (s: StageId): boolean => ACCEPTED_STAGES.includes(s);
 export const isSensitive = (card: Pick<Card, 'data_class'>): boolean => SENSITIVE_DATA_CLASSES.includes(card.data_class);
 export const criteriaDone = (card: Pick<Card, 'criteria'>): boolean => hasCriteria(card) && card.criteria.every((c) => c.done);
 
@@ -906,28 +1045,73 @@ function handOver(card: Pick<Card, 'track' | 'data_class'>, from: StageId, to: S
 export const ownDecisionsOf = (card: Pick<Card, 'history'>): { readonly at: string; readonly list: readonly string[] }[] =>
   card.history.flatMap((h) => (h.own_decisions === undefined ? [] : [{ at: h.at, list: h.own_decisions }])).reverse();
 
-const humanOnly = (en: string, ru: string) => new Refusal('human_only', t(en, ru), 403);
+const humanOnly = (en: string, ru: string): Refusal => new Refusal('human_only', t(en, ru), 403);
 /** Commands that belong to a human alone. */
-function requireHuman(gate: Gate, en: string, ru: string): void {
+export function requireHuman(gate: Gate, en: string, ru: string): void {
   if (gate.actor !== 'human') throw humanOnly(en, ru);
 }
+
+/** Every time a human accepted the card, the first one first. Coming back from Retro, the archive or the trash is not a second acceptance. */
+export const acceptancesOf = (card: Pick<Card, 'history'>): string[] => card.history.filter((h) => h.to === 'release' && !['retro', 'archive', 'trash'].includes(h.from)).map((h) => h.at);
+/** When a human accepted the card last; `null`: they have not, or the board does not know. */
+export const acceptedAt = (card: Pick<Card, 'history'>): string | null => acceptancesOf(card).at(-1) ?? null;
 
 /** What an agent quoted when it accepted the card, which it could do until 0.10.0; `null` when a human accepted it. */
 export const acceptedOnWord = (card: Pick<Card, 'history'>): string | null => [...card.history].reverse().find((h) => h.from === 'verify' && h.to === 'release')?.word ?? null;
 
-export type MovingCard = Pick<Card, 'id' | 'stage' | 'criteria' | 'track' | 'data_class'>;
+export type MovingCard = Pick<Card, 'id' | 'stage' | 'criteria' | 'track' | 'data_class' | 'milestone'>;
+
+export const milestoneOf = (board: Pick<Board, 'timeline'>, id: string | null | undefined): Milestone | undefined => (id ? board.timeline?.milestones.find((m) => m.id === id) : undefined);
+/** Whether cards can still come to this milestone: it is there, not reached and not cancelled. */
+export const goesOn = (m: Milestone | undefined): boolean => m !== undefined && !m.reached && !m.cancelled;
+
+/** How many cards the WIP limit counts in this stage. Those of a cancelled milestone stand there, but nobody works on them. */
+export const wipCount = (board: Board, stage: StageId): number => stageCards(board, stage).filter((c) => !milestoneOf(board, c.milestone)?.cancelled).length;
 
 function wipRefusal(board: Board, stage: StageId): Refusal | null {
   if (!isWipStage(stage)) return null;
-  const limit = board.wip[stage];
-  if (stageCards(board, stage).length < limit) return null;
+  const [limit, count] = [board.wip[stage], wipCount(board, stage)];
+  if (count < limit) return null;
   return new Refusal(
     'wip_limit',
     t(
-      `${stageTitle(stage)} already holds ${stageCards(board, stage).length} of ${limit}: the WIP limit. Finish or return one of its cards first.`,
-      `В ${stageTitle(stage)} уже ${stageCards(board, stage).length} из ${limit} - WIP-лимит. Сначала доведите или верните одну из карточек.`,
+      `${stageTitle(stage)} already holds ${count} of ${limit}: the WIP limit. Finish or return one of its cards first.`,
+      `В ${stageTitle(stage)} уже ${count} из ${limit} - WIP-лимит. Сначала доведите или верните одну из карточек.`,
     ),
   );
+}
+
+/** The pause this day is in; `null`: the project is not paused. */
+export const pauseOn = (board: Pick<Board, 'timeline'>, day: string): Pause | null => board.timeline?.pauses.find((x) => x.from <= day && (x.to === undefined || day <= x.to)) ?? null;
+
+/**
+ * What stops the work on this card today: the project is cancelled or paused, or its milestone is cancelled. `null`: nothing does. It is said to
+ * agents; a human is never stopped by it. Without a card: what stops the whole project.
+ */
+export function haltRefusal(board: Pick<Board, 'timeline'>, card: Pick<Card, 'milestone'>, today: string): Refusal | null {
+  const stopped = (en: string, ru: string) =>
+    new Refusal('work_stopped', t(`${en} Start nothing new here. What is in Build may be finished and handed over in Verify.`, `${ru} Ничего нового здесь не начинайте. То, что уже в Build, можно доделать и сдать в Verify.`));
+  const { cancelled } = board.timeline ?? {};
+  if (cancelled) return stopped(`This project is cancelled: "${cancelled.reason}".`, `Этот проект отменён: "${cancelled.reason}".`);
+  const pause = pauseOn(board, today);
+  if (pause) {
+    return stopped(
+      `This project is paused${pause.to ? ` through ${pause.to}` : ' until a human resumes it'}: "${pause.reason}".`,
+      `Этот проект на паузе${pause.to ? ` по ${pause.to} включительно` : ', пока человек его не продолжит'}: "${pause.reason}".`,
+    );
+  }
+  const m = milestoneOf(board, card.milestone);
+  return m?.cancelled ? stopped(`${m.id} "${m.title}" is cancelled: "${m.cancelled.reason}".`, `Точка ${m.id} "${m.title}" отменена: "${m.cancelled.reason}".`) : null;
+}
+/** Where work is done. While its work is stopped, an agent brings no card there and none out of Inbox. */
+const WORK_STAGES: readonly StageId[] = ['discovery', 'design', 'plan', 'build'];
+const haltedOnTheWay = (board: Board, card: Pick<Card, 'stage' | 'milestone'>, to: StageId, gate: Gate, today: string): Refusal | null =>
+  gate.actor !== 'human' && (WORK_STAGES.includes(to) || (card.stage === 'inbox' && to !== 'inbox')) ? haltRefusal(board, card, today) : null;
+
+/** Why an agent may not take this card to work on it; `null` means it may. What was begun may be finished also while the work is stopped. */
+export function takeRefusal(board: Board, card: Pick<Card, 'id' | 'stage' | 'milestone'>, today: string): Refusal | null {
+  if (isAccepted(card.stage)) return new Refusal('card_accepted', t(`${card.id} is accepted: there is nothing to work on.`, `${card.id} принята: работать над ней не нужно.`));
+  return card.stage === 'inbox' ? haltRefusal(board, card, today) : null;
 }
 
 const noCriteria = () =>
@@ -939,8 +1123,8 @@ const noCriteria = () =>
     ),
   );
 
-/** Why the card cannot enter the stage; `null` means it can. Reordering within a stage is always allowed. */
-export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate: Gate = AGENT_GATE): Refusal | null {
+/** Why the card cannot enter the stage today; `null` means it can. Reordering within a stage is always allowed. */
+export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate: Gate, today: string): Refusal | null {
   if (!STAGE_IDS.includes(stage)) return new Refusal('unknown_stage', t('There is no such stage.', 'Такой стадии нет.'));
   if (card.stage === stage) return null;
   if (stage !== 'inbox' && !hasCriteria(card)) return noCriteria();
@@ -950,6 +1134,8 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
       'Принять работу или вернуть принятое может только человек на странице доски. Агент сдаёт карточку в Verify.',
     );
   }
+  const halted = haltedOnTheWay(board, card, stage, gate, today);
+  if (halted) return halted;
   if (stage === 'release' && card.stage !== 'verify' && card.stage !== 'retro') {
     return new Refusal('release_from_verify', t('Release is entered only from Verify.', 'В Release карточка входит только из Verify.'));
   }
@@ -967,7 +1153,7 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
 }
 
 /** What an agent may still write on an accepted card. The rest, the commit message included, is what was accepted. */
-const OPEN_AFTER_ACCEPT = new Set(['state', 'next', 'section', 'estimate_tokens', 'pull_requests', 'fixes']);
+const OPEN_AFTER_ACCEPT = new Set(['state', 'next', 'section', 'estimate_tokens', 'pull_requests', 'fixes', 'milestone']);
 
 /**
  * Taking the card back to Plan does not undo it, or an agent would step back, ease the criteria and return. Both ends of a move
@@ -976,7 +1162,7 @@ const OPEN_AFTER_ACCEPT = new Set(['state', 'next', 'section', 'estimate_tokens'
 const buildStarted = (card: Card) => [card.stage, ...card.history.flatMap((h) => [h.from, h.to])].some((s) => STAGE_IDS.indexOf(s as StageId) >= stageIndex('build'));
 
 /** An agent may tighten a card but not loosen it: otherwise it could walk around the gate it has to pass. */
-function agentEditRefusal(card: Card, fields: Partial<CardFields>): Refusal | null {
+function agentEditRefusal(board: Board, card: Card, fields: Partial<CardFields>): Refusal | null {
   const changed = (Object.keys(fields) as (keyof CardFields)[]).filter((k) => JSON.stringify(fields[k]) !== JSON.stringify(card[k]));
   if (isAccepted(card.stage) && changed.some((k) => !OPEN_AFTER_ACCEPT.has(k))) {
     return humanOnly('This card is accepted: only a human changes what was accepted.', 'Карточка принята: то, что принято, меняет только человек.');
@@ -990,6 +1176,12 @@ function agentEditRefusal(card: Card, fields: Partial<CardFields>): Refusal | nu
   }
   if (fields.ok_owner !== undefined && card.ok_owner !== '' && fields.ok_owner !== card.ok_owner) {
     return humanOnly('Only a human changes who says OK.', 'Сменить того, кто говорит "ок", может только человек.');
+  }
+  if (milestoneOf(board, card.milestone) && fields.milestone !== undefined && fields.milestone !== card.milestone) {
+    return humanOnly(
+      `${card.id} is a part of ${card.milestone}. Only a human takes a card out of a milestone or moves it to another one.`,
+      `${card.id} входит в ${card.milestone}. Убрать карточку из контрольной точки или перенести в другую может только человек.`,
+    );
   }
   if (fields.criteria !== undefined && buildStarted(card)) {
     const kept = new Set(fields.criteria.map((c) => c.text));
@@ -1089,10 +1281,35 @@ function checkFixes(board: Board, id: string | null | undefined, own: string | n
   }
 }
 
+function checkMilestone(board: Board, id: string | null | undefined): void {
+  if (id === undefined || id === null) return;
+  const m = milestoneOf(board, id);
+  if (goesOn(m)) return;
+  if (m) {
+    throw new Refusal(
+      'milestone_closed',
+      m.reached
+        ? t(`${id} "${m.title}" is reached: nothing is added to it. Choose another milestone or none.`, `Точка ${id} "${m.title}" пройдена: карточку в неё уже не добавить. Выберите другую точку или никакую.`)
+        : t(`${id} "${m.title}" is cancelled. Choose another milestone or none.`, `Точка ${id} "${m.title}" отменена. Выберите другую точку или никакую.`),
+    );
+  }
+  const open = (board.timeline?.milestones ?? []).filter(goesOn).map((x) => `${x.id} "${x.title}"`).join(', ');
+  throw new Refusal(
+    'invalid_milestone',
+    open === ''
+      ? t('This project has no milestones. A human adds them on the page.', 'В этом проекте нет контрольных точек. Их добавляет человек на странице.')
+      : t(`There is no milestone ${id} here. There are: ${open}.`, `Контрольной точки ${id} здесь нет. Есть: ${open}.`),
+  );
+}
+
 export function createCard(board: Board, data: unknown, now: string, gate: Gate = AGENT_GATE): Card {
   const fields = cleanFields(data, false);
   checkSection(board, fields.section);
   checkFixes(board, fields.fixes, null);
+  checkMilestone(board, fields.milestone);
+  // A repair belongs where the broken thing belongs, unless said otherwise.
+  const repaired = fields.fixes ? [...board.cards, ...board.archive].find((c) => c.id === fields.fixes)?.milestone : undefined;
+  const milestone = fields.milestone === undefined ? (goesOn(milestoneOf(board, repaired)) ? repaired : undefined) : fields.milestone;
   if (fields.stage !== undefined && fields.stage !== 'inbox') {
     throw new Refusal('create_in_inbox', t('A new card starts in Inbox.', 'Новая карточка заводится в Inbox.'));
   }
@@ -1115,6 +1332,7 @@ export function createCard(board: Board, data: unknown, now: string, gate: Gate 
     ...(fields.estimate_tokens ? { estimate_tokens: fields.estimate_tokens } : {}),
     ...(fields.pull_requests?.length ? { pull_requests: fields.pull_requests } : {}),
     ...(fields.fixes ? { fixes: fields.fixes } : {}),
+    ...(milestone ? { milestone } : {}),
     created_at: now,
     updated_at: now,
     history: [],
@@ -1155,17 +1373,18 @@ export function updateCard(board: Board, id: string, patch: unknown, now: string
   const { stage = card.stage, source, criteria, ...rest } = cleanFields(patch, true);
   checkSection(board, rest.section);
   if (rest.fixes !== card.fixes) checkFixes(board, rest.fixes, card.id);
+  if (rest.milestone !== card.milestone) checkMilestone(board, rest.milestone);
   if (source !== undefined) throw new Refusal('source_immutable', t('The source is set when the card is created and does not change.', 'Источник карточки задаётся при заведении и не меняется.'));
   const fields: Partial<CardFields> = rest;
   if (gate.actor !== 'human') {
     // First what the edit would do to the card, whoever made it: a list that drops a criterion is refused for that, not for a result.
-    const refusal = agentEditRefusal(card, criteria === undefined ? rest : { ...rest, criteria: settleCriteria(card.criteria, criteria, { ...gate, actor: 'human' }) });
+    const refusal = agentEditRefusal(board, card, criteria === undefined ? rest : { ...rest, criteria: settleCriteria(card.criteria, criteria, { ...gate, actor: 'human' }) });
     if (refusal) throw refusal;
   }
   if (criteria !== undefined) fields.criteria = settleCriteria(card.criteria, criteria, gate);
   const candidate = { ...card, ...fields };
   if (stage !== card.stage) {
-    const refusal = moveRefusal(board, candidate, stage, gate);
+    const refusal = moveRefusal(board, candidate, stage, gate, now.slice(0, 10));
     if (refusal) throw refusal;
   } else if (stage !== 'inbox' && !hasCriteria(candidate) && hasCriteria(card)) {
     // Criteria cannot be emptied past Inbox. A card imported without them can be edited; it just goes no further.
@@ -1198,7 +1417,7 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
       throw new Refusal('before_not_in_stage', t(`Card ${before} is not in ${stageTitle(to)}.`, `Карточка ${before} стоит не в ${stageTitle(to)}.`));
     }
   }
-  const refusal = moveRefusal(board, card, to, gate);
+  const refusal = moveRefusal(board, card, to, gate, now.slice(0, 10));
   if (refusal) throw refusal;
   const from = card.stage;
   const why = returnReason(from, to, gate);
@@ -1316,9 +1535,11 @@ export function restoreCard(board: Board, id: string, now: string, gate: Gate = 
   const { shelf: info, ...rest } = shelved;
   const card: Card = { ...rest, stage: info.from };
   if (isAccepted(info.from)) requireHuman(gate, 'Only a human returns accepted work to the board.', 'Вернуть принятое на доску может только человек.');
-  const refusal = info.from !== 'inbox' && !hasCriteria(card) ? noCriteria() : wipRefusal(board, info.from);
+  const refusal = info.from !== 'inbox' && !hasCriteria(card) ? noCriteria() : (haltedOnTheWay(board, card, info.from, gate, now.slice(0, 10)) ?? wipRefusal(board, info.from));
   if (refusal) throw refusal;
   board[shelf].splice(board[shelf].indexOf(shelved), 1);
+  // The milestone was reached without this card, and stays so.
+  if (!isAccepted(info.from) && milestoneOf(board, card.milestone)?.reached) delete card.milestone;
   card.updated_at = now;
   card.history = [...card.history, { at: now, from: shelf, to: info.from }];
   appendToStage(board.cards, card, info.from);

@@ -1,11 +1,11 @@
 // The one way to write to a board. The HTTP API (api.ts) and the connector for agents (mcp.ts) both go through `write`, so
 // the rules and the activity log are the same whichever door was used.
 
-import { ACCEPTED_STAGES, Refusal, findCard, isHandOver, isReturn, localIso, ownDecisionsOf } from '../src/domain/board.ts';
-import type { Actor, Board, Card, Gate, Place, Report, SavedForecast, StageId } from '../src/domain/board.ts';
+import { ACCEPTED_STAGES, Refusal, findCard, isHandOver, isReturn, localIso, ownDecisionsOf, takeRefusal } from '../src/domain/board.ts';
+import type { Actor, Board, Card, Gate, Milestone, Place, Report, SavedForecast, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import { forecastToSave } from '../src/domain/economics.ts';
-import { appendActivity, assertLogWritable, isOtherAgent } from './activity.ts';
+import { appendActivity, assertLogWritable, isOtherAgent, retied, tiesOf } from './activity.ts';
 import type { ActivityFacts, AgentIdentity } from './activity.ts';
 import { cleanTakeOver } from './claims.ts';
 import type { Claimant, Claims } from './claims.ts';
@@ -44,23 +44,19 @@ const NOISE = new Set(['updated_at', 'history', 'stage', 'shelf', 'forecast', 'q
 export interface Write {
   readonly action: string;
   readonly card?: string;
+  /** For a write that is about no card: the milestone, and the names of what was sent (timelineFacts in activity.ts). */
+  readonly milestone?: string;
+  readonly fields?: readonly string[];
   readonly base: unknown;
 }
 
-export function log(who: Writer, facts: Pick<ActivityFacts, 'action'> & Partial<ActivityFacts>): void {
+export function log(who: Writer, ...lines: readonly (Pick<ActivityFacts, 'action'> & Partial<ActivityFacts>)[]): void {
   if (!who.store.meta(who.tenant).board_exists) return; // a refusal must not create board/ in someone's project
-  appendActivity(who.store.projectDir(who.tenant), {
-    at: now(),
-    actor: who.actor,
-    agent: who.agent,
-    card: null,
-    from: null,
-    to: null,
-    fields: [],
-    refused: null,
-    board_version: null,
-    ...facts,
-  });
+  const at = now();
+  appendActivity(
+    who.store.projectDir(who.tenant),
+    ...lines.map((facts) => ({ at, actor: who.actor, agent: who.agent, card: null, from: null, to: null, fields: [], refused: null, board_version: null, ...facts })),
+  );
 }
 
 const placeOf = (board: Board, id: string | undefined): { card: Card; place: string } | null => {
@@ -122,10 +118,12 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     forecast: (board, card) => forecastNow(who, board, card),
   };
   let before: { card: Card; place: string } | null = null;
+  let ties: ReturnType<typeof tiesOf> = new Map();
   try {
     if (who.actor === 'agent' && w.card) who.claims.check(dir, w.card, claimant(who));
     const done = who.store.mutate(who.tenant, w.base, (board) => {
       before = structuredClone(placeOf(board, w.card));
+      if (w.card === undefined) ties = tiesOf(board);
       return command(board, gate);
     }, (board) => {
       const card = before && board.cards.find((c) => c.id === w.card);
@@ -140,15 +138,21 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     const created = w.action === 'create' ? (done.result as Card).id : w.card;
     const is = placeOf(done.board, created);
     if (was && !is && w.card) who.store.forget(who.tenant, w.card);
-    const fields = was && is ? Object.keys(is.card).filter((k) => !NOISE.has(k) && JSON.stringify(is.card[k as keyof Card]) !== JSON.stringify(was.card[k as keyof Card])) : [];
-    log(who, { action: w.action, card: created ?? null, from: was?.place ?? null, to: is?.place ?? null, fields, board_version: done.board.version });
+    const fields = w.fields ?? (was && is ? Object.keys({ ...was.card, ...is.card }).filter((k) => !NOISE.has(k) && JSON.stringify(is.card[k as keyof Card]) !== JSON.stringify(was.card[k as keyof Card])) : []);
+    const milestone = w.action === 'timeline_add' ? (done.result as Milestone).id : w.milestone;
+    const about = { ...(milestone ? { milestone } : {}), board_version: done.board.version };
+    log(
+      who,
+      { action: w.action, card: created ?? null, from: was?.place ?? null, to: is?.place ?? null, fields, ...about },
+      ...retied(ties, done.board).map(({ card, place }) => ({ action: 'update', card, from: place, to: place, fields: ['milestone'], ...about })),
+    );
     const claim = w.card && CARD_ID.test(w.card) ? who.claims.settle(dir, w.card, { ...claimant(who), actor: who.actor, takes: who.takes || who.conversation !== null }, was?.place ?? null, is?.place ?? null) : null;
     return { ...done, claim };
   } catch (e) {
     (kept as { rollback: () => void } | null)?.rollback();
     // Rules that said no are worth knowing about: an agent that keeps knocking on a human's door shows up here.
     if (e instanceof Refusal && (e.status === 403 || e.status === 422 || e.code === 'card_taken')) {
-      log(who, { action: w.action, card: w.card && CARD_ID.test(w.card) ? w.card : null, refused: e.code });
+      log(who, { action: w.action, card: w.card && CARD_ID.test(w.card) ? w.card : null, ...(w.milestone ? { milestone: w.milestone } : {}), refused: e.code });
     }
     throw e;
   }
@@ -156,12 +160,14 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
 
 /** An agent says it is working on the card. The board file does not change: see claims.ts. */
 export function takeCard(who: Writer, id: string, takeOver: unknown): { card: Card; claim: string } {
-  const card = findCard(who.store.read(who.tenant), id);
+  const board = who.store.read(who.tenant);
+  const card = findCard(board, id);
   const dir = who.store.projectDir(who.tenant);
   assertLogWritable(dir);
   try {
     if (who.actor !== 'agent') throw new Refusal('agent_only', t('A human does not need to take a card: nothing holds them up.', 'Человеку брать карточку не нужно: его ничто не держит.'), 403);
-    if (ACCEPTED_STAGES.includes(card.stage)) throw new Refusal('card_accepted', t(`${id} is accepted: there is nothing to work on.`, `${id} принята: работать над ней не нужно.`));
+    const refusal = takeRefusal(board, card, now().slice(0, 10));
+    if (refusal) throw refusal;
     const reason = cleanTakeOver(takeOver);
     const { key, from } = who.claims.take(dir, id, claimant(who), reason);
     if (from !== 'self') log(who, { action: 'take', card: id, fields: from === 'other' ? ['take_over'] : [] });

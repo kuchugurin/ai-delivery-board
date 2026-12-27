@@ -92,6 +92,8 @@ import {
   SlidersHorizontal,
   Palette,
   CloudUpload,
+  Pin,
+  Pause,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import styles from './CtbIcon.module.css';
@@ -280,6 +282,10 @@ const ICONS = {
   lock: Lock,
   /** Kanban: the card's acceptance criteria - the count of checked ones. */
   'list-checks': ListChecks,
+  /** A date somebody counts on: it does not move by itself. */
+  pin: Pin,
+  /** The work stands still for a time and goes on afterwards. Not `lock`: no rule is in the way. */
+  pause: Pause,
 } satisfies Record<string, LucideIcon>;
 
 export type CtbIconName = keyof typeof ICONS;

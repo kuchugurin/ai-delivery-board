@@ -6,6 +6,7 @@
 // dragged, and the widths stay in this browser. A row says only what tells it from its neighbours: an empty value is an empty
 // cell, and a column that would say the same in every row is not drawn.
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { ReactNode } from 'react';
 import { CTB_REGISTER_WINDOW_ROWS, CTB_TABLE_ROW_HEIGHT, CtbEmptyState, CtbIcon, CtbTable } from '../design-system';
 import type { CtbTableColumn, CtbTableRowData, CtbTableSort } from '../design-system';
 import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGE_IDS, hasCriteria, stageTitle } from '../domain/board';
@@ -20,9 +21,10 @@ import { moneyPhrase } from './EconomicsBlock';
 import { dataClassTitle, formatDate, markStyle, trackTitle } from './KanbanCard';
 import { BringCards } from './CardsFile';
 import { useKanban } from './KanbanProvider';
+import { MilestoneHead } from './MilestoneHead';
 import { readClosed, readWidths, trackOf, writeClosed, writeWidths } from './widths';
 import type { Widths } from './widths';
-import { colourOf, filterIsActive, marksOf, valueTitle, valuesOf } from './view';
+import { colourOf, filterIsActive, groupOf, isOver, marksOf, valueBy, valueTitle, valuesOf } from './view';
 import type { GroupBy } from './view';
 import styles from './Kanban.module.css';
 
@@ -58,10 +60,12 @@ const BY_NEED: readonly StageId[] = [...STAGE_IDS.filter((s) => !ACCEPTED_STAGES
 
 interface Group {
   readonly key: string;
-  readonly title: string;
+  readonly title: ReactNode;
   readonly note: string;
   /** The note asks something of the human. */
   readonly yours: boolean;
+  /** Folded until somebody looks into it. The other groups are open until somebody folds them. */
+  readonly over?: boolean;
   readonly cards: readonly Card[];
 }
 
@@ -73,7 +77,7 @@ function noteOf(stage: string, cards: readonly Card[]): { note: string; yours: b
 }
 
 /** The cards as the list shows them: in groups, and inside a group by the chosen column or as on the board. */
-function groupsOf(board: Board, visible: readonly Card[], by: GroupBy, sort: CtbTableSort | undefined, spend: SpendById): Group[] {
+function groupsOf(tenant: string, board: Board, visible: readonly Card[], by: GroupBy, sort: CtbTableSort | undefined, spend: SpendById): Group[] {
   const place = new Map(board.cards.map((c, i) => [c.id, i] as const));
   const byBoard = (a: Card, b: Card) => BY_NEED.indexOf(a.stage) - BY_NEED.indexOf(b.stage) || (place.get(a.id) ?? 0) - (place.get(b.id) ?? 0);
   const collator = new Intl.Collator(locale(), { numeric: true });
@@ -98,7 +102,14 @@ function groupsOf(board: Board, visible: readonly Card[], by: GroupBy, sort: Ctb
       return { key: `stage:${stage}`, title: stageTitle(stage), ...noteOf(stage, mine), cards: mine };
     });
   }
-  return valuesOf(visible, by).map((value) => ({ key: `${by}:${value}`, title: valueTitle(by, value), note: '', yours: false, cards: cards.filter((c) => c[by] === value) }));
+  const of = valueBy(by, board);
+  return valuesOf(visible, by, board).map((value) => {
+    const group = { note: '', yours: false, cards: cards.filter((c) => of(c) === value) };
+    if (by !== 'milestone') return { key: `${by}:${value}`, title: valueTitle(by, value), ...group };
+    const over = isOver(by, value, board);
+    // The headings a person has pressed are remembered for all the projects, and every one of them has its own M-1. Of one that is over it means the opposite.
+    return { key: `${by}:${tenant}:${value}${over ? ':over' : ''}`, title: <MilestoneHead board={board} value={value} />, over, ...group };
+  });
 }
 
 /** A length and its number. `whole` shows what is left as well: for a part of something already begun, not for a sum. */
@@ -200,7 +211,7 @@ function headOf(g: Group, closed: boolean): CtbTableRowData {
 }
 
 export function KanbanRegister() {
-  const { board, visibleCards, openDialog, economics, view, filter, can } = useKanban();
+  const { tenant, board, visibleCards, openDialog, economics, view, filter, can } = useKanban();
   const menu = useRef<CardMenuHandle>(null);
   const openMenu = useCallback((card: Card, anchor: Element) => menu.current?.open(card, anchor), []);
   const [widths, setWidths] = useState<Widths | null>(readWidths);
@@ -209,6 +220,7 @@ export function KanbanRegister() {
 
   const spend = useMemo(() => new Map(economics?.cards.map((c) => [c.id, c.actual] as const) ?? []), [economics]);
   const colour = colourOf(view, board?.cards ?? []);
+  const group = board === null ? 'none' : groupOf(view, board);
   const searching = filterIsActive(filter);
   const language = lang();
   // Three hundred rows are not built anew because a window opened or a write began. The words in them change with the language.
@@ -216,24 +228,24 @@ export function KanbanRegister() {
     if (board === null) return [];
     const marks = colour === 'section' ? marksOf(board, 'section') : null;
     const dearest = Math.max(0, ...board.cards.map((c) => usdOf(spend, c)));
-    return groupsOf(board, visibleCards, view.group, sort, spend)
+    return groupsOf(tenant, board, visibleCards, group, sort, spend)
       .filter((g) => g.cards.length > 0)
       .flatMap((g) => {
         // What was searched for is not hidden in a folded group.
-        const folded = !searching && closed.has(g.key);
+        const folded = !searching && closed.has(g.key) !== (g.over ?? false);
         return [headOf(g, folded), ...(folded ? [] : g.cards.map((c) => rowOf(c, marks, spend.get(c.id), dearest, openMenu)))];
       });
-  }, [board, visibleCards, view.group, sort, spend, colour, closed, searching, openMenu, language]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tenant, board, visibleCards, group, sort, spend, colour, closed, searching, openMenu, language]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const room = useSyncExternalStore(onResize, roomNow);
   const all = board?.cards ?? [];
   const named = all.map((c) => c.ok_owner).filter((x) => x !== '');
   const has: Record<string, boolean> = {
-    section: view.group !== 'section' && all.some((c) => c.section !== ''),
-    stage: view.group !== 'none',
-    track: view.group !== 'track',
+    section: group !== 'section' && all.some((c) => c.section !== ''),
+    stage: group !== 'none',
+    track: group !== 'track',
     // One name in every row says nothing about the row, and a name in every tenth row is a column of holes.
-    ok_owner: view.group !== 'ok_owner' && new Set(named).size > 1 && named.length * 2 >= all.length,
+    ok_owner: group !== 'ok_owner' && new Set(named).size > 1 && named.length * 2 >= all.length,
     spend: all.some((c) => usdOf(spend, c) > 0),
   };
   const shown = columns().filter((c) => (has[c.id] ?? true) && room >= (c.from ?? 0));
@@ -255,7 +267,7 @@ export function KanbanRegister() {
     <div className={styles.register} data-kanban-register="">
       <CtbTable
         // Another grouping is another list: it is read from the top.
-        key={view.group}
+        key={group}
         ariaLabel={t('Card list', 'Реестр карточек')}
         className={styles.registerTable}
         columns={tracks}

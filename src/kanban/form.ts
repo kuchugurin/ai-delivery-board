@@ -2,11 +2,11 @@
 // So the form follows the card in everything the person has not touched, sends only what they have, and says when both
 // changed the same field.
 
-import { cardId, localIso } from '../domain/board';
-import type { Card, CardFields, CardPatch, Criterion, StageId } from '../domain/board';
+import { cardId, goesOn, localIso, milestoneOf } from '../domain/board';
+import type { Board, Card, CardFields, CardPatch, Criterion, StageId } from '../domain/board';
 import { lang, t } from '../i18n';
 
-export interface FormState extends Omit<CardFields, 'estimate_tokens' | 'pull_requests' | 'fixes'> {
+export interface FormState extends Omit<CardFields, 'estimate_tokens' | 'pull_requests' | 'fixes' | 'milestone'> {
   stage: StageId;
   /** The estimate as typed: millions of tokens, a comma or a point. Empty means a forecast from history. */
   estimate: string;
@@ -14,6 +14,8 @@ export interface FormState extends Omit<CardFields, 'estimate_tokens' | 'pull_re
   pulls: string;
   /** The card this one repairs, as typed: "K-012" or "12". */
   fixes: string;
+  /** The id of its milestone; empty for none. */
+  milestone: string;
 }
 export type FormKey = keyof FormState;
 
@@ -56,7 +58,7 @@ export function marked(row: Criterion, saved: Criterion | undefined, mark: 'done
 export const cleanCriteria = (rows: readonly Criterion[]) => rows.filter((c) => c.text.trim() !== '');
 
 export function newForm(fields: Partial<CardFields> = {}): FormState {
-  const { estimate_tokens, pull_requests, fixes, ...known } = fields;
+  const { estimate_tokens, pull_requests, fixes, milestone, ...known } = fields;
   return {
     title: '',
     track: 'small',
@@ -73,6 +75,7 @@ export function newForm(fields: Partial<CardFields> = {}): FormState {
     estimate: estimateText(estimate_tokens),
     pulls: (pull_requests ?? []).join(', '),
     fixes: fixes ?? '',
+    milestone: milestone ?? '',
   };
 }
 
@@ -92,10 +95,11 @@ export function formOf(card: Card): FormState {
     estimate: estimateText(card.estimate_tokens),
     pulls: (card.pull_requests ?? []).join(', '),
     fixes: card.fixes ?? '',
+    milestone: card.milestone ?? '',
   };
 }
 
-const KEYS = ['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'fixes', 'pulls', 'estimate', 'record'] as const satisfies readonly FormKey[];
+const KEYS = ['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'milestone', 'fixes', 'pulls', 'estimate', 'record'] as const satisfies readonly FormKey[];
 
 /** The fields that say something else in the two forms. */
 export function changed(a: FormState, b: FormState): FormKey[] {
@@ -125,10 +129,29 @@ export function patchOf(form: FormState, card: FormState): CardPatch {
     if (key === 'estimate') patch.estimate_tokens = parseEstimate(estimate) ?? null;
     else if (key === 'pulls') patch.pull_requests = parsePulls(pulls) ?? [];
     else if (key === 'fixes') patch.fixes = parseFixes(fixes);
+    else if (key === 'milestone') patch.milestone = form.milestone || null;
     else patch[key] = all[key];
   }
   return patch as CardPatch;
 }
+
+/** The milestone that a repair joins by itself: the one of the card it repairs, while it goes on. The same as in createCard of the rules. */
+function joined(board: Pick<Board, 'cards' | 'archive' | 'timeline'>, fixes: string): string {
+  const id = parseFixes(fixes);
+  const m = id === null ? undefined : milestoneOf(board, [...board.cards, ...board.archive].find((c) => c.id === id)?.milestone);
+  return m !== undefined && goesOn(m) ? m.id : '';
+}
+
+/** What a new card repairs was typed. Its milestone follows, until the person has chosen one, or none, by themselves. */
+export const milestoneAlong = (form: FormState, board: Pick<Board, 'cards' | 'archive' | 'timeline'>, fixes: string): string =>
+  form.milestone === joined(board, form.fixes) ? joined(board, fixes) : form.milestone;
+
+/** What a new card is made of. A repair joins a milestone by itself, so that it is in none has to be said. */
+export const cardOf = (form: FormState, blank: FormState, board: Pick<Board, 'cards' | 'archive' | 'timeline'>): CardPatch & Pick<CardFields, 'title'> => ({
+  ...patchOf(form, blank),
+  title: form.title,
+  ...(form.milestone === '' && joined(board, form.fixes) !== '' ? { milestone: null } : {}),
+});
 
 /** A field by the name it has in the form. */
 export const fieldName = (key: FormKey): string =>
@@ -143,6 +166,7 @@ export const fieldName = (key: FormKey): string =>
     state: t('State', 'Состояние'),
     next: t('Next', 'Что дальше'),
     section: t('Section', 'Раздел'),
+    milestone: t('Milestone', 'Контрольная точка'),
     fixes: t('Fixes', 'Что исправляет'),
     pulls: 'Pull request',
     estimate: t('Estimated spend', 'Оценка расхода'),

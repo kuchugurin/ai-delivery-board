@@ -227,7 +227,7 @@ describe('the report of a hand-over', () => {
 
   it('nothing is asked before the hand-over: no stage waits for documents', () => {
     const b = from('plan', { track: 'full', data_class: 'personal' });
-    expect(moveRefusal(b, b.cards[0], 'build', AGENT)).toBeNull();
+    expect(moveRefusal(b, b.cards[0], 'build', AGENT, NOW.slice(0, 10))).toBeNull();
   });
 
   it('a large card needs the solution and the review, sensitive data its risks, a small one nothing', () => {

@@ -9,6 +9,27 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## 0.12.0
+
+**What is new**
+
+- **Dates, if you need them.** A milestone says what will be ready and by what day. You put cards into it, and the new tab Timeline shows how much is accepted, whether the
+  date holds and what waits for you; the bars draw themselves from the moves of the cards. To begin: **View** on the board, **Set dates...**. A project without
+  milestones looks and works as before. [What will be ready, and when](docs/wiki/en/timeline.md).
+- **A date somebody counts on does not move in silence.** Pin it, and it moves only with a cause, while the first date stays beside it. When a date moves to a later
+  day, the board proposes to move the later ones too: those that are not pinned are ticked already, pinned ones you tick yourself.
+- **A forecast by your own pace.** The day by which the cards will be accepted if you go on as in the last three weeks, and a safer day beside it. When there is too little to
+  go by, the board names no day; the hint on the milestone says why.
+- **Pause and cancel.** Once a project has a milestone, you can pause it or cancel it: that is in the menu over the list of milestones. One milestone can be cancelled too.
+  Agents read your reason and begin no new cards; what is in Build they may finish and hand over. Nothing on the board is deleted.
+- **For agents and programs.** `start` names the nearest milestones, a card has the field `milestone`, and there are new refusals, `work_stopped` and `milestone_closed`. The file and
+  the command are in [section 13 of the contract](docs/DATA-CONTRACT.md#13-the-timeline).
+
+**What is fixed**
+
+- **A date is taken as you type it.** 5.1.2027 is the fifth of January: a dot, a slash, a dash or a space goes on to the next part. Before, the 12 of 5.1.2027 was taken for
+  December, in every date field of the board.
+
 ## 0.11.0
 
 **What is new**

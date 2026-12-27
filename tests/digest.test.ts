@@ -1,4 +1,5 @@
 // The activity log told as stories. The log itself is checked in session.test.ts; here is only how it reads.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ActivityEntry } from '../server/activity';
 import { chainOf, digest, refusalWords, refusalsIn, ruleHints, tally } from '../src/kanban/digest';
@@ -58,6 +59,28 @@ describe('stories', () => {
     expect(digest(entries, 0).map((s) => s.steps)).toEqual([[{ action: 'move', to: 'verify', times: 1 }, { action: 'update', to: null, times: 1 }], [{ action: 'move', to: 'release', times: 1 }]]);
     expect(tally(entries, 0)).toEqual({ byAgents: 1, handedOver: 1, asked: 0, accepted: 1, refused: 0 });
   });
+  it('tells a milestone apart from the cards and from the board, whose pause it is', () => {
+    const you = { actor: 'human' as const, agent: null, card: null };
+    const stories = digest(
+      log({ ...you, action: 'timeline_add', milestone: 'M-3' }, { action: 'timeline_shift', card: null, milestone: 'M-3', refused: 'human_only' }, { ...you, action: 'timeline_shift', milestone: 'M-3' }, { ...you, action: 'timeline_pause' }, { ...you, action: 'wip' }, {}),
+      0,
+    );
+    expect(stories.map((s) => [s.card, s.milestone, s.human, s.steps.map((x) => x.action)])).toEqual([
+      ['K-001', null, false, ['update']],
+      [null, null, true, ['timeline_pause', 'wip']],
+      [null, 'M-3', true, ['timeline_add', 'timeline_shift']],
+      [null, 'M-3', false, []],
+    ]);
+    expect(new Set(stories.map((s) => s.key)).size).toBe(4);
+  });
+  it('a milestone with ten cards is one story and not eleven', () => {
+    const you = { actor: 'human' as const, agent: null };
+    const along = { ...you, milestone: 'M-1', fields: ['milestone'] };
+    const entries = log({ ...you, action: 'timeline_add', card: null, milestone: 'M-1' }, along, { ...along, card: 'K-002' }, { ...you, card: 'K-003', fields: ['milestone'] });
+    // The last one is a card that the person has put there by itself.
+    expect(digest(entries, 0).map((s) => [s.card, s.milestone])).toEqual([['K-003', null], [null, 'M-1']]);
+    expect(tally(entries, 0)).toEqual({ byAgents: 0, handedOver: 0, asked: 0, accepted: 0, refused: 0 });
+  });
   it('marks what happened after the last visit', () => {
     expect(digest(log({}, { card: 'K-002' }), 1).map((s) => [s.card, s.fresh])).toEqual([['K-002', true], ['K-001', false]]);
   });
@@ -85,6 +108,16 @@ it('says a refusal in words, and an unknown one by its code', () => {
   expect(refusalWords('brand_new')).toBe('the board did not accept it (brand_new)');
 });
 
+it('says every refusal of the timeline in words, and what a milestone lacks is not what a card lacks', () => {
+  // What is refused as a wrong address or an old version is not written to the log.
+  const silent = ['invalid_body', 'unknown_field', 'invalid_list', 'milestone_not_found', 'card_not_found', 'date_changed'];
+  const codes = [...readFileSync('src/domain/timeline.ts', 'utf8').matchAll(/new Refusal\(\s*'(\w+)'/g)].map((m) => m[1] ?? '');
+  expect(codes.length).toBeGreaterThan(20);
+  // These two are older than the timeline and stand for a request that was simply wrong.
+  for (const code of [...codes, 'work_stopped', 'invalid_milestone'].filter((c) => ![...silent, 'invalid_date', 'invalid_reason'].includes(c))) expect(refusalWords(code), code).not.toContain('(');
+  expect([refusalWords('title_required'), refusalWords('title_required', ['create']), refusalWords('title_required', ['timeline_add'])]).toEqual(['the card had no title', 'the card had no title', 'it was not said what will be ready']);
+});
+
 describe('what is said about the log', () => {
   it('it is called changed only where a line of its chain does not hold', () => {
     expect([{ broken_at: null }, { broken_at: 1 }, { broken_at: 12 }].map(chainOf)).toEqual(['whole', 'broken', 'broken']);
@@ -106,8 +139,15 @@ describe('where a rule that said no can be changed', () => {
     expect(terms('human_only', 'delete', 'wip')).toEqual(['Only a human']);
   });
 
+  it('dates are up to the human, and only a project that has them hears of milestones', () => {
+    expect(terms('human_only', 'timeline_shift', 'timeline_pause', 'update')).toEqual(['Milestones and dates', 'Edits of a card']);
+    expect([ruleHints('human_only', ['update']), ruleHints('human_only', ['update'], true)].map(([h]) => h?.text.includes('milestone'))).toEqual([false, true]);
+    expect([ruleHints('reason_required', ['shelve']), ruleHints('reason_required', ['timeline_cancel'])].map(([h]) => h?.text.includes('card'))).toEqual([true, false]);
+    for (const code of ['work_stopped', 'milestone_closed', 'cards_open', 'milestone_has_work', 'cause_required']) expect(terms(code, 'move'), code).toHaveLength(1);
+  });
+
   it('a request that was simply wrong has no rule behind it', () => {
-    for (const code of ['title_too_long', 'invalid_fixes', 'nothing_to_change', 'brand_new']) expect(ruleHints(code, ['update'])).toEqual([]);
+    for (const code of ['title_too_long', 'invalid_fixes', 'nothing_to_change', 'brand_new', 'same_date', 'not_paused']) expect(ruleHints(code, ['update'])).toEqual([]);
   });
 });
 

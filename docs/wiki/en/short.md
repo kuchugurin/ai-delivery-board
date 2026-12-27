@@ -24,6 +24,7 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | Where are its cards? | In the project itself, in its folder `board`. It appears with the first card |
 | How do I connect an agent to it? | In a second terminal: `npx ai-delivery-board@latest connect <project> --write`, then start the agent again |
 | How do I take it off the list? | <!--edit--> Untick it. The cards stay: tick it again and they are back |
+| How do I see what will be ready, and when? | <!--view--> View, at the end Set dates...: a result and its day. Then there is a tab Timeline |
 | My projects are in another folder | Start the board with `KANBAN_PROJECTS_ROOT` set to that folder. How to write it is in the README |
 
 ## Where to press

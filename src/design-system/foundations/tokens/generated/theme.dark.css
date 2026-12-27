@@ -47,6 +47,7 @@
     --semantic-color-status-info-fg: var(--color-blue-300);
     --semantic-color-status-info-bg: var(--color-blue-900);
     --semantic-color-status-info-border: var(--color-blue-700);
+    --semantic-color-waiting: var(--color-amber-600);
     --semantic-color-destructive-bg: var(--color-red-600);
     --semantic-color-destructive-bg-hover: var(--color-red-500);
     --semantic-color-destructive-text: var(--color-neutral-0);

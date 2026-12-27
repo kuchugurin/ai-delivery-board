@@ -5,6 +5,7 @@
 - move a card into Release and Retro, or back out of them: [who accepts work](agents.md#who-accepts-work);
 - archive, delete, change WIP limits;
 - lower a data class, make the task size smaller, change who says OK;
+- set milestones and move their dates, pause or cancel a project: [what will be ready, and when](timeline.md);
 - commit and push from the board.
 
 Each of these is a decision someone must answer for. An agent that tries gets a refusal, and the refusal is in the log.
@@ -25,8 +26,8 @@ There are no roles: whoever has signed in on the page is the human.
 ## A daily routine
 
 Begin with the button **Waiting for you** beside the tabs: it says how many cards and questions wait for your decision. Its list keeps apart what can be
-accepted now, what does not meet all its criteria yet, and the questions of agents. A press on a line opens the card. When nothing waits for you, there is no
-button.
+accepted now, what does not meet all its criteria yet, and the questions of agents; in a project with dates also the milestones whose cards are all accepted. A
+press on a line opens the card or the milestone. When nothing waits for you, there is no button.
 
 1. **Questions.** A question mark on a card: an agent has come to a choice that is yours. Open the card, choose an option or write your
    own answer, then tell the agent in the chat that you have answered. **Filter**, "Waiting for your answer", shows all such cards. What

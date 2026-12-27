@@ -44,6 +44,7 @@
       "status-info-fg":     { "value": "{color.blue.700}" },
       "status-info-bg":     { "value": "{color.blue.50}" },
       "status-info-border": { "value": "{color.blue.100}" },
+      "waiting":             { "value": "{color.amber.600}" },
       "destructive-bg":       { "value": "{color.red.600}" },
       "destructive-bg-hover": { "value": "{color.red.700}" },
       "destructive-text":     { "value": "{color.neutral.0}" },

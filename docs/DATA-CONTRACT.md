@@ -86,6 +86,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `archive` | `ShelvedCard[]` | accepted work taken off the board, newest first |
 | `trash` | `ShelvedCard[]` | not being done, with a reason, newest first |
 | `journal` | `JournalEntry[]` | moves and answers made by a human, newest first |
+| `timeline` | `{next_milestone, milestones, pauses, cancelled?}`, optional | what has to be ready and by what day, and when the project stands still (section 13); absent until the first milestone, pause or cancellation of the project |
 
 ## 4. Card
 
@@ -109,6 +110,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `estimate_tokens` | integer 0-10¹² or `null`, optional | estimated spend in tokens; without it, a forecast from history (section 12) |
 | `pull_requests` | up to 20 integers, optional | numbers of pull requests that do not name the card themselves (section 9) |
 | `fixes` | `K-001` or `null`, optional | the card of the same board whose defect this one repairs |
+| `milestone` | `M-1` or `null`, optional | the milestone this card is a part of (section 13) |
 | `questions` | `Question[]`, up to 50, optional | what agents have asked the human about this card, the oldest first (rule 14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, optional | what the work was expected to take when the card entered Build for the first time. The board writes it once; nobody sends it (section 12) |
 | `created_at`, `updated_at` | local ISO time | |
@@ -147,7 +149,7 @@ The board checks these on every write through the API. "A human" is someone sign
 1. **The Inbox gate.** A card without acceptance criteria does not leave Inbox: not by a move, not by an edit, not by a
    return from the trash. Past Inbox, criteria cannot be emptied.
 2. **WIP.** Plan and Build take no more cards than their limit. Reordering inside a stage is allowed. A limit below the
-   current number throws nothing out; it closes the entrance. **A human** changes the limit.
+   current number throws nothing out; it closes the entrance. Cards of a cancelled milestone are not counted. **A human** changes the limit.
 3. **A new card** starts in Inbox.
 4. **Acceptance is a human act.** A card enters Release only from Verify and only with every criterion checked, and Retro
    only from Release; from Retro it may step back to Release. Only **a human** moves cards into Release and Retro or out of them.
@@ -170,9 +172,10 @@ The board checks these on every write through the API. "A human" is someone sign
    The report goes to the database of hand-overs (section 1), not to the board file. No stage asks for files any more.
 6. **An agent tightens a card but does not loosen it.** It cannot lower the data class, choose a smaller size, change who
    says OK or, once the card has ever been in Build, rewrite or remove a criterion. It can add criteria and check them (rule 13).
-   On an accepted card an agent edits only `state`, `next`, `section`, `estimate_tokens`, `pull_requests` and `fixes`.
+   On an accepted card an agent edits only `state`, `next`, `section`, `estimate_tokens`, `pull_requests`, `fixes` and `milestone`.
 7. **Archive**: accepted work only, by **a human**. **Trash**: from any stage with a reason of up to 200 characters;
-   accepted work goes there only by **a human**. A card returns to the end of the stage it left, under rules 1-2.
+   accepted work goes there only by **a human**. A card returns to the end of the stage it left, under rules 1, 2 and 16. If its milestone was
+   reached without it meanwhile, a card that is not accepted comes back all the same, but is in no milestone.
 8. **Only a human deletes**, from the board or the trash. The archive is not deleted. The number is not reused. The text of the card leaves the
    database too; its hand-overs stay, and so do the daily copies until their turn comes.
 9. **One place.** A card is in exactly one list: `cards`, `archive` or `trash`.
@@ -211,6 +214,17 @@ The board checks these on every write through the API. "A human" is someone sign
     `history`; after a return the next hand-over has its own. A human is not asked. Hand-overs made earlier have none.
 
     The board cannot know what an agent left out of the list.
+16. **Dates and stops are the human's.** Milestones, their dates, a pause of the project and its end are changed only by **a human** (section 13).
+    An agent may put a card that is in no milestone into one, an accepted card too. It does not take a card out or move it to another one: 403
+    `human_only`. Nobody adds a card to a milestone that is reached or cancelled: 422 `milestone_closed`.
+
+    While the project is paused or cancelled, or the milestone of a card is cancelled, an agent begins nothing of it. It does not take a card from
+    Inbox, moves none out of there, not even straight to Verify, and brings none into Discovery, Design, Plan or Build, by a move, by an edit or
+    from the trash: 422 `work_stopped`, with the reason of the human. A card that has left Inbox may still be taken, worked on where it stands and
+    handed over in Verify, and new cards may be created. A human is not stopped.
+
+    This is a closed door, not a lock: an agent that has begun learns of a pause only from its next `start` or from a refusal. The answers to its
+    edits and to handing a card over do not mention it.
 
 An imported file may break rules 1-2: the rules apply to moves, not to what is already there.
 
@@ -272,9 +286,10 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `GET /api/tenants/<project>/pulls` | | `{pulls: {repo, problem, cards}}` (section 9) |
 | `DELETE …/cards/<id>` | | human only |
 | `PATCH /api/tenants/<project>/wip` | `{stage: "plan" \| "build", limit}` | human only |
+| `POST /api/tenants/<project>/timeline` | `{do, …fields of this act}` | `{board, meta, git, claims, milestone}`; human only (section 13) |
 | `GET /api/tenants/<project>/journal` | | `{journal}` |
 | `POST /api/tenants/<project>/journal/ack` | `{ids: ["J-1", …]}` | `{journal, acknowledged}` |
-| `GET /api/tenants/<project>/activity` | | `{activity: {entries, total, broken_at, shelved}}`: the last 500 entries, and who last sent each card to the archive or the trash |
+| `GET /api/tenants/<project>/activity` | | `{activity: {entries, total, broken_at, shelved}}`: the last 500 entries, and who last sent each card to the archive or the trash. Entries that only say which cards one act put into a milestone or took out of it are counted apart: up to 500 more |
 | `GET /api/tenants/<project>/file?path=<path>` | | a project file for a browser tab (section 8). A tab sends no headers, so signing in also sets the cookie `kanban-files-<port>`, which opens these files and nothing else |
 | `POST …/cards/<id>/commit` | `{index, head}` | human only |
 | `POST /api/tenants/<project>/push` | `{head}` | human only |
@@ -290,17 +305,17 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 
 - `base_version`, in the body or as `?base_version=`, is optional. If it does not match the file's `version`, the answer
   is 409 and nothing is written.
-- Errors are `{error: {code, message}}`. With 409 and 422 the fresh board comes in the same answer.
+- Errors are `{error: {code, message}}`. With 409, 422 and `milestone_not_found` the fresh board comes in the same answer.
 
 | Status | `code` |
 |---|---|
-| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_subscription`, `invalid_day` |
+| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_list`, `invalid_subscription`, `invalid_day` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
 | 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `other_agent_required` |
-| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found` |
-| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past` |
+| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found` |
+| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_db`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 
@@ -398,6 +413,9 @@ Every write to the board, every refusal at a gate (403, 422) and every attempt o
   cut off the end and does not stop someone who can rewrite the whole file.
 - The board only appends to the file and never commits it itself. If the log cannot be written, the change is refused.
 - `take` and `leave` say who held a card; `fields: ["take_over"]` means it was taken from another agent.
+- A change of the timeline is `timeline_` and the name of the act: `timeline_add`, `timeline_shift`. There is no card in it; `milestone` says which one it was
+  about, and `fields` are the names of what was sent. Titles, dates and reasons are not logged. A card that it puts into a milestone or takes out of one gets a line of
+  its own right after it: `update`, the `card`, `fields: ["milestone"]` and the same `milestone`.
 - Not logged: requests that never reach a gate (400, 401, 404, other 409, a foreign `Host` or `Origin`) and refusals in a project
   that has no board yet.
 
@@ -568,3 +586,131 @@ everybody: `ai-delivery-board costs <address> <code> --litellm <address of LiteL
 - **Nothing twice**: Claude Code, Codex and opencode tell the gateway the same session as they write into their logs. When a computer has
   sent it as well, the computer is believed. Any other program is one session a day for each key, unless it names its own.
 - The first run reads the last 90 days, the next ones only what is new.
+
+## 13. The timeline
+
+Milestones are results with a date: what has to be ready, and by what day. A project that needs no dates has none of this, not in the file, not on the
+page and not in what agents are told. All of it is changed by a human, on the tab Timeline or with the command below; an agent reads it and puts
+cards into milestones (rule 16).
+
+**Titles and reasons are internal text without personal data.** They lie in `tasks.json` and go to git with it, agents read them, and the publication gate
+(section 9) does not see them: it looks at the data class of cards. "Waiting for the contract with the bank" is enough; names and illnesses do not belong there.
+
+### In the file
+
+A milestone has no list of its cards: they are the ones that name it in `milestone`, in the archive too. What lies in the trash is not counted.
+
+| Field of `timeline` | Type | Meaning |
+|---|---|---|
+| `next_milestone` | integer ≥ 1 | number of the next milestone; numbers are not reused |
+| `milestones` | `Milestone[]`, up to 500 | in the order they were made. Up to 50 of them go on at once |
+| `pauses` | `Pause[]`, up to 50 | the earliest first; they do not overlap |
+| `cancelled` | `{at, reason}`, optional | the whole project is cancelled. Nothing on the board is deleted |
+
+| Field of a milestone | Type | Meaning |
+|---|---|---|
+| `id` | `M-1` | permanent number |
+| `title` | string 1-100 | what will be ready |
+| `due` | `YYYY-MM-DD` | the day it has to be ready by, as it stands now |
+| `pinned` | `{at, first, cards}`, optional | somebody counts on this date: it moves only with a cause. `first` is the date at that moment, `cards` how many cards there were |
+| `created_at` | local ISO time | |
+| `shifts` | `Shift[]`, up to 100 | how the date has moved, the oldest first |
+| `reached` | `{at, on}`, optional | a human said that it is done; `on` is the day it was |
+| `cancelled` | `{at, reason}`, optional | it will not be done; its cards stay with it |
+
+`Shift` is `{at, from, to, cause?, reason?, with?, by?}`. `cause` is one of the list below and `reason` the same in the words of the human. `with` is
+the milestone that was moved, when this one went along with it. `by`, who moved it, is written only by a board with several people.
+
+`Pause` is `{at, from, to?, reason}`: `from` and `to` are its first and its last day. Without `to` it lasts until a human lets the project go on.
+
+| `cause` | |
+|---|---|
+| `client` | the client asked for it |
+| `regulator` | the regulator |
+| `others` | we waited for others |
+| `more_work` | more work came in |
+| `harder` | it was harder than we thought |
+| `priority` | other work came first |
+| `outside` | outside circumstances |
+| `pause` | a pause of the project; only the board writes it |
+
+- Days have no time and no zone; "today" is the day of the computer the board runs on.
+- A file with a cause this board does not know opens all the same. A card that names a milestone which is not in the file is in none, and no new
+  milestone gets that number.
+- A board of 0.11.0 or older keeps all of this in the file but does not enforce its rules: there an agent can begin the work of a paused project.
+
+### The command
+
+`POST /api/tenants/<project>/timeline`: `do` says what is done, the other fields belong to this act, `base_version` is as everywhere. **Only a human**: an agent
+gets 403 `human_only` whatever it has sent, and a line in the log. Only an old `base_version` is answered before that: 409 `stale_version`. In the answer `milestone` is the one it was about, or `null` for a pause and for the whole
+project. Everything that was sent is checked before anything changes: it is written whole or not at all.
+
+| `do` | Fields | What it does | It refuses |
+|---|---|---|---|
+| `add` | `title`, `due`, `pinned?`, `cards?` | makes a milestone. `cards` are ids from the board or the archive; they leave the milestone they were in | `too_many_milestones`: 50 go on, or 500 are kept |
+| `edit` | `id`, `title?`, `pinned?`, `add?`, `take?` | another title; the date is pinned (`true`) or not any more (`false`); cards come (`add`) and go (`take`). A date that is pinned already keeps its first pin | `milestone_closed`: one that is over gets no cards and no pin |
+| `shift` | `moves`, `cause?`, `reason?` | moves dates | `date_changed`, `same_date`, `cause_required`, `invalid_cause`, `milestone_closed`, `too_many_shifts` |
+| `reach` | `id` | it is done: on the day the last of its cards was accepted, or today when it has none | `cards_open`: the message names up to five cards that are not accepted; `milestone_closed` |
+| `reopen` | `id` | takes back `reach` or `cancel` | `not_closed`, `too_many_milestones` |
+| `cancel` | `id`, `reason` | it will not be done. Its cards stay with it, and agents do not begin them | `milestone_closed` |
+| `remove` | `id` | takes away what was made by mistake; its cards are in none then | `milestone_has_work`: it has accepted cards, so it can only be cancelled; `milestone_closed`: it is reached, reopen it first |
+| `pause` | `reason`, `from?`, `to?`, `moves?` | the project stands still, from today if `from` is left out. The days may have passed or be ahead | `pause_overlaps`, `too_many_pauses`, `invalid_date` when it ends before it begins; for `moves` as `shift` |
+| `resume` | `from?`, `moves?` | the project goes on: yesterday was the last day of the pause. `from` is the first day of another pause than that of today. One that began today, has not begun or is over is taken out of the file | `not_paused`; for `moves` as `shift` |
+| `cancel_project` | `reason` | the whole project is cancelled | `already_cancelled` |
+| `restore_project` | | takes that back | `not_cancelled` |
+
+Every act: 400 `invalid_body` without a known `do`, in `shift` without `moves`, and when `pinned` is neither `true` nor `false`; 400 `unknown_field`, 400 `invalid_list`, 404 `milestone_not_found` and `card_not_found`. Titles: `title_required`,
+`invalid_title`, `title_too_long`. Days: `invalid_date`, `date_passed` for a plan in the past, `date_out_of_range` when it is more than 10 years away.
+Reasons are one line up to 200 characters: `reason_required`, `invalid_reason`, `reason_too_long`. `date_changed` is 409, the rest are 422.
+
+In this order, on a board without milestones, on 1 February 2027; K-012 and K-015 are accepted before the fifth line:
+
+```json
+{"do": "add", "title": "First orders with delivery", "due": "2027-03-12", "pinned": true, "cards": ["K-012", "K-015"]}
+{"do": "add", "title": "Delivery to other cities", "due": "2027-04-01"}
+{"do": "shift", "moves": [{"id": "M-1", "from": "2027-03-12", "to": "2027-03-26"}, {"id": "M-2", "from": "2027-04-01", "to": "2027-04-15"}], "cause": "others", "reason": "The courier has not signed the contract"}
+{"do": "edit", "id": "M-2", "add": ["K-021"]}
+{"do": "reach", "id": "M-1"}
+{"do": "pause", "reason": "The warehouse is moving", "to": "2027-02-14", "moves": [{"id": "M-2", "from": "2027-04-15", "to": "2027-04-29"}]}
+{"do": "resume"}
+```
+
+**How dates move.** Each of `moves` is `{id, from, to}`.
+
+- `from` is the date the human saw. If it has become another one meanwhile, nothing moves: 409 `date_changed`.
+- The first one is the milestone the human moves, the others go along with it: the cause is written at each of them, `with` says which one it followed, and the words of the
+  human stay at the first.
+- **A pinned date does not move without a cause**, also when it only goes along: 422 `cause_required`.
+- **The board moves nothing by itself.** The page proposes and ticks those that are not pinned; the human changes the ticks and confirms. For a later date it proposes all that go on and are due on the same day or after it, by
+  as many days; for a pause all that are due on its first day or after it, by its length. An earlier date pulls nothing.
+- A date nobody counts on may be tried on: moves without a cause and a reason in one day are one line of `shifts`, and none when the date came back.
+- Dates moved by `pause` and `resume` get the cause `pause` and the words by which the human explained the pause.
+
+### What agents are told
+
+While a project has no timeline, the answers of the connector say nothing of it. Otherwise:
+
+- `start` gives `project_stopped` with the reason while the project is paused or cancelled, and `milestones`: up to five that go on, the nearest first, as
+  `{id, title, due, accepted: "1 of 5"}`; `milestones_total` when there are more. In `inbox_top` the cards of the nearest one stand first and those of
+  cancelled ones are left out. One more line of `how_to_work` says that dates are the human's: if one will not hold, the agent says so early with `ask_human` and names
+  the date that would.
+- `list_cards` gives `milestone`, and `stopped` with the reason when that milestone is cancelled. `query` finds cards by its id and title too,
+  also by a part of them: M-3 finds M-30.
+- `get_card` gives `milestone` as `{id, title, due}`, and in `next_stage` the refusal that waits there.
+- `create_card` advises to name a milestone when the new card is in none. A card that `fixes` another one goes to its milestone by itself, if that goes on and nothing
+  else was said.
+
+### When it will be ready
+
+The page counts by which day the cards of a milestone will be accepted. It is not in the file and not in the API.
+
+- **From what.** How many cards were accepted on each day of the last three weeks, today left out and the empty days counted. On a younger board it begins with the day
+  after the first acceptance, also when that card was sent back since. Counted are the cards of milestones and those accepted before there were any, but not those that were sent back. Each coming day will be like one of
+  those, any of them as likely.
+- **What it says.** Two days: by the first the cards are ready in half of the cases, by the second in nine of ten. The open cards of the milestones before it come first, and
+  days of a pause are left out. The pace itself changes, and the count does not know it.
+- **When it says nothing.** Fewer than 14 days since the first acceptance; acceptances on fewer than 3 different days of the 21, the day of the very first one not counted;
+  further than 63 days; the project is cancelled, or a pause without a last day is in the way; all that is left waits in Verify for the human.
+- **Late** is a date that has passed, or one that even twice the pace would not reach. Nothing is late when all the cards are accepted, and while the project is cancelled or
+  stands still in a pause without a last day.
+- **What it does not know.** How big a card is. And the cards nobody has written yet: each of them pushes the day back.

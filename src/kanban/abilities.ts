@@ -1,7 +1,7 @@
 // What the person may do with this board, and what the place where it is kept can do. The board of this computer can do all of it, and its
 // person is alone here. A board that is kept elsewhere (setNetwork in api/client.ts) says less. This only hides what would be refused: the
 // server decides.
-import { ACCEPTED_STAGES, HUMAN_GATE, moveRefusal } from '../domain/board';
+import { ACCEPTED_STAGES, HUMAN_GATE, localIso, moveRefusal } from '../domain/board';
 import type { Board, Card, MovingCard, StageId } from '../domain/board';
 import { t } from '../i18n';
 
@@ -29,5 +29,5 @@ export function whyNot(board: Board, card: MovingCard, stage: StageId, can: Abil
   if (!can.lead && (ACCEPTED_STAGES.includes(stage) || ACCEPTED_STAGES.includes(card.stage))) {
     return t('Work is accepted here by somebody else.', 'Работу здесь принимает другой человек.');
   }
-  return moveRefusal(board, card, stage, HUMAN_GATE)?.message ?? null;
+  return moveRefusal(board, card, stage, HUMAN_GATE, localIso(new Date()).slice(0, 10))?.message ?? null;
 }

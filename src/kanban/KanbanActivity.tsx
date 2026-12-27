@@ -1,4 +1,4 @@
-// What has happened while you were away: a story per card and day, made of the activity log. It answers three questions: what
+// What has happened while you were away: a story per card (or milestone) and day, made of the activity log. It answers three questions: what
 // the agents did, what waits for your check, and where the rules said no. The full log, every write of a human or an agent and
 // every refusal, is one press away: it is the evidence, and nothing here deletes from it.
 import { useEffect, useState } from 'react';
@@ -7,6 +7,7 @@ import type { CtbTableColumn, CtbTableRowData } from '../design-system';
 import type { ActivityEntry } from '../api/client';
 import { localIso, placeTitle, stamp } from '../domain/board';
 import type { Place } from '../domain/board';
+import { hasTimeline } from '../domain/timeline';
 import { t, word } from '../i18n';
 import { chainOf, digest, refusalWords, refusalsIn, ruleHints, tally } from './digest';
 import type { DigestItem, DigestStep } from './digest';
@@ -41,6 +42,18 @@ const verbs = (): Record<string, string> => ({
   code: t('accepted the new code', 'приёмка нового кода'),
   commit: t('committed', 'коммит'),
   push: t('pushed', 'отправка'),
+  timeline_add: t('added the milestone', 'новая точка'),
+  timeline_edit: t('edited the milestone', 'правка точки'),
+  timeline_shift: t('moved the date', 'сдвиг даты'),
+  timeline_reach: t('marked the milestone as reached', 'отметка "пройдена"'),
+  timeline_reopen: t('reopened the milestone', 'возврат точки в работу'),
+  timeline_cancel: t('cancelled the milestone', 'отмена точки'),
+  timeline_remove: t('removed the milestone', 'удаление точки'),
+  timeline_pause: t('paused the project', 'пауза проекта'),
+  timeline_resume: t('resumed the project', 'продолжение проекта'),
+  timeline_cancel_project: t('cancelled the project', 'отмена проекта'),
+  timeline_restore_project: t('brought the project back', 'возврат проекта'),
+  timeline: t('changed the timeline', 'правка сроков'),
 });
 const place = (p: string) => placeTitle(p as Place);
 
@@ -56,7 +69,7 @@ function dayWords(day: string): string {
 }
 
 export function KanbanActivity() {
-  const { activity: report, activityError: error, seenActivity, markActivitySeen, board, openCardRef, economics, filter, saidIn } = useKanban();
+  const { activity: report, activityError: error, seenActivity, markActivitySeen, board, openCardRef, openTimeline, economics, filter, saidIn } = useKanban();
   const [view, setView] = useState<ActivityView>('cards');
   // What was new when the tab was opened stays marked until it is left, although it now counts as seen.
   const [since, setSince] = useState<number | null>(seenActivity);
@@ -79,12 +92,12 @@ export function KanbanActivity() {
   }
 
   const seen = since ?? Number.MAX_SAFE_INTEGER;
-  const titles = new Map([...board.cards, ...board.archive, ...board.trash].map((c) => [c.id, c.title]));
+  const titles = new Map([...board.cards, ...board.archive, ...board.trash, ...(board.timeline?.milestones ?? [])].map((x) => [x.id, x.title]));
   const who = (e: { human: boolean; who: string | null }) => (e.human ? t('You', 'Вы') : (e.who ?? t('Agent, unnamed', 'Агент без имени')));
   const model = (id: string | null) => (id === null ? '' : ` · ${modelTitle(economics?.config ?? null, id)}`);
   const found = finds(board, filter.query, saidIn);
   const searched = filter.query.trim() !== '';
-  const stories = digest(report.entries, seen).filter((s) => found(s.card));
+  const stories = digest(report.entries, seen).filter((s) => found(s.card ?? s.milestone));
   const refused = stories.filter((s) => s.refusals.length > 0);
   const news = tally(report.entries, seen);
   const last = report.entries.find((e) => e.n <= seen);
@@ -98,11 +111,21 @@ export function KanbanActivity() {
     { n: news.refused, label: word(news.refused, ['refusal by the rules', 'refusals by the rules'], ['отказ по правилам', 'отказа по правилам', 'отказов по правилам']) },
   ].filter((f) => f.n > 0);
 
+  const milestoneOfStory = (id: string) =>
+    titles.has(id) ? (
+      <button type="button" className={trust.storyTitle} onClick={() => openTimeline(id)}>
+        {titles.get(id)}
+      </button>
+    ) : (
+      <span className={trust.storyTitle}>{t('A milestone that was removed', 'Удалённая точка')}</span>
+    );
   const story = (s: DigestItem) => (
-    <li key={s.key} className={trust.story} data-fresh={s.fresh ? '' : undefined} data-kanban-story={s.card ?? ''}>
+    <li key={s.key} className={trust.story} data-fresh={s.fresh ? '' : undefined} data-kanban-story={s.card ?? s.milestone ?? ''}>
       <span className={trust.time}>{s.until.slice(11, 16)}</span>
       <span className={trust.storyBody}>
-        {s.card === null ? (
+        {s.milestone !== null ? (
+          milestoneOfStory(s.milestone)
+        ) : s.card === null ? (
           <span className={trust.storyTitle}>{t('The board', 'Доска')}</span>
         ) : (
           <button type="button" className={trust.storyTitle} onClick={() => openCardRef(s.card as string)}>
@@ -116,14 +139,14 @@ export function KanbanActivity() {
           </span>
         ) : null}
         {s.refusals.map((r) => {
-          const hints = ruleHints(r.code, r.actions);
+          const hints = ruleHints(r.code, r.actions, hasTimeline(board));
           return (
             <span key={r.code} className={trust.refused} data-kanban-refusal={r.code}>
               <CtbIcon name="lock" size="sm" />
               <span>
                 {s.steps.length === 0 ? `${who(s)}${model(s.model)}. ` : ''}
                 {t('Refused', 'Отказ')}
-                {r.times > 1 ? ` ×${r.times}` : ''}: {refusalWords(r.code)}
+                {r.times > 1 ? ` ×${r.times}` : ''}: {refusalWords(r.code, r.actions)}
               </span>
               {hints.length === 0 ? null : <CtbFieldInfo label={t('Can this rule be changed', 'Можно ли изменить правило')} parts={hints} />}
             </span>
@@ -186,7 +209,7 @@ export function KanbanActivity() {
         </p>
       ) : null}
       {view === 'log' ? (
-        <Log entries={report.entries.filter((e) => found(e.card))} searched={searched} intact={chainOf(report) === 'whole'} />
+        <Log entries={report.entries.filter((e) => found(e.card ?? e.milestone ?? null))} titles={titles} searched={searched} intact={chainOf(report) === 'whole'} />
       ) : (
         <div className={trust.feed}>
           {(view === 'refused' ? refused : stories).length === 0 ? (
@@ -219,11 +242,13 @@ const logColumns = (): CtbTableColumn[] => [
   { id: 'outcome', label: t('Outcome', 'Итог'), width: 'minmax(0, 2fr)' },
 ];
 
-function Log({ entries, searched, intact }: { readonly entries: readonly ActivityEntry[]; readonly searched: boolean; readonly intact: boolean }) {
+function Log({ entries, titles, searched, intact }: { readonly entries: readonly ActivityEntry[]; readonly titles: ReadonlyMap<string, string>; readonly searched: boolean; readonly intact: boolean }) {
   const what = (e: ActivityEntry): string => {
     const action = e.action === 'move' && e.from === e.to ? 'reorder' : e.action;
     const route = e.from !== null && e.to !== null && e.from !== e.to ? `: ${place(e.from)} → ${place(e.to)}` : '';
-    const text = `${verbs()[action] ?? action}${route}${e.fields.length ? ` (${e.fields.join(', ')})` : ''}`;
+    // Of a card these are the fields that have changed. Of a milestone they are only the names of what was sent, and say nothing to a person.
+    const fields = e.card !== null && e.fields.length > 0 ? ` (${e.fields.join(', ')})` : '';
+    const text = `${verbs()[action] ?? action}${route}${fields}`;
     return text.charAt(0).toUpperCase() + text.slice(1);
   };
   const dash = <span className={trust.muted}>-</span>;
@@ -232,9 +257,10 @@ function Log({ entries, searched, intact }: { readonly entries: readonly Activit
     at: stamp(e.at),
     who: e.actor === 'human' ? t('Human', 'Человек') : (e.agent?.name ?? t('Agent, unnamed', 'Агент без имени')),
     model: e.agent?.model ?? dash,
-    card: e.card ?? dash,
+    // Nobody but the log and agents calls a milestone by its number.
+    card: e.card ?? (e.milestone ? <span title={titles.get(e.milestone)}>{e.milestone}</span> : dash),
     what: <span title={what(e)}>{what(e)}</span>,
-    outcome: e.refused === null ? t('Done', 'Сделано') : <span className={trust.refusedCell}>{t('Refused', 'Отказ')}: {refusalWords(e.refused)}</span>,
+    outcome: e.refused === null ? t('Done', 'Сделано') : <span className={trust.refusedCell}>{t('Refused', 'Отказ')}: {refusalWords(e.refused, [e.action])}</span>,
   }));
   return (
     <>

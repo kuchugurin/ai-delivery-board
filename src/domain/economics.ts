@@ -14,7 +14,7 @@
 // The file formats are snake_case, like the board: they are a contract with the projects (docs/DATA-CONTRACT.md §12).
 
 import { locale, t } from '../i18n/index.ts';
-import { ACCEPTED_STAGES, localIso } from './board.ts';
+import { ACCEPTED_STAGES, acceptedAt, localIso } from './board.ts';
 import { onDay } from './dated.ts';
 import type { History } from './dated.ts';
 import type { Board, Card, ForecastSpan, SavedForecast, ShelvedCard, TrackId } from './board.ts';
@@ -719,8 +719,7 @@ export function economicsReport(tenant: string, board: Board, ledger: UsageLedge
     title: card.title,
     section: card.section,
     track: card.track,
-    // Coming back from Retro, the archive or the trash is not a second acceptance.
-    accepted_at: isAccepted(place) ? (card.history.filter((h) => h.to === 'release' && !['retro', 'archive', 'trash'].includes(h.from)).at(-1)?.at ?? null) : null,
+    accepted_at: isAccepted(place) ? acceptedAt(card) : null,
     place,
     actual: spend.get(card.id) ?? emptySpend(),
     redone: redone.get(card.id) ?? [],

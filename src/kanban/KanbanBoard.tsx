@@ -1,5 +1,5 @@
 // The board on a canvas: eight stages in a row, cards moved by hand. Grouped, it gets a row for every section, track, data
-// class or person who says OK; a drag then changes the stage, and the card stays in its row.
+// class, person who says OK or milestone; a drag then changes the stage, and the card stays in its row.
 //
 // THE RULES ARE THE SERVER'S, FROM THE SAME MODULE (`whyNot`). While a card is carried, a column that will not take it
 // says why before it is dropped. The server still decides; the board only warns.
@@ -7,7 +7,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { CtbFieldInfo, CtbIcon } from '../design-system';
-import { STAGES, isWipStage, stageCards } from '../domain/board';
+import { STAGES, isWipStage, stageCards, wipCount } from '../domain/board';
 import type { Card, CardFields, StageId } from '../domain/board';
 import { t } from '../i18n';
 import { CanvasWorkspace } from '../workspace/CanvasWorkspace';
@@ -17,9 +17,10 @@ import type { CardMenuHandle, Place } from './CardMenu';
 import { KanbanCard, markStyle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import { mayChange, whyNot } from './abilities';
+import { MilestoneHead } from './MilestoneHead';
 import { QuickAdd } from './QuickAdd';
 import { WipEditor } from './WipEditor';
-import { colourOf, marksOf, valueTitle, valuesOf } from './view';
+import { colourOf, filterIsActive, groupOf, isOver, marksOf, valueBy, valueTitle, valuesOf } from './view';
 import type { GroupField } from './view';
 import { NATURAL_WIDTH } from './useZoom';
 import styles from './Kanban.module.css';
@@ -27,7 +28,7 @@ import styles from './Kanban.module.css';
 const DRAG_THRESHOLD = 4;
 
 /** The row a card gets when nothing is said about it. */
-const NEW_CARD_ROW: Readonly<Record<GroupField, string>> = { section: '', ok_owner: '', track: 'small', data_class: 'internal' };
+const NEW_CARD_ROW: Readonly<Record<GroupField, string>> = { section: '', ok_owner: '', track: 'small', data_class: 'internal', milestone: '' };
 
 interface DropTarget {
   readonly stage: StageId;
@@ -52,13 +53,14 @@ interface DragState {
 }
 
 export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; readonly viewportRef: RefObject<HTMLDivElement> }) {
-  const { board, meta, git, claims, pulls, dialog, visibleCards, view, moveCard, openDialog, showNotice, saving, can } = useKanban();
+  const { board, meta, git, claims, pulls, dialog, visibleCards, view, filter, moveCard, openDialog, showNotice, saving, can } = useKanban();
   const menu = useRef<CardMenuHandle>(null);
   const openMenu = useCallback((card: Card, anchor: Element) => menu.current?.open(card, anchor), []);
   const openLinks = useCallback((card: Card, anchor: Element) => menu.current?.links(card, anchor), []);
 
   const [drag, setDrag] = useState<DragState | null>(null);
-  const [closedRows, setClosedRows] = useState<ReadonlySet<string>>(new Set());
+  /** The rows a person has folded (`false`) or unfolded. */
+  const [rowsOpen, setRowsOpen] = useState<ReadonlyMap<string, boolean>>(new Map());
   const gesture = useRef<{ card: Card; x: number; y: number; element: HTMLElement; started: boolean } | null>(null);
 
   // Both are the same function on every render, or the remembered cards would be drawn anew on each step of a drag.
@@ -76,21 +78,21 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
   const colour = colourOf(view, board?.cards ?? []);
   const marks = useMemo(() => (board === null || colour === 'none' ? null : marksOf(board, colour)), [board, colour]);
   const docs = useMemo(() => new Set(meta?.pdlc_dirs ?? []), [meta]);
+  const by = board === null ? 'none' : groupOf(view, board);
+  const rowOf = useMemo(() => (board === null || by === 'none' ? () => '' : valueBy(by, board)), [board, by]);
   const cells = useMemo(() => {
     const out = new Map<string, Card[]>();
-    const group = view.group;
     for (const c of visibleCards) {
-      const key = `${group === 'none' ? '' : c[group]}|${c.stage}`;
+      const key = `${rowOf(c)}|${c.stage}`;
       const cell = out.get(key);
       if (cell) cell.push(c);
       else out.set(key, [c]);
     }
     return out;
-  }, [visibleCards, view.group]);
+  }, [visibleCards, rowOf]);
 
   if (board === null) return null;
-  const group = view.group === 'none' ? null : view.group;
-  const rowOf = (card: Card): string => (group === null ? '' : card[group]);
+  const group = by === 'none' ? null : by;
   const cellOf = (row: string, stage: StageId): readonly Card[] => cells.get(`${row}|${stage}`) ?? [];
 
   /** The order in a column by the keyboard: past the next card on the screen, whatever the filter hides between them. */
@@ -220,19 +222,22 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
   };
 
   const head = (stage: (typeof STAGES)[number]) => {
-    const all = stageCards(board, stage.id);
     const wip = isWipStage(stage.id) ? board.wip[stage.id] : null;
+    const all = stageCards(board, stage.id).length;
+    const n = wip === null ? all : wipCount(board, stage.id);
+    // The column shows more cards than its limit counts, so the hint says which.
+    const idle = n < all ? t(`. Not counted, from cancelled milestones: ${all - n}`, `. Не считая карточек отменённых точек: ${all - n}`) : '';
     const target = targetIn(stage.id);
     return (
       <>
-        <header className={styles.columnHead} data-over-limit={wip !== null && all.length > wip ? '' : undefined}>
+        <header className={styles.columnHead} data-over-limit={wip !== null && n > wip ? '' : undefined}>
           <span className={styles.columnTitle}>{stage.title}</span>
           <span
             className={styles.columnCount}
-            data-full={wip !== null && all.length >= wip ? '' : undefined}
-            title={wip === null ? t(`Cards: ${all.length}`, `Карточек: ${all.length}`) : t(`${all.length} in the stage, WIP limit ${wip}`, `В стадии ${all.length}, WIP-лимит ${wip}`)}
+            data-full={wip !== null && n >= wip ? '' : undefined}
+            title={wip === null ? t(`Cards: ${n}`, `Карточек: ${n}`) : t(`${n} in the stage, WIP limit ${wip}`, `В стадии ${n}, WIP-лимит ${wip}`) + idle}
           >
-            {wip === null ? all.length : t(`${all.length} of ${wip}`, `${all.length} из ${wip}`)}
+            {wip === null ? n : t(`${n} of ${wip}`, `${n} из ${wip}`)}
           </span>
           <CtbFieldInfo label={stage.title} meaning={stage.hint} />
           {wip !== null && isWipStage(stage.id) && can.lead ? (
@@ -276,7 +281,7 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
     </div>
   );
   const grouped = (field: NonNullable<typeof group>) => {
-    const filled = valuesOf(board.cards, field).filter((row) => visibleCards.some((c) => c[field] === row));
+    const filled = valuesOf(board.cards, field, board).filter((row) => visibleCards.some((c) => rowOf(c) === row));
     // With nothing to show there is still a row where the first card is added.
     const rows = filled.length > 0 ? filled : [NEW_CARD_ROW[field]];
     return (
@@ -290,34 +295,26 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
         </div>
         {filled.length > 0 ? null : <p className={styles.columnEmpty}>{board.cards.length === 0 ? t('No cards yet', 'Карточек пока нет') : t('No cards match the filter', 'Под отбор карточек нет')}</p>}
         {rows.map((row) => {
-          const open = !closedRows.has(row);
+          const over = isOver(field, row, board);
+          // What was searched for is not hidden in a row that nobody has folded.
+          const open = rowsOpen.get(row) ?? (!over || filterIsActive(filter));
+          const title = valueTitle(field, row, board);
           const slotOfRow = field === colour ? marks?.get(row) : undefined;
-          const count = visibleCards.filter((c) => c[field] === row).length;
+          const count = visibleCards.filter((c) => rowOf(c) === row).length;
           return (
-            <section key={row} className={styles.lane} aria-label={valueTitle(field, row)} data-kanban-lane={row}>
-              <button
-                type="button"
-                className={styles.laneTitle}
-                aria-expanded={open}
-                onClick={() =>
-                  setClosedRows((was) => {
-                    const next = new Set(was);
-                    if (!next.delete(row)) next.add(row);
-                    return next;
-                  })
-                }
-              >
+            <section key={row} className={styles.lane} aria-label={title} data-kanban-lane={row}>
+              <button type="button" className={styles.laneTitle} aria-expanded={open} onClick={() => setRowsOpen((was) => new Map(was).set(row, !open))}>
                 <CtbIcon name={open ? 'chevron-down' : 'chevron-right'} size="sm" />
                 {slotOfRow === undefined ? null : <span className={styles.legendDot} style={markStyle(slotOfRow)} aria-hidden="true" />}
-                <span className={styles.laneName}>{valueTitle(field, row)}</span>
+                {field === 'milestone' ? <MilestoneHead board={board} value={row} /> : <span className={styles.laneName}>{title}</span>}
                 <span className={styles.columnCount}>{count}</span>
               </button>
               {open ? (
                 <div className={styles.laneRow}>
                   {STAGES.map((stage) => (
-                    <div key={stage.id} className={styles.laneCell} data-kanban-column={stage.id} data-kanban-row={row} {...tone(stage.id, row)} role="group" aria-label={`${valueTitle(field, row)}, ${stage.title}`}>
+                    <div key={stage.id} className={styles.laneCell} data-kanban-column={stage.id} data-kanban-row={row} {...tone(stage.id, row)} role="group" aria-label={`${title}, ${stage.title}`}>
                       {cardsIn(stage.id, row)}
-                      {stage.id === 'inbox' && can.write ? addTo(row) : null}
+                      {stage.id === 'inbox' && can.write && !over ? addTo(row) : null}
                     </div>
                   ))}
                 </div>

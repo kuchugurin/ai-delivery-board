@@ -1,7 +1,10 @@
 // The workspace: tabs over the same work, with the archive, the trash and push as dialogs on top. The card window lives in
 // the window layer of the shell (App).
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CtbButton, CtbErrorState, CtbLoadingState, CtbTabs } from '../design-system';
+import { forecastsOf } from '../domain/outlook';
+import type { Forecast } from '../domain/outlook';
+import { hasTimeline } from '../domain/timeline';
 import { t } from '../i18n';
 import { CardsFileMenu } from './CardsFile';
 import { ImportDialog } from './ImportDialog';
@@ -15,13 +18,22 @@ import { Notice } from './Notice';
 import { PushDialog } from './PushDialog';
 import { ReturnDialog } from './ReturnDialog';
 import { ShelfDialog } from './ShelfDialog';
+import { KanbanTimeline } from './timeline/KanbanTimeline';
+import { ProjectStopped } from './timeline/ProjectStopped';
+import { useTimeScale } from './timeline/useTimeScale';
 import { ViewBar } from './ViewBar';
 import { useZoom } from './useZoom';
 import styles from './Kanban.module.css';
 
+const NOTHING: ReadonlyMap<string, Forecast> = new Map();
+
 export function KanbanWorkspace() {
-  const { status, loadError, board, tab, setTab, reload, shelfView, shelfQuery, unseenActivity, can } = useKanban();
+  const { status, loadError, board, today, tab, setTab, reload, shelfView, shelfQuery, unseenActivity, can } = useKanban();
   const zoom = useZoom();
+  const scale = useTimeScale();
+  const forecasts = useMemo(() => (board === null ? NOTHING : forecastsOf(board, today)), [board, today]);
+  /** Dates that will not hold, or have not: the one thing the timeline says without being opened. */
+  const late = [...forecasts.values()].filter((f) => f.late).length;
   /** The button whose menu is open. */
   const [excel, setExcel] = useState<Element | null>(null);
 
@@ -50,19 +62,22 @@ export function KanbanWorkspace() {
 
   return (
     <>
+      <ProjectStopped />
       <CtbTabs
         ariaLabel={t('Board view', 'Вид доски')}
         className={styles.tabs}
         tabs={[
           { id: 'board', label: t('Board', 'Доска') },
           { id: 'register', label: `${t('List', 'Реестр')} · ${board.cards.length}` },
+          // Only where it is used, or is being begun.
+          ...(hasTimeline(board) || tab === 'timeline' ? [{ id: 'timeline', label: `${t('Timeline', 'Сроки')}${late > 0 ? ` · ${late}` : ''}` }] : []),
           ...(can.costs ? [{ id: 'economics', label: t('Costs', 'Экономика') }] : []),
           { id: 'activity', label: `${t("What's new", 'Что нового')}${unseenActivity > 0 && tab !== 'activity' ? ` · ${unseenActivity}` : ''}` },
         ]}
         selectedKey={tab}
         onSelectionChange={(id) => setTab(id as KanbanTab)}
-        end={<ViewBar zoom={zoom} onExcel={setExcel} />}
-        panels={{ board: <KanbanBoard zoom={zoom.value} viewportRef={zoom.viewportRef} />, register: <KanbanRegister />, economics: <KanbanEconomics />, activity: <KanbanActivity /> }}
+        end={<ViewBar zoom={zoom} scale={scale} onExcel={setExcel} />}
+        panels={{ board: <KanbanBoard zoom={zoom.value} viewportRef={zoom.viewportRef} />, register: <KanbanRegister />, timeline: <KanbanTimeline scale={scale} calm={forecasts} />, economics: <KanbanEconomics />, activity: <KanbanActivity /> }}
       />
       {shelfView === 'archive' || shelfView === 'trash' ? <ShelfDialog key={`${shelfView}:${shelfQuery}`} shelf={shelfView} /> : null}
       {shelfView === 'push' ? <PushDialog /> : null}

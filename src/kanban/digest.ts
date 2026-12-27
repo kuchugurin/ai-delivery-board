@@ -1,6 +1,7 @@
-// The activity log as a person reads it: not a line per write but a story per card and day. Pure functions.
+// The activity log as a person reads it: not a line per write but a story per card, or milestone, and day. Pure functions.
 
 import type { ActivityEntry } from '../../server/activity';
+import { isAlong } from '../domain/timeline.ts';
 import { t } from '../i18n/index.ts';
 
 export interface DigestStep {
@@ -13,8 +14,9 @@ export interface DigestStep {
 export interface DigestItem {
   readonly key: string;
   readonly day: string;
-  /** `null`: the board itself (a limit, a push). */
+  /** `null`: a milestone, or the board itself (a limit, a push, a pause). */
   readonly card: string | null;
+  readonly milestone: string | null;
   readonly human: boolean;
   readonly who: string | null;
   readonly model: string | null;
@@ -28,8 +30,8 @@ export interface DigestItem {
   readonly fresh: boolean;
 }
 
-/** Reading the journal changes nothing a person would look for. */
-const SILENT = new Set(['ack']);
+/** Reading the journal changes nothing a person would look for, and the story of a milestone already says what was done to it with its cards. */
+const isSilent = (e: ActivityEntry): boolean => e.action === 'ack' || isAlong(e);
 
 /** An edit can carry a new stage as well ("added criteria and moved to Discovery"), and for a reader that is a move. */
 const movedTo = (e: ActivityEntry): string | null => ((e.action === 'move' || e.action === 'update') && e.from !== null && e.from !== e.to ? e.to : null);
@@ -50,13 +52,13 @@ export function digest(entries: readonly ActivityEntry[], seen: number): DigestI
   }
   const stories = new Map<string, Draft>();
   for (const e of entries) {
-    if (SILENT.has(e.action)) continue;
+    if (isSilent(e)) continue;
     const day = e.at.slice(0, 10);
     const who = e.agent?.name ?? null;
-    const key = [day, e.card ?? '', e.actor, who ?? ''].join('|');
+    const key = [day, e.card ?? e.milestone ?? '', e.actor, who ?? ''].join('|');
     let story = stories.get(key);
     if (story === undefined) {
-      story = { key, day, card: e.card, human: e.actor === 'human', who, model: e.agent?.model ?? null, since: e.at, until: e.at, steps: [], refusals: new Map(), fresh: false };
+      story = { key, day, card: e.card, milestone: e.milestone ?? null, human: e.actor === 'human', who, model: e.agent?.model ?? null, since: e.at, until: e.at, steps: [], refusals: new Map(), fresh: false };
       stories.set(key, story);
     }
     story.since = e.at;
@@ -91,7 +93,7 @@ export function tally(entries: readonly ActivityEntry[], seen: number): Tally {
   let refused = 0;
   let asked = 0;
   for (const e of entries) {
-    if (e.n <= seen || SILENT.has(e.action)) continue;
+    if (e.n <= seen || isSilent(e)) continue;
     if (e.refused !== null) {
       refused += 1;
       continue;
@@ -111,8 +113,11 @@ export const refusalsIn = (stories: ReadonlyArray<Pick<DigestItem, 'refusals'>>)
 /** What can be said about the log: its chain is whole, it breaks somewhere, or it has none, as on a server, and nothing is said. */
 export const chainOf = ({ broken_at }: { readonly broken_at?: number | null }): 'whole' | 'broken' | 'none' => (broken_at === undefined ? 'none' : broken_at === null ? 'whole' : 'broken');
 
-/** Why a rule said no, in words. The log keeps only the code. */
-export function refusalWords(code: string): string {
+const ofTimeline = (action: string): boolean => action.startsWith('timeline');
+
+/** Why a rule said no, in words. The log keeps only the code; `actions`: what was tried. */
+export function refusalWords(code: string, actions: readonly string[] = []): string {
+  if (code === 'title_required' && actions.length > 0 && actions.every(ofTimeline)) return t('it was not said what will be ready', 'не сказано, что будет готово');
   const words: Record<string, string> = {
     human_only: t('only a human decides this', 'это решает только человек'),
     word_required: t("a human's words about the card were not quoted", 'не процитированы слова человека о карточке'),
@@ -144,6 +149,24 @@ export function refusalWords(code: string): string {
     before_not_in_stage: t('the card it was placed next to had moved', 'соседняя карточка уже в другой стадии'),
     source_immutable: t('where the card came from cannot be changed', 'источник карточки не меняют'),
     nothing_to_change: t('there was nothing to change', 'менять было нечего'),
+    work_stopped: t('the work is stopped by a pause or a cancellation', 'работа остановлена: пауза или отмена'),
+    invalid_milestone: t('there is no such milestone', 'такой точки нет'),
+    milestone_closed: t('the milestone is reached or cancelled already', 'точка уже пройдена или отменена'),
+    milestone_has_work: t('there is accepted work in the milestone', 'в точке есть принятая работа'),
+    cards_open: t('not all cards of the milestone are accepted', 'приняты не все карточки точки'),
+    not_closed: t('the milestone is neither reached nor cancelled', 'точка и так в работе'),
+    cause_required: t('the date is pinned, and it was not said why it moves', 'дата закреплена, а причина сдвига не названа'),
+    invalid_cause: t('there is no such cause', 'такой причины сдвига нет'),
+    same_date: t('the milestone is due on this day already', 'у точки и так эта дата'),
+    date_passed: t('this day has passed', 'этот день уже прошёл'),
+    date_out_of_range: t('this day is too far away', 'этот день слишком далеко'),
+    pause_overlaps: t('there is a pause on these days already', 'на эти дни пауза уже стоит'),
+    not_paused: t('the project is not paused', 'проект не на паузе'),
+    already_cancelled: t('the project is cancelled already', 'проект уже отменён'),
+    not_cancelled: t('the project is not cancelled', 'проект не отменён'),
+    too_many_milestones: t('there are too many milestones', 'точек слишком много'),
+    too_many_shifts: t('the date was changed too many times', 'дату меняли слишком много раз'),
+    too_many_pauses: t('there are too many pauses', 'пауз слишком много'),
   };
   if (words[code] !== undefined) return words[code];
   // The code stays visible: with it the rule can be found in docs/DATA-CONTRACT.md.
@@ -158,7 +181,16 @@ export interface RuleHint {
 }
 
 /** Only a human does this: which rule it was depends on what the agent tried. */
-function humanRule(action: string): RuleHint {
+function humanRule(action: string, dated: boolean): RuleHint {
+  if (ofTimeline(action)) {
+    return {
+      term: t('Milestones and dates', 'Точки и сроки'),
+      text: t(
+        'Always on: milestones, their dates and a pause of the project are set by you, on this page. An agent only puts cards into a milestone.',
+        'Не отключается: точки, их даты и паузу проекта ставите вы, на этой странице. Агент только добавляет карточки в точку.',
+      ),
+    };
+  }
   switch (action) {
     case 'move':
       return {
@@ -171,10 +203,15 @@ function humanRule(action: string): RuleHint {
     case 'update':
       return {
         term: t('Edits of a card', 'Правка карточки'),
-        text: t(
-          'Always on. Do it yourself: criteria, task size, data class and who says OK with the pencil in the card window, who checks under the criteria.',
-          'Не отключается. Сделайте это сами: критерии, размер, класс данных и владельца "ок" - карандашом в окне карточки, кто проверяет - под критериями.',
-        ),
+        text: dated
+          ? t(
+              'Always on. Do it yourself: criteria, task size, data class, who says OK and another milestone with the pencil in the card window, who checks under the criteria.',
+              'Не отключается. Сделайте это сами: критерии, размер, класс данных, владельца "ок" и другую точку - карандашом в окне карточки, кто проверяет - под критериями.',
+            )
+          : t(
+              'Always on. Do it yourself: criteria, task size, data class and who says OK with the pencil in the card window, who checks under the criteria.',
+              'Не отключается. Сделайте это сами: критерии, размер, класс данных и владельца "ок" - карандашом в окне карточки, кто проверяет - под критериями.',
+            ),
       };
     case 'commit':
     case 'push':
@@ -186,9 +223,9 @@ function humanRule(action: string): RuleHint {
 
 /**
  * Whether a rule that said no can be changed, and where. Nothing for a request that was simply wrong: there is no rule of the
- * process behind it.
+ * process behind it. `dated`: the project has a timeline.
  */
-export function ruleHints(code: string, actions: readonly string[]): RuleHint[] {
+export function ruleHints(code: string, actions: readonly string[], dated = false): RuleHint[] {
   const order = { term: t('Order of the stages', 'Порядок стадий'), text: t('Always on: it is the same for every card.', 'Не отключается: он один для всех карточек.') };
   const hints: Record<string, RuleHint> = {
     wip_limit: { term: t('Limit of the column', 'Лимит колонки'), text: t('You can change it: the pencil in the header of Plan or Build.', 'Меняется: карандаш в шапке Plan или Build.') },
@@ -230,16 +267,44 @@ export function ruleHints(code: string, actions: readonly string[]): RuleHint[] 
       term: t('Reason of a return', 'Причина возврата'),
       text: t('Always on: without it the agent does not know what to redo.', 'Не отключается: без неё агент не узнает, что переделать.'),
     },
-    reason_required: { term: t('Reason', 'Причина'), text: t('Always on: whoever comes back to the card reads it.', 'Не отключается: её прочтёт тот, кто вернётся к карточке.') },
+    reason_required: {
+      term: t('Reason', 'Причина'),
+      text: actions.some(ofTimeline)
+        ? t('Always on: agents read why the work has stopped.', 'Не отключается: из неё агенты узнают, почему работа остановлена.')
+        : t('Always on: whoever comes back to the card reads it.', 'Не отключается: её прочтёт тот, кто вернётся к карточке.'),
+    },
     card_accepted: {
       term: t('Accepted work', 'Принятая работа'),
       text: t('Always on. You can take the card back: drag it to Build and say why.', 'Не отключается. Вернуть карточку можете вы: перетащите её в Build и напишите причину.'),
     },
     archive_only_accepted: { term: t('Archive', 'Архив'), text: t('Always on: what will not be done goes to the trash.', 'Не отключается: то, что делать не будут, убирают в корзину.') },
+    work_stopped: {
+      term: t('Pause and cancellation', 'Пауза и отмена'),
+      text: t(
+        'It holds until you resume or bring back the project, or reopen the milestone, on the tab Timeline. What is in Build may be finished and handed over meanwhile.',
+        'Действует, пока вы не продолжите или не вернёте проект либо не вернёте точку в работу на вкладке "Сроки". То, что уже в Build, тем временем можно доделать и сдать.',
+      ),
+    },
+    milestone_closed: {
+      term: t('Milestones that are over', 'Закрытые точки'),
+      text: t('Always on: nothing is added to them. You can reopen one in its menu.', 'Не отключается: к ним ничего не добавляют. Вернуть точку в работу можно в её меню.'),
+    },
+    cards_open: {
+      term: t('A milestone is reached', 'Точка пройдена'),
+      text: t('Always on: all its cards have to be accepted. You can take out a card that is not needed.', 'Не отключается: должны быть приняты все её карточки. Лишнюю карточку можно убрать из точки.'),
+    },
+    milestone_has_work: {
+      term: t('Accepted work', 'Принятая работа'),
+      text: t('Always on: such a milestone is not removed. You can cancel it, and it stays in the history.', 'Не отключается: такую точку не удаляют. Её можно отменить, и она останется в истории.'),
+    },
+    cause_required: {
+      term: t('Pinned date', 'Закреплённая дата'),
+      text: t('You can unpin it in the menu of the milestone. A pinned date moves only with a cause.', 'Открепить её можно в меню точки. Закреплённую дату сдвигают только с причиной.'),
+    },
     release_from_verify: order,
     retro_from_release: order,
     create_in_inbox: order,
   };
-  if (code === 'human_only') return [...new Map(actions.map(humanRule).map((h) => [h.term, h])).values()];
+  if (code === 'human_only') return [...new Map(actions.map((a) => humanRule(a, dated)).map((h) => [h.term, h])).values()];
   return hints[code] === undefined ? [] : [hints[code]];
 }

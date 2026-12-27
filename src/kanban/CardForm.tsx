@@ -17,13 +17,14 @@ import {
   CtbTextArea,
   CtbTextField,
 } from '../design-system';
-import { CHECKERS, DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isReturn, isValidDate } from '../domain/board';
+import { CHECKERS, DATA_CLASSES, LIMITS, STAGES, TRACKS, hasCriteria, isReturn, isValidDate, milestoneOf } from '../domain/board';
 import { t } from '../i18n';
 import type { Board, Card, CardFields, CheckerId, Criterion, DataClassId, StageId, TrackId } from '../domain/board';
-import { changed, cleanCriteria, emptyRow, fieldName, follow, formOf, marked, newForm, parseEstimate, parsePulls, patchOf } from './form';
+import { cardOf, changed, cleanCriteria, emptyRow, fieldName, follow, formOf, marked, milestoneAlong, newForm, parseEstimate, parsePulls, patchOf } from './form';
 import type { FormKey, FormState } from './form';
 import { whyNot } from './abilities';
 import { useKanban } from './KanbanProvider';
+import { milestoneTitle, milestonesFor } from './view';
 import styles from './Kanban.module.css';
 
 export interface CardFormProps {
@@ -117,7 +118,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
       onDone();
       return;
     }
-    const r = card === null ? await createCard({ title: form.title, ...patchOf(form, blank) }) : await updateCard(card.id, patchOf(form, formOf(card)), goesBack ? why : undefined);
+    const r = card === null ? await createCard(cardOf(form, blank, board)) : await updateCard(card.id, patchOf(form, formOf(card)), goesBack ? why : undefined);
     if (r.ok) {
       setUnsaved(false);
       onDone();
@@ -128,6 +129,9 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
     setError(card !== null && theirs !== undefined && follow(form, formOf(card), formOf(theirs)).clashes.length > 0 ? null : r.message);
   };
 
+  const milestones = milestonesFor(board, card?.milestone, form.milestone);
+  /** Only the one who leads takes a card out of its milestone or puts it into another one. */
+  const tied = !can.lead && milestoneOf(board, card?.milestone) !== undefined;
   const gated = card !== null && form.stage !== 'inbox' && !hasCriteria({ criteria: cleanCriteria(form.criteria) });
 
   return (
@@ -207,10 +211,20 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
           />
           <CtbDatePicker
             label={t('Date', 'Дата')}
-            value={isValidDate(form.date) ? parseDate(form.date) : null}
+            value={form.date === '' ? null : parseDate(form.date)}
             onChange={(v) => set('date', v === null ? '' : v.toString())}
           />
         </div>
+        {milestones.length > 0 ? (
+          <CtbSelect
+            label={fieldName('milestone')}
+            info={tied ? <CtbFieldInfo label={fieldName('milestone')} meaning={t('The one who accepts work here takes a card out of its milestone or moves it to another one.', 'Убрать карточку из точки или перенести в другую может тот, кто принимает здесь работу.')} /> : undefined}
+            items={[{ id: 'none', label: t('No milestone', 'Без точки'), dividerAfter: true }, ...milestones.map((m) => ({ id: m.id, label: milestoneTitle(m) }))]}
+            selectedKey={milestoneOf(board, form.milestone)?.id ?? 'none'}
+            isDisabled={tied}
+            onSelectionChange={(v) => set('milestone', v === 'none' ? '' : v)}
+          />
+        ) : null}
       </div>
 
       <fieldset className={`${styles.formGroup} ${styles.criteria}`} data-kanban-criteria="">
@@ -323,7 +337,10 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
             info={<CtbFieldInfo label={t('Fixes', 'Что исправляет')} meaning={t('The number of the card whose defect this one repairs.', 'Номер карточки, чей дефект она исправляет.')} />}
             placeholder="K-012"
             value={form.fixes}
-            onChange={(v) => set('fixes', v)}
+            onChange={(v) => {
+              set('fixes', v);
+              if (card === null) set('milestone', milestoneAlong(form, board, v));
+            }}
           />
           <CtbTextField
             label="Pull request"

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CtbButton, CtbCheckbox, CtbIconButton, CtbSelect, CtbServicePanel, CtbTextField } from '../design-system';
 import type { CtbWindowGeometry } from '../design-system';
-import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, checkerTitle, decisionsOf, hasCriteria, ownDecisionsOf } from '../domain/board';
+import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, checkerTitle, decisionsOf, hasCriteria, milestoneOf, ownDecisionsOf } from '../domain/board';
 import type { Board, Card, Criterion, StageId } from '../domain/board';
 import { returnsOf } from '../domain/insights';
 import type { BoardMeta, GitView } from '../api/client';
@@ -26,6 +26,7 @@ import { useKanban } from './KanbanProvider';
 import type { KanbanDialog } from './KanbanProvider';
 import { Decisions, OwnDecisions, QuestionBlock } from './QuestionBlock';
 import { Inline, MissingText, Points, RecordView } from './RecordView';
+import { milestoneDay } from './view';
 import styles from './Kanban.module.css';
 
 const WIDTH_KEY = 'kanban-card-width';
@@ -215,7 +216,7 @@ interface CardViewProps {
 }
 
 function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: CardViewProps) {
-  const { moveCard, updateCard, shelveCard, freeCard, claims, pulls, saving, economics, economicsError, can } = useKanban();
+  const { moveCard, updateCard, shelveCard, freeCard, openDialog, openTimeline, claims, pulls, saving, economics, economicsError, can } = useKanban();
   const mine = mayChange(can, card);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -234,6 +235,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
   const done = card.criteria.filter((c) => c.done).length;
   const held = claims[card.id];
   const requests = pulls?.cards[card.id] ?? [];
+  const milestone = milestoneOf(board, card.milestone);
   const fixedBy = [...board.cards, ...board.archive].filter((c) => c.fixes === card.id).map((c) => c.id);
 
   return (
@@ -372,6 +374,24 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
               <th scope="row">{t('Date', 'Дата')}</th>
               <td>{formatDate(card.date)}</td>
             </tr>
+            {milestone === undefined ? null : (
+              <tr data-kanban-milestone={milestone.id}>
+                <th scope="row">{t('Milestone', 'Точка')}</th>
+                <td colSpan={3}>
+                  <button
+                    type="button"
+                    className={styles.shelfNamed}
+                    onClick={() => {
+                      // The window would stand over the scale it leads to.
+                      if (openDialog(null)) openTimeline(milestone.id);
+                    }}
+                  >
+                    {milestone.title}
+                  </button>{' '}
+                  <span className={styles.factNote}>{milestoneDay(milestone)}</span>
+                </td>
+              </tr>
+            )}
             <tr data-pair="">
               <th scope="row">{t('Who says OK', 'Владелец "ок"')}</th>
               <td colSpan={docsExist ? undefined : 3}>{card.ok_owner || <span className={styles.factNote}>-</span>}</td>

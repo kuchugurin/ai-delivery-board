@@ -46,16 +46,16 @@ analyse it later, even if the project is gone. Git ignores the archive.
 
 | Tool | What it does |
 |---|---|
-| `start` | The first call: how to work here, who accepts, what you moved, what is in work, the top of the inbox |
+| `start` | The first call: how to work here, who accepts, what you moved, what is in work, the top of the inbox, the nearest dates if the project has them |
 | `list_cards`, `get_card` | Find cards, one line each; read one in full, with what stops its next move |
-| `create_card`, `update_card` | Create a card; change its state, next step, criteria or record |
+| `create_card`, `update_card` | Create a card; change its state, next step, criteria or record; put it into a milestone |
 | `move_card` | Take a card into work, hand it over in Verify with what it decided by itself and, for a big or sensitive card, a short report |
 | `take_card`, `leave_card` | Say "I am working on this", or stop |
 | `ask_human`, `close_question` | Put a choice that is yours on the card, with options; close it when you have answered in the chat |
 | `trash_card` | Take off the board what will not be done, with a reason |
 | `ack_journal` | Say that your moves and answers were taken into account |
 
-There is no tool to delete, archive, commit, push, change a WIP limit or decide who accepts work. Answers are short on
+There is no tool to delete, archive, commit, push, change a WIP limit, move a date, pause a project or decide who accepts work. Answers are short on
 purpose: a list has a line per card, and the text of a card comes only when asked for.
 
 ## Several agents at once
@@ -116,6 +116,15 @@ A card of size Large is handed over with what was done and why, and with what th
 with its risks. Two or three sentences each, no files: the agent is told not to write any about the work. The spend is about that of a longer
 message in the chat. You read it in the card window under **Report of the hand-over**. [More about it](stages.md#the-report).
 
+## Dates and pauses
+
+Only in a project with [milestones](timeline.md). The board names the nearest ones in its first answer, with their dates and how much is accepted. It tells the agent to put
+a new card into the milestone it is a part of, to take the cards of the nearest one first and, if a date will not hold, to say so early: a question on the card, with the
+date that would. The dates themselves are yours: an agent cannot move them.
+
+While the project is paused or cancelled, the agent hears of it and of your reason before anything else, and it begins no new cards. It is the same with the cards of a
+cancelled milestone. A card that is already in Build it may finish and hand over in Verify.
+
 ## Who checks the work
 
 An agent that ticks a criterion says what it got: "40 of 40". One that does not hold is marked as failed, "38 of 40", and one
@@ -143,6 +152,8 @@ second one is another. This guards against haste and mistakes, not against inten
 | `other_agent_required` | Leave the criterion open: another agent or a human checks it |
 | `report_required` | Hand the card over with the parts named in the message: two or three sentences each |
 | `wip_limit` | Finish something first, or ask the human what to put off |
+| `work_stopped` | Begin nothing new: the project is paused or cancelled, or the milestone of this card is cancelled. What is in Build may be finished and handed over |
+| `milestone_closed`, `invalid_milestone` | Name a milestone that goes on, from `start`, or none |
 | `card_taken` | Take another card. Take this one over only on your word, or if it is its own work and the key was lost |
 | `stale_card`, `stale_version` | Read again and repeat |
 

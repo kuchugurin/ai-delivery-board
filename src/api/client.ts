@@ -1,6 +1,7 @@
 // The board API client, the only way to the network in the app. The answer is either data or an `ApiError` with a sentence
 // for the screen and, when a write is refused, the fresh board from the file. Writes carry the session of the signed-in human.
-import type { Board, Card, CardPatch, ImportedCard, ShelfId, StageId, WipStage } from '../domain/board';
+import type { Board, Card, CardPatch, ImportedCard, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
+import type { TimelineChange } from '../domain/timeline';
 import { lang, t } from '../i18n';
 import type { DeviceAnswer, NewDevice } from './device';
 import { askToSignIn, keepSession, sessionToken } from './session';
@@ -26,6 +27,8 @@ export interface BoardPayload {
   readonly claims: Readonly<Record<string, Held>>;
   /** What git did, for a commit or a push. */
   readonly said?: string;
+  /** The time zone the server counts days in; without it, that of this computer. */
+  readonly zone?: string;
 }
 
 /** The last commits of the pull requests that were on the screen: number -> commit. Work is accepted together with the code the person saw. */
@@ -129,6 +132,9 @@ export const api = {
     request<BoardPayload>('DELETE', `${cardPath(tenant, id)}?base_version=${version}`),
   setWip: (tenant: string, version: number, stage: WipStage, limit: number) =>
     request<BoardPayload>('PATCH', `${tenantPath(tenant)}/wip`, { base_version: version, stage, limit }),
+  /** `version`: `null` for a date that moves, because it says itself what it was on the screen. */
+  timeline: (tenant: string, version: number | null, change: TimelineChange) =>
+    request<BoardPayload & { readonly milestone: Milestone | null }>('POST', `${tenantPath(tenant)}/timeline`, version === null ? change : { base_version: version, ...change }),
   commit: (tenant: string, id: string, index: string, head: string | null) =>
     request<BoardPayload>('POST', `${cardPath(tenant, id)}/commit`, { index, head }),
   push: (tenant: string, head: string | null) => request<BoardPayload>('POST', `${tenantPath(tenant)}/push`, { head }),

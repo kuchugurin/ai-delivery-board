@@ -1,0 +1,749 @@
+/* The timeline: a table whose fourth column is a scale of days (TimelineTable.tsx, TimelineRows.tsx), and the same as a path in a narrow window (TimelinePath.tsx).
+   Sizes are those of the list. Colours are tokens and mixtures of them. */
+@layer components {
+  .page {
+    --hair: color-mix(in srgb, var(--semantic-color-text-primary) 8%, transparent);
+    --way: color-mix(in srgb, var(--semantic-color-text-primary) 30%, var(--semantic-color-surface));
+    --walked: var(--semantic-color-text-muted);
+    --waits: var(--semantic-color-waiting);
+    --late: var(--semantic-color-status-critical-fg);
+    --row: var(--semantic-color-surface);
+    --beyond: 7px;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: hidden auto;
+    /* The scroll bar comes and goes in the margin: a scale that gets narrower because a milestone was unfolded would move every node. */
+    scrollbar-gutter: stable;
+    /* The air over the table belongs to its head: rows that are scrolled away would be seen in it. */
+    scroll-padding-block-start: 52px;
+    padding: 0 calc(var(--space-300) - min(var(--bar), var(--space-300))) var(--space-300) var(--space-300);
+    background: var(--semantic-color-surface);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    font-variant-numeric: tabular-nums;
+  }
+  .page > [data-ctb='empty-state'] {
+    margin-block: auto;
+  }
+
+  /* --- the table ------------------------------------------------------------------------------------------ */
+
+  .table {
+    --columns: min(33%, 480px) 88px minmax(0, 1fr) 48px;
+    --before: var(--beyond);
+    flex: none;
+  }
+  /* A part of the scale is to the left of the window: what goes on there is cut at the column. */
+  .table[data-past] {
+    --before: 0px;
+  }
+  .table[data-forecast] {
+    --columns: min(33%, 480px) 88px 152px minmax(0, 1fr) 48px;
+  }
+  .table[data-carrying] {
+    cursor: grabbing;
+    user-select: none;
+  }
+  .table[data-carrying='node'] {
+    cursor: ew-resize;
+  }
+  .table[data-carrying] :is(button, [role='row'], [role='cell'], i, .day) {
+    cursor: inherit;
+  }
+
+  .head {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    padding-block-start: var(--space-150);
+    background: var(--semantic-color-surface);
+    color: var(--component-table-heading-fg);
+    font-size: var(--component-table-font-size);
+  }
+  .head > [role='row'] {
+    display: grid;
+    grid-template-columns: var(--columns);
+    block-size: 34px;
+    border-block-end: var(--border-width-thick) solid var(--component-table-heading-border);
+  }
+  .head [role='columnheader'] {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-50);
+    min-inline-size: 0;
+    padding-inline: var(--component-table-cell-padding-x);
+    font-weight: var(--component-table-heading-weight);
+    white-space: nowrap;
+  }
+  .head [role='columnheader']:not(:nth-last-child(-n + 2))::after {
+    content: '';
+    position: absolute;
+    inset-block: 22%;
+    inset-inline-end: 0;
+    inline-size: var(--border-width-hair);
+    background: var(--semantic-color-border-default);
+  }
+  .head .scale {
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-regular);
+  }
+  .label {
+    position: absolute;
+    color: var(--semantic-color-text-secondary);
+  }
+  .label[data-kind='week'] {
+    color: var(--semantic-color-text-muted);
+  }
+  .label[data-kind='today'] {
+    color: var(--semantic-color-text-primary);
+  }
+
+  .body {
+    position: relative;
+  }
+  /* Over the rows and under everything that stands on them: drawn once, or every border between two rows would cut them. The pauses are such a layer too, but over everything:
+     what is under them stays as readable as it was. */
+  .lines {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: var(--columns);
+    pointer-events: none;
+  }
+  .lines > div {
+    position: relative;
+    grid-column: -3 / -2;
+    overflow: clip;
+  }
+  .lines i {
+    position: absolute;
+    inset-block: 0;
+    inline-size: var(--border-width-hair);
+    background: var(--hair);
+  }
+  .lines i[data-kind='week'] {
+    opacity: 0.6;
+  }
+  .lines i[data-kind='today'] {
+    background: var(--semantic-color-border-strong);
+  }
+  .lines i[data-kind='pause'] {
+    background: color-mix(in srgb, var(--semantic-color-text-primary) 5%, transparent);
+  }
+
+  /* A row is not positioned: its background and its border have to stay under the lines. */
+  .row {
+    display: grid;
+    grid-template-columns: var(--columns);
+    align-items: stretch;
+    block-size: var(--component-table-row-height);
+    border-block-end: var(--border-width-hair) solid var(--component-table-row-border);
+    background: var(--row);
+  }
+  .row:hover,
+  .stop:hover,
+  .stop[data-drop] {
+    --row: var(--semantic-color-surface-hover);
+  }
+  /* A milestone and the line about its cards are one row to the eye. */
+  .stop {
+    border-block-end: var(--border-width-hair) solid var(--component-table-row-border);
+    background: var(--row);
+  }
+  .stop > .row {
+    --row: inherit;
+    block-size: calc(var(--component-table-row-height) - var(--border-width-hair));
+    border: 0;
+    background: none;
+  }
+  .stop > .row[data-facts] {
+    grid-template-columns: var(--columns);
+    block-size: 27px;
+  }
+  .stop[data-drop],
+  .row[data-drop] {
+    outline: var(--border-width-thick) solid var(--semantic-color-link);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+  .row > * {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+    padding-inline: var(--component-table-cell-padding-x);
+    white-space: nowrap;
+  }
+
+  .row > .title {
+    padding-inline: 0;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-300);
+  }
+  .row[data-goes] > .title {
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+  /* What is pressed is the whole cell. */
+  .fold,
+  .card {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    align-self: stretch;
+    gap: var(--space-100);
+    min-inline-size: 0;
+    padding: 0 var(--component-table-cell-padding-x);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .fold > svg {
+    flex: none;
+  }
+  .fold[data-bare] {
+    padding-inline-start: 34px;
+    cursor: default;
+  }
+  .row[data-inner] .fold {
+    padding-inline-start: 34px;
+  }
+  .card {
+    gap: 0;
+    padding-inline-start: 34px;
+    color: var(--semantic-color-text-primary);
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* A smaller letter that is centred like the others stands higher than they do. */
+  .no {
+    position: relative;
+    inset-block-start: 1px;
+    flex: none;
+    inline-size: 54px;
+    color: var(--semantic-color-text-muted);
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-100);
+  }
+  .row[data-card] {
+    cursor: pointer;
+  }
+  .row[data-away] :is(.card, .no, [role='cell']) {
+    color: var(--semantic-color-text-disabled);
+  }
+  :is(.row, .cards) [data-yours] {
+    color: var(--semantic-color-status-warning-fg);
+  }
+  :is(.row, .values) [data-late] {
+    color: var(--late);
+  }
+  .page [data-tried] {
+    color: var(--semantic-color-link);
+    font-weight: var(--font-weight-semibold);
+  }
+  .row > .more,
+  .head [role='columnheader'].more {
+    justify-content: center;
+    padding: 0;
+  }
+  .row > .facts {
+    grid-column: 1 / -3;
+    align-items: flex-start;
+    gap: var(--space-200);
+    padding-inline-start: 34px;
+  }
+  .facts > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-75);
+  }
+  /* The key to the colour of the bars. */
+  .facts i {
+    inline-size: 12px;
+    block-size: 6px;
+    border-radius: 3px;
+    background: var(--waits);
+  }
+
+  .page :is(.fold, .card, .foldLine, .cardLine, .what, .date, .node):focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  /* --- the scale ------------------------------------------------------------------------------------------ */
+
+  .table .scale {
+    position: relative;
+    padding: 0;
+    overflow-x: clip;
+    user-select: none;
+  }
+  /* A node on the first day of the scale stands at its very edge: the cell goes a little into the paddings beside it, or the node would be cut. */
+  .row > .scale {
+    margin-inline: calc(-1 * var(--before)) calc(-1 * var(--beyond));
+  }
+  .table[data-wider]:not([data-carrying]) .scale {
+    cursor: grab;
+  }
+  /* Everything on it moves sideways together (`translate`, TimelineTable.tsx). It is one pixel lower than the cell, over the border of the row: otherwise every row would cut
+     the staircase. */
+  .film {
+    position: absolute;
+    inset: 0 var(--beyond) -1px var(--before);
+  }
+  .film > * {
+    position: absolute;
+  }
+  /* Only what a pause says when it is pointed at. It is drawn once, over all the rows (.lines). */
+  .pause {
+    inset-block: 0;
+  }
+
+  .in {
+    inset-block-start: 0;
+    block-size: calc(50% + 1px);
+    margin-inline-start: -1px;
+    border: 0 solid var(--way);
+    border-block-end-width: 2px;
+    border-inline-start-width: 2px;
+    border-end-start-radius: 6px;
+  }
+  .in[data-back] {
+    margin-inline-start: 1px;
+    border-inline-width: 0 2px;
+    border-end-start-radius: 0;
+    border-end-end-radius: 6px;
+  }
+  .pass {
+    inset-inline-start: var(--at);
+  }
+  .out,
+  .pass {
+    inset-block: 0;
+    inline-size: 2px;
+    margin-inline-start: -1px;
+    background: var(--way);
+  }
+  .out {
+    inset-block-start: 50%;
+  }
+  .in[data-walked] {
+    border-color: var(--walked);
+  }
+  :is(.out, .pass)[data-walked] {
+    background: var(--walked);
+  }
+
+  .node {
+    --ink: var(--semantic-color-text-primary);
+    inline-size: 12px;
+    block-size: 12px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--row);
+    box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 0 3px var(--row);
+  }
+  .node[data-begun] {
+    background: radial-gradient(circle, var(--ink) 0 1.9px, var(--row) 2.5px);
+  }
+  .node[data-kind='late'] {
+    --ink: var(--late);
+  }
+  .node[data-kind='reached'] {
+    --ink: var(--walked);
+    background: var(--ink);
+  }
+  .node[data-kind='accepted'] {
+    --ink: var(--waits);
+    background: var(--ink);
+  }
+  .node[data-kind='cancelled'] {
+    --ink: var(--way);
+  }
+  .film > .node {
+    inset-block-start: 50%;
+    translate: -50% -50%;
+    z-index: 1;
+  }
+  button.node {
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  button.node::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+  }
+  .film > button.node:is(:hover, :focus-visible, [data-moved='held']) {
+    box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 0 5px color-mix(in srgb, var(--ink) 16%, var(--row));
+  }
+  .film > .node[data-moved] {
+    --ink: var(--semantic-color-link);
+  }
+  /* Not decided yet: these only would go along. */
+  .film > .node[data-moved='along'] {
+    --ink: color-mix(in srgb, var(--semantic-color-link) 50%, var(--row));
+    background: var(--row);
+  }
+
+  .day {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-50);
+    inset-block-start: 50%;
+    translate: 0 -50%;
+    margin-inline-start: 8px;
+    padding-inline: 6px 4px;
+    background: var(--row);
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-200);
+    line-height: 18px;
+  }
+  .day[data-timeline-take] {
+    cursor: ew-resize;
+  }
+  .day[data-side='left'] {
+    flex-direction: row-reverse;
+    margin-inline: 0 8px;
+    padding-inline: 4px 6px;
+  }
+  /* The node is out of the window: the date stands at that edge of it, and no line is seen between them. */
+  .day:is([data-side='before'], [data-side='after']) {
+    margin-inline: 0;
+    padding-inline: 6px;
+    cursor: pointer;
+  }
+  .day[data-side='before'] {
+    inset-inline-start: 0;
+    padding-inline-start: calc(6px + var(--before));
+  }
+  .day[data-side='after'] {
+    inset-inline-end: 0;
+    padding-inline-end: calc(6px + var(--beyond));
+    flex-direction: row-reverse;
+  }
+  .day > i {
+    color: var(--semantic-color-text-muted);
+    font-style: normal;
+  }
+  .day:is([data-kind='reached'], [data-kind='cancelled'], [data-side='before'], [data-side='after']) {
+    color: var(--semantic-color-text-secondary);
+  }
+  .day[data-kind='cancelled'] > span {
+    text-decoration: line-through;
+  }
+  .day[data-kind='late'] {
+    color: var(--late);
+  }
+  .day[data-moved] {
+    color: var(--semantic-color-link);
+  }
+  .day[data-moved='held'] {
+    font-weight: var(--font-weight-semibold);
+  }
+  .pin {
+    display: inline-flex;
+    color: var(--semantic-color-text-muted);
+  }
+  .pin > svg {
+    inline-size: 12px;
+    block-size: 12px;
+  }
+
+  .first {
+    inset-block-start: 50%;
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: 50%;
+    translate: -50% -50%;
+    background: var(--row);
+    box-shadow: inset 0 0 0 1px var(--semantic-color-text-muted), 0 0 0 2px var(--row);
+  }
+  .band {
+    inset-block-start: calc(50% + 10px);
+    block-size: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--late) 45%, var(--row));
+  }
+
+  /* From today to the date: the days that are left. */
+  .ahead {
+    inset-block-start: calc(50% - 1px);
+    inline-size: max(0px, calc(var(--at) - var(--now)));
+    block-size: 2px;
+    background: color-mix(in srgb, var(--semantic-color-text-primary) 9%, var(--row));
+  }
+  .bar {
+    inset-block-start: calc(50% - 3px);
+    block-size: 6px;
+    border-radius: 3px;
+    background: var(--walked);
+    box-shadow: 0 -3px 0 var(--row), 0 3px 0 var(--row);
+  }
+  .bar[data-waits] {
+    background: var(--waits);
+  }
+  /* A bar is thin, and what it says is read by pointing at it. */
+  :is(.bar, .band, .first)::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+
+  /* A card in the hand. */
+  .chip {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: var(--z-overlay);
+    max-inline-size: 320px;
+    margin: 12px 0 0 8px;
+    padding: var(--space-50) var(--space-100);
+    overflow: hidden;
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-md);
+    background: var(--semantic-color-surface-elevated);
+    box-shadow: var(--shadow-md);
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-200);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  /* The way to a first milestone: the last line of the popover with the view of the board. */
+  .begin {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-inline-start: calc(-1 * var(--space-100));
+  }
+  .unseen {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* --- the path ------------------------------------------------------------------------------------------- */
+
+  .path {
+    margin: 0;
+    padding: var(--space-150) 0 0;
+    list-style: none;
+  }
+  /* The same head as over the table, and the same menu in it. */
+  .planLine {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 34px;
+    margin-block-end: var(--space-100);
+    border-block-end: var(--border-width-thick) solid var(--component-table-heading-border);
+    color: var(--component-table-heading-fg);
+    font-size: var(--component-table-font-size);
+    font-weight: var(--component-table-heading-weight);
+  }
+  .planLine > .dots {
+    margin-block: 0;
+  }
+  .stopLine {
+    position: relative;
+    display: grid;
+    grid-template-columns: 50px 28px minmax(0, 1fr) 28px;
+    align-items: start;
+    padding-block: var(--space-100);
+  }
+  .path :is(.date, .what, .foldLine, .cardLine) {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .path button {
+    cursor: pointer;
+  }
+  /* The year, where there is one, goes under the day. */
+  .path .date {
+    padding-block-start: 1px;
+  }
+  .stopLine[data-kind='late'] > .date {
+    color: var(--late);
+  }
+  .stopLine[data-kind='cancelled'] > .date {
+    text-decoration: line-through;
+  }
+  /* The finger needs more than the text of a date takes. */
+  .path button.date {
+    position: relative;
+  }
+  .path button.date::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+  .stopLine > .node {
+    position: relative;
+    justify-self: center;
+    margin-block-start: 4px;
+  }
+  .up,
+  .down,
+  .todayLine > i {
+    position: absolute;
+    inset-inline-start: 63px;
+    inline-size: 2px;
+    background: var(--way);
+  }
+  .up {
+    inset-block-start: 0;
+    block-size: 18px;
+  }
+  .down {
+    inset-block: 18px 0;
+  }
+  .path i[data-walked] {
+    background: var(--walked);
+  }
+  .words {
+    min-inline-size: 0;
+    padding-inline-end: var(--space-100);
+  }
+  .path .what {
+    display: block;
+    inline-size: 100%;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-300);
+    overflow-wrap: anywhere;
+  }
+  .stopLine[data-goes] .what {
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+  .values,
+  .factsLine {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+  }
+  .dots {
+    inline-size: 36px;
+    block-size: 36px;
+    margin: -8px -4px;
+  }
+  .cards {
+    grid-column: 3 / -1;
+    margin: var(--space-75) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cards > li {
+    display: flex;
+    align-items: center;
+    min-block-size: 32px;
+    border-block-start: var(--border-width-hair) solid var(--component-table-row-border);
+  }
+  /* In a narrow window the words take two lines, and need air of their own. */
+  .cards > .factsLine {
+    padding-block: var(--space-75);
+  }
+  .path .cardLine {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-100);
+    min-inline-size: 0;
+    min-block-size: 32px;
+  }
+  .cardLine > .name {
+    color: var(--semantic-color-text-primary);
+  }
+  .path .foldLine {
+    display: flex;
+    align-items: center;
+    gap: var(--space-75);
+    min-block-size: 32px;
+  }
+  .plainLine {
+    padding-inline-start: 58px;
+  }
+  .todayLine {
+    position: relative;
+    display: grid;
+  }
+  .todayLine::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline: 0;
+    block-size: var(--border-width-hair);
+    background: var(--semantic-color-border-strong);
+  }
+  .todayLine > i {
+    inset-block: 0;
+  }
+  .todayLine > span {
+    position: relative;
+    justify-self: end;
+    padding-inline-start: var(--space-100);
+    background: var(--semantic-color-surface);
+    color: var(--semantic-color-text-primary);
+  }
+
+  /* --- high contrast of the system ------------------------------------------------------------------------ */
+
+  /* It takes away backgrounds and shadows, and the scale is drawn with nothing else: so it is drawn with the colours of the system. */
+  @media (forced-colors: active) {
+    .page {
+      --hair: GrayText;
+      --way: GrayText;
+      --walked: CanvasText;
+      --waits: Highlight;
+      --late: LinkText;
+    }
+    :is(.page, .row:hover, .stop:hover, .stop[data-drop]) {
+      --row: Canvas;
+    }
+    :is(.lines i, .in, .out, .pass, .node, .first, .band, .ahead, .bar, .facts i, .up, .down, .todayLine > i),
+    .todayLine::before {
+      forced-color-adjust: none;
+    }
+    .node {
+      --ink: CanvasText;
+    }
+    .film > .node[data-moved] {
+      --ink: Highlight;
+    }
+    .first {
+      box-shadow: inset 0 0 0 1px CanvasText, 0 0 0 2px Canvas;
+    }
+    .band {
+      background: var(--late);
+    }
+    .ahead,
+    .lines i[data-kind='week'] {
+      background: GrayText;
+      opacity: 0.6;
+    }
+    .lines i[data-kind='today'],
+    .todayLine::before {
+      background: CanvasText;
+    }
+    .lines i[data-kind='pause'] {
+      background: color-mix(in srgb, CanvasText 18%, transparent);
+    }
+  }
+}

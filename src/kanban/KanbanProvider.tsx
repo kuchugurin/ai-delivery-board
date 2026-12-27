@@ -12,17 +12,19 @@ import type { ReactNode } from 'react';
 import { ApiError, api } from '../api/client';
 import type { ActivityReport, BoardMeta, BoardPayload, EconomicsReport, GitView, Held, PullRef, PullsReport } from '../api/client';
 import { t } from '../i18n';
-import { ACCEPTED_STAGES, isReturn } from '../domain/board';
-import type { Board, Card, CardFields, CardPatch, ImportedCard, ShelfId, StageId, WipStage } from '../domain/board';
+import { ACCEPTED_STAGES, isReturn, milestoneOf } from '../domain/board';
+import type { Board, Card, CardFields, CardPatch, ImportedCard, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
+import type { TimelineChange } from '../domain/timeline';
 import { EVERYTHING } from './abilities';
 import type { Abilities } from './abilities';
 import { tally } from './digest';
 import { newsIn, pullTrouble, seenCode } from './pulls';
 import { reuse, sameFields } from './reuse';
+import { useToday } from './today';
 import { EMPTY_FILTER, matchesFilter, readView } from './view';
 import type { KanbanFilter, KanbanView } from './view';
 
-export type KanbanTab = 'board' | 'register' | 'economics' | 'activity';
+export type KanbanTab = 'board' | 'register' | 'timeline' | 'economics' | 'activity';
 
 /**
  * The open card window: a new card or one from the board. One at a time. `start` opens it at once on the form or on the
@@ -68,6 +70,10 @@ export interface OperationResult {
 }
 
 const OK: OperationResult = { ok: true, message: null };
+/** The refusal says that somebody has written first. */
+const isStale = (e: ApiError): boolean => e.status === 409;
+/** A milestone that is gone, or is over: here too somebody was first. */
+const isGone = (e: ApiError): boolean => e.code === 'milestone_not_found' || e.code === 'milestone_closed';
 const accepts = (from: StageId, to: StageId): boolean => ACCEPTED_STAGES.includes(to) && !ACCEPTED_STAGES.includes(from);
 
 /** A card on its way back: the move waits until the person has said why. */
@@ -86,6 +92,8 @@ export interface KanbanContextValue {
   readonly status: 'loading' | 'ready' | 'error';
   readonly loadError: string | null;
   readonly board: Board | null;
+  /** The day it is now, also after midnight. */
+  readonly today: string;
   readonly meta: BoardMeta | null;
   readonly git: GitView | null;
   /** Cards an agent is working on right now. */
@@ -142,6 +150,15 @@ export interface KanbanContextValue {
   readonly answerReturn: (reason: string | null) => Promise<OperationResult>;
   readonly deleteCard: (id: string) => Promise<OperationResult>;
   readonly setWip: (stage: WipStage, limit: number) => Promise<OperationResult>;
+  /**
+   * Milestones, their dates and a pause of the project (timeline.ts). `milestone` is the one it was about. `shown`: the version of the board the person
+   * decides by, where it is not the one on the page.
+   */
+  readonly changeTimeline: (change: TimelineChange, shown?: number) => Promise<OperationResult & { readonly milestone?: Milestone }>;
+  /** Show the timeline, and one of its milestones when it is named. A project without milestones gets its empty timeline, to begin one. */
+  readonly openTimeline: (milestone?: string) => void;
+  /** The milestone that was asked for last; `n` tells one asking from the next. */
+  readonly askedMilestone: { readonly id: string; readonly n: number } | null;
   readonly shelveCard: (id: string, shelf: ShelfId, reason: string | null) => Promise<OperationResult>;
   readonly restoreCard: (id: string) => Promise<OperationResult>;
   /** Answer what an agent has asked on the card. */
@@ -226,9 +243,15 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payload, setPayload] = useState<BoardPayload | null>(null);
+  const today = useToday(payload?.zone);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<KanbanTab>('board');
+  const [askedMilestone, setAskedMilestone] = useState<{ readonly id: string; readonly n: number } | null>(null);
+  const openTimeline = useCallback((id?: string) => {
+    if (id !== undefined) setAskedMilestone((was) => ({ id, n: (was?.n ?? 0) + 1 }));
+    setTab('timeline');
+  }, []);
   const [filter, setFilter] = useState<KanbanFilter>(EMPTY_FILTER);
   const [view, setViewRaw] = useState<KanbanView>(() => readView(stored(VIEW_KEY)));
   const [dialog, setDialog] = useState<KanbanDialog>(null);
@@ -375,7 +398,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   }, [folder, loadAround, loadBoard, loadPulls, pullsKnown, reload, signedIn]);
 
   const write = useCallback(
-    (send: (v: number) => Promise<BoardPayload>): Promise<OperationResult> => {
+    (send: (v: number) => Promise<BoardPayload>, isNews: (e: ApiError) => boolean = isStale): Promise<OperationResult> => {
       const run = async (): Promise<OperationResult> => {
         setSaving(true);
         try {
@@ -387,10 +410,10 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
           return next.said ? { ok: true, message: null, said: next.said } : OK;
         } catch (e) {
           if (e instanceof ApiError) {
-            const { board, meta, git, claims } = e.payload;
-            if (board && meta && git && claims) accept({ board, meta, git, claims });
+            const { board, meta, git, claims, zone } = e.payload;
+            if (board && meta && git && claims) accept({ board, meta, git, claims, zone });
             if (e.code === 'code_changed') loadPulls(); // the person looks at what they had not seen
-            return { ok: false, message: e.message, fresh: e.status === 409 ? board : undefined };
+            return { ok: false, message: e.message, fresh: isNews(e) ? board : undefined };
           }
           return { ok: false, message: wordsOf(e) };
         } finally {
@@ -514,11 +537,12 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
 
   const claims = payload?.claims;
   const visibleCards = useMemo(() => {
-    const facts = (id: string) => {
+    if (board === null) return [];
+    const facts = ({ id, milestone }: Card) => {
       const pull = pulls?.cards[id]?.[0];
-      return { held: claims?.[id] !== undefined, pullTrouble: pull !== undefined && pullTrouble(pull), said: saidIn.has(id) };
+      return { held: claims?.[id] !== undefined, pullTrouble: pull !== undefined && pullTrouble(pull), said: saidIn.has(id), milestone: milestoneOf(board, milestone)?.title };
     };
-    return board === null ? [] : board.cards.filter((c) => matchesFilter(c, filter, facts(c.id)));
+    return board.cards.filter((c) => matchesFilter(c, filter, facts(c)));
   }, [board, claims, filter, pulls, saidIn]);
   const unseenActivity = useMemo(
     () => (activity === null || seenActivity === null ? 0 : tally(activity.entries, seenActivity).byAgents),
@@ -533,6 +557,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       status,
       loadError,
       board,
+      today,
       meta: payload?.meta ?? null,
       git: payload?.git ?? null,
       claims: payload?.claims ?? {},
@@ -562,13 +587,15 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       importCards: (cards) => write((v) => api.importCards(tenant, v, cards)),
       createCard: async (fields) => {
         let made: Card | undefined;
+        let milestone: string | undefined;
         const r = await write(async (v) => {
           const answer = await api.createCard(tenant, v, fields);
           made = answer.card;
+          milestone = milestoneOf(answer.board, answer.card.milestone)?.title;
           return answer;
         });
         // A card that the filter hides looks as if it had not been added, and gets added once more.
-        if (made !== undefined && !matchesFilter(made, filter)) setNotice(t(`${made.id} is added to Inbox, but the filter hides it.`, `${made.id} добавлена в Inbox, но её скрывает отбор.`));
+        if (made !== undefined && !matchesFilter(made, filter, { held: false, pullTrouble: false, milestone })) setNotice(t(`${made.id} is added to Inbox, but the filter hides it.`, `${made.id} добавлена в Inbox, но её скрывает отбор.`));
         return r;
       },
       updateCard: async (id, patch, reason) => {
@@ -604,6 +631,19 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       },
       deleteCard: (id) => write((v) => api.deleteCard(tenant, v, id)),
       setWip: (stage, limit) => write((v) => api.setWip(tenant, v, stage, limit)),
+      changeTimeline: async (change, shown) => {
+        let milestone: Milestone | undefined;
+        const r = await write(async (v) => {
+          // One person works on the board of a folder, and any card an agent has written makes its version an older one. On a server there are
+          // several who set dates, and it compares only what they have changed (abilities.ts).
+          const answer = await api.timeline(tenant, folder || change.do === 'shift' ? null : (shown ?? v), change);
+          milestone = answer.milestone ?? undefined;
+          return answer;
+        }, (e) => isStale(e) || isGone(e));
+        return { ...r, milestone };
+      },
+      openTimeline,
+      askedMilestone,
       shelveCard: (id, shelf, reason) => write((v) => api.shelveCard(tenant, v, id, shelf, reason)),
       restoreCard: (id) => write((v) => api.restoreCard(tenant, v, id)),
       answerQuestion: (id, question, answer) => write(() => api.answerQuestion(tenant, id, question, answer)),
@@ -628,7 +668,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, board, can, codeNews, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, shownCode, status, tab, tenant, unseenActivity, view, visibleCards, write]);
+  }, [activity, activityError, askedMilestone, board, can, codeNews, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, folder, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, shownCode, status, tab, tenant, today, unseenActivity, view, visibleCards, write]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

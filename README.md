@@ -121,6 +121,8 @@ Something went wrong? See [If something is wrong](docs/wiki/en/first-steps.md#if
 - **Costs.** Read from the logs of Claude Code, Codex and opencode: what an accepted task usually costs, how much went into
   accepted work and how much past it, which cards are dearer than usual, and what the open ones will cost with each agent. When
   one session works on several cards, the split between them is [approximate](docs/DATA-CONTRACT.md#which-card).
+- **Dates, if you need them.** Milestones with a day, a forecast from the pace at which you accept cards, and a pause during which
+  agents begin nothing new. A project without them shows nothing of it: [what will be ready, and when](docs/wiki/en/timeline.md).
 - **English and Russian**, switched in the header.
 
 ## No board yet? Start with a table
@@ -159,7 +161,7 @@ board is for. When you get there, the button Excel above the board brings the ta
 ## Documentation
 
 - [How it works, in one page](docs/wiki/en/short.md)
-- [How to work with the board](docs/wiki/en/README.md): first steps, the stages, the human's day, connecting an agent, the harness around your agents
+- [How to work with the board](docs/wiki/en/README.md): first steps, the stages, the human's day, dates, connecting an agent, the harness around your agents
 - [Data contract](docs/DATA-CONTRACT.md): the file, the rules, the API
 - [Security](SECURITY.md): what the gates protect from and what they do not
 - [What changed](CHANGELOG.md), and how to update

@@ -13,8 +13,10 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import { dirname, join } from 'node:path';
-import { ACTIVITY_FILE, Refusal } from '../src/domain/board.ts';
-import type { Actor } from '../src/domain/board.ts';
+import { ACTIVITY_FILE, MILESTONE_ID_RE, Refusal } from '../src/domain/board.ts';
+import type { Actor, Board, Place } from '../src/domain/board.ts';
+import { TIMELINE_ACTS, isAlong } from '../src/domain/timeline.ts';
+import type { TimelineAct } from '../src/domain/timeline.ts';
 import { t } from '../src/i18n/index.ts';
 import { isWork } from './claims.ts';
 import { APPEND, withFile } from './open-file.ts';
@@ -30,9 +32,11 @@ export interface ActivityFacts {
   readonly actor: Actor;
   /** What the agent said about itself; `null` for a human. */
   readonly agent: AgentIdentity | null;
-  /** create, update, move, shelve, restore, delete, ask, answer, withdraw, wip, ack, artifacts, commit, push. */
+  /** create, update, move, shelve, restore, delete, ask, answer, withdraw, wip, ack, artifacts, commit, push; timeline_add and the other acts of timeline.ts. */
   readonly action: string;
   readonly card: string | null;
+  /** The milestone it was about. Only in lines of the timeline; one that names a card as well says that the act has put it into a milestone or taken it out. */
+  readonly milestone?: string;
   readonly from: string | null;
   readonly to: string | null;
   /** Names of the changed fields, never their values. */
@@ -75,6 +79,33 @@ export const agentOf = (h: IncomingHttpHeaders): AgentIdentity => ({
   model: identity(h['x-agent-model']),
   session: identity(h['x-agent-session']),
 });
+
+/**
+ * What the log says about a change of the timeline: what was done, to which milestone, and the names of what was sent. It is made of what came from
+ * outside and is not checked yet, so nothing but known words gets into it.
+ */
+export function timelineFacts(sent: unknown): { readonly action: string; readonly milestone?: string; readonly fields: readonly string[] } {
+  const a = typeof sent === 'object' && sent !== null ? (sent as Readonly<Record<string, unknown>>) : {};
+  const act = TIMELINE_ACTS.find((x: TimelineAct) => x === a.do);
+  const first: unknown = Array.isArray(a.moves) ? (a.moves[0] as { id?: unknown } | null | undefined)?.id : undefined;
+  const id = a.id ?? (act === 'shift' ? first : undefined);
+  return {
+    action: act === undefined ? 'timeline' : `timeline_${act}`,
+    ...(typeof id === 'string' && MILESTONE_ID_RE.test(id) ? { milestone: id } : {}),
+    fields: act === undefined ? [] : Object.keys(a).filter((k) => k !== 'do' && k !== 'id' && a[k] !== undefined),
+  };
+}
+
+/** Which card is in which milestone. */
+export const tiesOf = (b: Board): ReadonlyMap<string, string | null> => new Map([...b.cards, ...b.archive, ...b.trash].map((c) => [c.id, c.milestone ?? null]));
+/**
+ * The cards that an act of the timeline has put into a milestone or taken out of one, each with its place. In the log they get the line
+ * that a change of this field on the card itself gives, so that no card changes without a word. `was`: the ties before the act.
+ */
+export const retied = (was: ReadonlyMap<string, string | null>, is: Board): { readonly card: string; readonly place: Place }[] =>
+  [...is.cards.map((card) => ({ card, place: card.stage })), ...is.archive.map((card) => ({ card, place: 'archive' as const })), ...is.trash.map((card) => ({ card, place: 'trash' as const }))]
+    .filter(({ card }) => was.has(card.id) && was.get(card.id) !== (card.milestone ?? null))
+    .map(({ card, place }) => ({ card: card.id, place }));
 
 const PRODUCTS = ['claude', 'codex', 'cursor', 'opencode', 'hermes'];
 /** One product under its different names: "Claude Code", "claude-code 2.1.356". */
@@ -140,15 +171,20 @@ export function assertLogWritable(projectDir: string): void {
 }
 
 /** Synchronous on purpose, like the board file: two writes cannot interleave between reading the tail and appending. */
-export function appendActivity(projectDir: string, facts: ActivityFacts): void {
+export function appendActivity(projectDir: string, ...lines: readonly ActivityFacts[]): void {
   const text = textOf(projectDir);
-  const lines = linesOf(text);
-  const last = lines.length ? parse(lines[lines.length - 1] as string) : null;
+  const known = linesOf(text);
+  const last = known.length ? parse(known[known.length - 1] as string) : null;
   // An unreadable tail (a torn write) does not stop the log: the chain goes on and the break stays visible.
-  const entry = { n: lines.length + 1, ...facts, prev: last?.hash ?? (lines.length ? sha(lines[lines.length - 1] as string) : GENESIS) };
+  let prev = last?.hash ?? (known.length ? sha(known[known.length - 1] as string) : GENESIS);
+  const added = lines.map((facts, i) => {
+    const entry = { n: known.length + 1 + i, ...facts, prev };
+    prev = hashOf(entry);
+    return `${JSON.stringify({ ...entry, hash: prev })}\n`;
+  });
   // After a torn write the file does not end with a new line; without one the next entry would be lost in the torn one.
   const eol = text === '' || text.endsWith('\n') ? '' : '\n';
-  appendFileSync(pathOf(projectDir), `${eol}${JSON.stringify({ ...entry, hash: hashOf(entry) })}\n`, 'utf8');
+  appendFileSync(pathOf(projectDir), `${eol}${added.join('')}`, 'utf8');
 }
 
 export function verifyChain(lines: readonly string[]): number | null {
@@ -163,10 +199,15 @@ export function verifyChain(lines: readonly string[]): number | null {
   return null;
 }
 
+/**
+ * The last lines. Those that only say which card an act with a milestone took along are counted apart: a milestone of 500 cards would leave no
+ * line for all that was done before it.
+ */
 export function readActivity(projectDir: string, limit = 500): ActivityReport {
   const lines = linesOf(textOf(projectDir));
   const all = lines.map(parse);
-  const entries = all.slice(-limit).filter((e): e is ActivityEntry => e !== null).reverse();
+  const room = { own: limit, along: limit };
+  const entries = [...all].reverse().filter((e): e is ActivityEntry => room[e !== null && isAlong(e) ? 'along' : 'own']-- > 0 && e !== null);
   const shelved = Object.fromEntries(
     all.flatMap((e) => (e?.action === 'shelve' && e.card !== null && e.refused === null ? [[e.card, { at: e.at, actor: e.actor, agent: e.agent }]] : [])),
   );

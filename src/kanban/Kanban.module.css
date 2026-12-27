@@ -21,6 +21,29 @@
       align-items: flex-start;
       row-gap: 0;
     }
+
+    /* More tabs than a phone has room for: the row is moved by the finger, and the pressed tab comes into sight. */
+    .tabs [role='tablist'] {
+      max-inline-size: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .tabs [role='tab'] {
+      flex: none;
+      white-space: nowrap;
+    }
+  }
+
+  /* With a timeline there are five tabs, and on a phone the last of them would be out of sight. */
+  @media (max-width: 480px) {
+    .tabs [role='tablist']:has(> :nth-child(5)) {
+      gap: 1px;
+    }
+
+    .tabs [role='tablist']:has(> :nth-child(5)) > [role='tab'] {
+      padding-inline: 7px;
+    }
   }
 
   .tabs > [role='tabpanel'] {
@@ -158,6 +181,20 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .milestoneHead {
+    display: inline-flex;
+    min-inline-size: 0;
+    white-space: pre;
+  }
+
+  .milestoneHead[data-over] {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .laneTitle:has(.milestoneHead) {
+    max-inline-size: min(40rem, calc(100vw - 2 * var(--space-300)));
   }
 
   /* A long cell scrolls inside itself: a hundred cards in Inbox would push the next rows a screen away. */
@@ -633,6 +670,10 @@
     margin-inline-start: var(--space-50);
   }
 
+  .viewSearch input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
+
   /* Where even the smallest search does not fit beside the icons, it goes under them. */
   @media (max-width: 940px) {
     .viewBar {
@@ -719,6 +760,11 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow-wrap: anywhere;
+  }
+
+  /* A milestone is named by its title and has no number to show. */
+  .waitingText:first-child {
+    grid-column: span 2;
   }
 
   .viewShown {

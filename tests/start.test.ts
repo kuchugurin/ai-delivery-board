@@ -1,6 +1,6 @@
-// The board from the npm package: where the projects are, and the page without Vite. The whole way of a newcomer, with the package
+// The board from the npm package: where the projects are, the page without Vite, and the demo. The whole way of a newcomer, with the package
 // installed, is in scripts/check-package.mjs.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -8,6 +8,11 @@ import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { firstProject } from '../src/app/firstProject';
+import { localIso, validateBoard } from '../src/domain/board';
+import type { Board } from '../src/domain/board';
+import { forecastsOf } from '../src/domain/outlook';
+import { dayOfMilestone, hasTimeline, partsOf, standingOf, stretchesOf } from '../src/domain/timeline';
+import { makeDemo } from '../server/demo';
 import { Stop, projectsRoot } from '../server/main';
 import { createPage } from '../server/page';
 
@@ -88,5 +93,37 @@ describe('the project that opens the first time', () => {
   });
   it('is nothing when the picker is empty', () => {
     expect(firstProject({ tenants: [tenant('hidden', 50, false)] })).toBe(null);
+  });
+});
+
+describe('the demo', () => {
+  const root = join(place, 'demo');
+  const today = localIso(new Date()).slice(0, 10);
+  let demo: Record<string, Board>;
+  beforeAll(() => {
+    makeDemo(root);
+    demo = Object.fromEntries(['shop', 'billing'].map((name) => [name, JSON.parse(readFileSync(join(root, name, 'board', 'tasks.json'), 'utf8')) as Board]));
+  });
+
+  it('is two sound boards, and only one of them has dates', () => {
+    expect(Object.values(demo).flatMap(validateBoard)).toEqual([]);
+    expect(Object.values(demo).map(hasTimeline)).toEqual([true, false]);
+  });
+  it('has a milestone behind, one that waits for the human, and one ahead with a day told for it', () => {
+    const { milestones } = demo.shop.timeline!;
+    const parts = partsOf(demo.shop);
+    expect(milestones.map((m) => standingOf(m, parts.get(m.id)))).toEqual(['reached', 'handed_over', 'going']);
+    expect(milestones.map((m) => dayOfMilestone(m) > today)).toEqual([false, true, true]);
+    const ahead = forecastsOf(demo.shop, today).get(milestones[2].id);
+    expect(ahead).toMatchObject({ why: null, late: false });
+    expect(ahead!.likely! > today && ahead!.likely! < milestones[2].due).toBe(true);
+  });
+  it('has a bar for every card that work has begun on, and nothing in it is older than the card', () => {
+    const { cards, archive } = demo.shop;
+    for (const c of [...cards, ...archive]) {
+      if (c.milestone && c.stage !== 'inbox') expect(stretchesOf(c).length, c.id).toBeGreaterThan(0);
+      const times = [c.created_at, ...c.history.map((h) => h.at)];
+      expect([...times].sort(), c.id).toEqual(times);
+    }
   });
 });

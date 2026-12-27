@@ -14,7 +14,7 @@ describe('what a person may do with a board', () => {
   it('is everything on this computer: the rules alone decide', () => {
     for (const from of STAGES) {
       expect(mayChange(EVERYTHING, at(from.id))).toBe(true);
-      for (const to of STAGES) if (to.id !== from.id) expect(whyNot(board, at(from.id), to.id, EVERYTHING)).toBe(moveRefusal(board, at(from.id), to.id, HUMAN_GATE)?.message ?? null);
+      for (const to of STAGES) if (to.id !== from.id) expect(whyNot(board, at(from.id), to.id, EVERYTHING)).toBe(moveRefusal(board, at(from.id), to.id, HUMAN_GATE, '2026-12-24')?.message ?? null);
     }
   });
 

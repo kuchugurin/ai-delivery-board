@@ -1,8 +1,9 @@
 // The card form next to an agent that writes to the same card.
 import { describe, expect, it } from 'vitest';
 import { createCard, emptyBoard, updateCard } from '../src/domain/board';
+import { changeTimeline } from '../src/domain/timeline';
 import type { Card, CardPatch } from '../src/domain/board';
-import { changed, follow, formOf, newForm, parseEstimate, parsePulls, patchOf } from '../src/kanban/form';
+import { cardOf, changed, follow, formOf, milestoneAlong, newForm, parseEstimate, parsePulls, patchOf } from '../src/kanban/form';
 import type { FormState } from '../src/kanban/form';
 import { marked, parseFixes } from '../src/kanban/form';
 import { reuse, sameFields } from '../src/kanban/reuse';
@@ -38,6 +39,16 @@ describe('the form of a card that an agent changes meanwhile', () => {
     const next = follow(typed, was, now);
     expect(next.clashes).toEqual(['criteria', 'state']);
     expect(next.form).toEqual(typed);
+  });
+
+  it('a card goes into a milestone and out of it, and one that was put there meanwhile is not taken out', () => {
+    const { opened } = world();
+    const was = formOf(opened);
+    expect([patchOf({ ...was, milestone: 'M-2' }, was), patchOf(was, { ...was, milestone: 'M-2' })]).toEqual([{ milestone: 'M-2' }, { milestone: null }]);
+    const now = formOf({ ...opened, milestone: 'M-2' });
+    expect(patchOf(follow({ ...was, state: 'mine' }, was, now).form, now)).toEqual({ state: 'mine' });
+    // The row of a milestone says it about a new card.
+    expect(patchOf(newForm({ title: 'Refund', milestone: 'M-2' }), newForm())).toEqual({ title: 'Refund', milestone: 'M-2' });
   });
 
   it('the same change made by both is no conflict', () => {
@@ -116,4 +127,45 @@ it('a new mark drops the words of the last one and keeps the ones typed just now
 
 it('the number of the repaired card is read in any spelling', () => {
   expect(['K-012', 'k12', ' 12 ', '', 'the cart'].map(parseFixes)).toEqual(['K-012', 'K-012', 'K-012', null, 'the cart']);
+});
+
+describe('a new card that repairs another one', () => {
+  /** K-001 is in a milestone that goes on, K-002 in one that is cancelled, K-003 in none. */
+  function project() {
+    const board = emptyBoard();
+    for (const title of ['Cart', 'Coupons', 'Search']) createCard(board, { title }, NOW, HUMAN);
+    changeTimeline(board, { do: 'add', title: 'Pilot', due: '2026-11-20', cards: ['K-001'] }, NOW, HUMAN);
+    changeTimeline(board, { do: 'add', title: 'Sale', due: '2026-11-30', cards: ['K-002'] }, NOW, HUMAN);
+    changeTimeline(board, { do: 'cancel', id: 'M-2', reason: 'Not this year' }, NOW, HUMAN);
+    return board;
+  }
+
+  it('shows the milestone it will join while the number is typed, and lands where the form says', () => {
+    const board = project();
+    const blank = newForm();
+    let form: FormState = { ...blank, title: 'Repair' };
+    const typed = (fixes: string) => (form = { ...form, fixes, milestone: milestoneAlong(form, board, fixes) });
+    expect(['1', 'K-001', 'K-002', 'K-003', 'nonsense', '', 'k-1'].map((x) => typed(x).milestone)).toEqual(['M-1', 'M-1', '', '', '', '', 'M-1']);
+    expect(createCard(board, cardOf(form, blank, board), NOW, HUMAN).milestone).toBe('M-1');
+  });
+
+  it('and stays in none when the person has chosen none, or in another one', () => {
+    const board = project();
+    changeTimeline(board, { do: 'add', title: 'Shop', due: '2026-12-10' }, NOW, HUMAN);
+    const blank = newForm();
+    const none: FormState = { ...blank, title: 'Repair', fixes: '1', milestone: '' };
+    expect(milestoneAlong(none, board, 'K-001')).toBe('');
+    expect(cardOf(none, blank, board)).toEqual({ title: 'Repair', fixes: 'K-001', milestone: null });
+    expect(createCard(board, cardOf(none, blank, board), NOW, HUMAN).milestone).toBeUndefined();
+    const other = { ...none, fixes: '', milestone: 'M-3' };
+    expect(milestoneAlong(other, board, 'K-001')).toBe('M-3');
+  });
+
+  it('a project without milestones hears nothing of them', () => {
+    const board = emptyBoard();
+    createCard(board, { title: 'Cart' }, NOW, HUMAN);
+    const blank = newForm();
+    expect(milestoneAlong(blank, board, 'K-001')).toBe('');
+    expect(cardOf({ ...blank, title: 'Repair', fixes: '1' }, blank, board)).toEqual({ title: 'Repair', fixes: 'K-001' });
+  });
 });

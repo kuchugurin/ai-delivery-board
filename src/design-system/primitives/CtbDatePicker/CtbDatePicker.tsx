@@ -28,6 +28,7 @@ import type { CalendarDate } from '@internationalized/date';
 import { t } from '../../../i18n';
 import { CtbIcon } from '../../primitives/CtbIcon';
 import { useFullscreenPortalContainer } from '../../utils/useFullscreenPortalContainer';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { withFieldInfo } from '../CtbFieldInfo/withFieldInfo';
 import styles from './CtbDatePicker.module.css';
@@ -60,6 +61,48 @@ export interface CtbDatePickerProps {
   className?: string;
 }
 
+/** What people type between the parts of a date. */
+const BETWEEN = /^[./,\-\s]$/;
+
+/**
+ * "5.1.2027": after a part that is not full a separator goes on to the next one. React Aria passes separators over, and would take the 1 of January together with
+ * the 2 of the year, as December. After a full part the focus has gone on by itself, and the separator says nothing new.
+ */
+function useSeparators() {
+  const group = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = group.current;
+    if (!el) return;
+    /** The part the last digit went into. */
+    let typed: EventTarget | null = null;
+    const goOn = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typed === null || typed !== e.target) return;
+      typed = null;
+      const parts = [...el.querySelectorAll<HTMLElement>('[data-type]:not([data-type="literal"])')];
+      parts[parts.indexOf(e.target as HTMLElement) + 1]?.focus();
+    };
+    // The text and not the key: the keyboard of a phone does not say which one it was.
+    const onInput = (e: InputEvent) => {
+      const text = e.data ?? '';
+      if (BETWEEN.test(text)) goOn(e);
+      else typed = /\d/.test(text) ? e.target : null;
+    };
+    // But the space bar never comes as text: the group takes it for a press.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === ' ' && (e.target as HTMLElement).dataset.type !== undefined) goOn(e);
+    };
+    el.addEventListener('beforeinput', onInput, true);
+    el.addEventListener('keydown', onKey, true);
+    return () => {
+      el.removeEventListener('beforeinput', onInput, true);
+      el.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+  return group;
+}
+
 export function CtbDatePicker({
   label,
   labelHidden,
@@ -76,6 +119,7 @@ export function CtbDatePicker({
 }: CtbDatePickerProps) {
   // Keep the calendar overlay inside document.fullscreenElement in browser fullscreen (shared overlay utility).
   const portalContainer = useFullscreenPortalContainer();
+  const group = useSeparators();
   const control = (
     <AriaDatePicker
       data-ctb="date-picker"
@@ -89,7 +133,7 @@ export function CtbDatePicker({
       isInvalid={isInvalid}
     >
       <Label className={labelHidden ? styles.srOnlyLabel : styles.label}>{label}</Label>
-      <Group className={styles.group} data-segments={segmentsHidden ? 'hidden' : undefined}>
+      <Group ref={group} className={styles.group} data-segments={segmentsHidden ? 'hidden' : undefined}>
         {segmentsHidden ? (
           /* The value is text, the edit is the calendar. An empty date draws nothing: a format hint in a cell takes
              the place of the value and says nothing about it. */
