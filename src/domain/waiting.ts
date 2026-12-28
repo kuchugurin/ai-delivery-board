@@ -34,7 +34,9 @@ export interface WaitingLine {
 }
 
 /** One line of the list and no other: a card may wait with its work and with two questions at once. */
-export const lineKey = ({ project, id, question }: Pick<WaitingLine, 'project' | 'id' | 'question'>): string => `${project}/${id}${question === null ? '' : `/${question}`}`;
+/** Which line it is, wherever it is drawn. */
+export type LineAt = Pick<WaitingLine, 'project' | 'id' | 'question'>;
+export const lineKey = ({ project, id, question }: LineAt): string => `${project}/${id}${question === null ? '' : `/${question}`}`;
 
 /**
  * What work in Verify waits for: one word; what only a person can check; or there is something that does not hold, or that nobody has looked at. `broken`: it

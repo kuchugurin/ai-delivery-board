@@ -60,6 +60,8 @@ opens by itself. When nothing waits for you, there is no button; if an agent sti
 When agents hand over more than you can open one by one, **Waiting for you** puts the calm work into one line, **Checked by another agent**. A card is there when another agent or a
 person has checked every criterion, its code is on GitHub or ready to commit and has not changed the earlier checks, and nothing that was accepted before is broken.
 
+The board says so too: **Accept together · 6** in the head of the **Verify** column opens this line. It only opens it, nothing is accepted yet.
+
 Open the line. Under each card stands what the agent has decided by itself: that is what you read. Press a title to see the whole card, and come back with **To the list**. Untick what you want to
 look at by itself. **Accept 5** accepts the rest, and the history of each card says that it was accepted with others.
 

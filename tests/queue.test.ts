@@ -6,7 +6,7 @@ import { changeTimeline } from '../src/domain/timeline';
 import { handedBy, handedOver, inOrderOfWaiting, linesOf, lineKey, mostUrgent, sameTime, unheardIn } from '../src/domain/waiting';
 import type { Logged, Unheard, WaitingLine } from '../src/domain/waiting';
 import { setLangResolver } from '../src/i18n';
-import { aloneSaid, apartFor, asHeard, decidedWord, decisionOn, groupsOf, holds, isOne, isUntold, nextAfter, rowWord, rowsOf, sectionsOf, settledRow, stillWaits, waited, wordOf } from '../src/kanban/queue/lines';
+import { aloneSaid, apartFor, asHeard, decidedWord, decisionOn, groupHere, groupsOf, holds, isOne, isUntold, nextAfter, rowWord, rowsOf, sectionsOf, settledRow, stillWaits, waited, wordOf } from '../src/kanban/queue/lines';
 import type { Apart, Decided, SetApart } from '../src/kanban/queue/lines';
 import { apartIn, keep, keptOf, setApart } from '../src/kanban/queue/kept';
 import { acceptedBy, answerWords, hears } from '../src/kanban/story';
@@ -136,6 +136,17 @@ describe('what can be accepted together', () => {
     expect([word(calm('K-1'), apart), word(line('K-2', { alone: 'large' }), apart)]).toEqual(['set aside by you', 'changed']);
     // Handed over anew, it is other work.
     expect(word(calm('K-1', { since: at(9) }), apart)).toBe('1 of 1');
+  });
+
+  it('is offered on the board itself when there are two or more, and leads to its own line of the list', () => {
+    const group = groupHere(lines, none);
+    expect(group?.members?.map((l) => l.id)).toEqual(['K-1', 'K-3']);
+    // The list is opened by the key, on a server through the address, and one card more or less does not change it.
+    const later = rowsOf([...lines, calm('K-6')], none);
+    expect(later.filter((r) => group !== null && lineKey(r) === lineKey(group)).map((r) => r.members?.length)).toEqual([3]);
+    expect([groupHere([calm('K-1')], none), groupHere([calm('K-1'), line('K-2', { alone: 'large' })], none), groupHere([], none)]).toEqual([null, null, null]);
+    // What the person has set aside is not offered again.
+    expect(groupHere([calm('K-1'), calm('K-2')], new Map<string, Apart>([['shop/K-2', { why: 'you', words: null, since: NOW }]]))).toBeNull();
   });
 
   it('does not take back what the person has set aside, until it is handed over anew', () => {

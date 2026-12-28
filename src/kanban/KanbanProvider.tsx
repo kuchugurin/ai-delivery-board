@@ -18,6 +18,8 @@ import type { Board, Card, CardFields, CardPatch, Milestone, ShelfId, StageId, W
 import type { RequirementAct, RequirementTurn } from '../domain/requirements';
 import type { ImportedMilestone, PlannedCard, TimelineChange } from '../domain/timeline';
 import type { Checked, Stayed, Together } from '../domain/together';
+import { lineKey } from '../domain/waiting';
+import type { LineAt, WaitingLine } from '../domain/waiting';
 import { EVERYTHING } from './abilities';
 import type { Abilities } from './abilities';
 import { tally } from './digest';
@@ -202,7 +204,11 @@ export interface KanbanContextValue {
   readonly acceptTogether: (ids: readonly string[]) => Promise<TogetherResult>;
   /** The page "Waiting for you" lies over the board. */
   readonly queueOpen: boolean;
-  readonly showQueue: (on: boolean) => void;
+  /** `line`: open at this line of it. */
+  readonly showQueue: (on: boolean, line?: LineAt) => void;
+  /** The line the page was opened at, by its key. */
+  readonly queueAt: string | null;
+  readonly waits: Waits | undefined;
   /** Code that came while this card was open: it is not accepted with the card until the person has looked at it. */
   readonly codeNews: (id: string) => readonly PullRef[];
   /** They look at it now. */
@@ -264,6 +270,12 @@ export function useKanbanOptional(): KanbanContextValue | null {
   return useContext(Ctx);
 }
 
+/** What waits, as the page around the board knows it. `lines`: of all the projects; `null`: not known yet. */
+export interface Waits {
+  readonly of: string;
+  readonly lines: readonly WaitingLine[] | null;
+}
+
 export interface KanbanProviderProps {
   readonly tenant: string;
   readonly projects?: readonly string[];
@@ -284,13 +296,15 @@ export interface KanbanProviderProps {
   /** The limits and the budget are kept on a page of their own: go there with the time that is looked at (Asked in domain/period.ts). */
   readonly onBudget?: (asked: string) => void;
   /** What waits is on a page of its own, with the other projects. */
-  readonly onQueue?: () => void;
+  readonly onQueue?: (line?: LineAt) => void;
+  /** The list of that page, and the name under which it keeps what the person has set aside there: the board then counts by the same list. */
+  readonly waits?: Waits;
   /** How to tell an agent about this board is said around it. `made`: how many cards had ever been made on the board that is seen. */
   readonly onConnect?: (made: number) => void;
   readonly children: ReactNode;
 }
 
-export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, initialMilestone = null, can = EVERYTHING, onChanged, onOpenTimeline, onOpenCard, onBudget, onQueue, onConnect, children }: KanbanProviderProps) {
+export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, initialMilestone = null, can = EVERYTHING, onChanged, onOpenTimeline, onOpenCard, onBudget, onQueue, waits, onConnect, children }: KanbanProviderProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payload, setPayload] = useState<BoardPayload | null>(null);
@@ -577,11 +591,13 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   }, [mayLeave]);
 
   const [queueOpen, setQueueOpen] = useState(false);
-  const showQueue = useCallback((on: boolean) => {
+  const [queueAt, setQueueAt] = useState<string | null>(null);
+  const showQueue = useCallback((on: boolean, line?: LineAt) => {
     // The window of a card would lie over the page, and what is typed in it must not be lost.
     if (on && !openDialog(null)) return;
-    if (on && onQueue !== undefined) onQueue();
-    else setQueueOpen(on);
+    if (on && onQueue !== undefined) return onQueue(line);
+    setQueueAt(on && line !== undefined ? lineKey(line) : null);
+    setQueueOpen(on);
   }, [onQueue, openDialog]);
 
   const board = payload?.board ?? null;
@@ -852,6 +868,8 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       changedSince,
       acceptTogether,
       queueOpen,
+      queueAt,
+      waits,
       showQueue,
       codeNews,
       lookAtNews,
@@ -874,7 +892,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [acceptTogether, activity, activityError, askedMilestone, board, can, changedSince, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, onConnect, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, openTimelineOf, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, turning, unseenActivity, view, visibleCards, write, wrote]);
+  }, [acceptTogether, activity, activityError, askedMilestone, board, can, changedSince, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, onConnect, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, openTimelineOf, payload, projects, pulls, queueAt, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, turning, unseenActivity, view, visibleCards, waits, write, wrote]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

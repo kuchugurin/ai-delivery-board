@@ -15,7 +15,7 @@ again. Boards of an older schema are upgraded when they are read.
 
 - **Calm work is accepted with one press.** ([The guide](docs/wiki/en/human.md#several-at-once)) On **Waiting for you** the cards that another agent has checked, with the checks themselves unchanged and nothing
   broken that was accepted before, stand as one line. Open it: everything the agents have decided by themselves is there, any card can be opened or left out, and **Accept 5** accepts the
-  rest. It stays your press: an agent cannot do it.
+  rest. It stays your press: an agent cannot do it. **Accept together** in the head of the **Verify** column leads there from the board.
 - **Every other card says why it waits by itself**, in one word: large, sensitive data, changed the checks, checked by itself, code is not ready.
 - **If a card changes while you read**, the others are accepted, and it stays with a note of what has changed.
 - **The history of a card** says who accepted it and with how many others.

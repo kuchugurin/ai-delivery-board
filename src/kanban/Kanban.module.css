@@ -299,9 +299,25 @@
     margin-inline-start: auto;
   }
 
+  .columnHead .together {
+    flex: 0 0 auto;
+    inline-size: auto;
+    min-block-size: 0;
+    block-size: 24px;
+    padding-inline: var(--space-100);
+    margin-inline-start: auto;
+    border-color: var(--semantic-color-status-warning-border);
+    color: var(--semantic-color-text-primary);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-medium);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
   /* The explanation and the setting of a stage come with the pointer or the keyboard: at rest a heading is a name and a number. */
   @media (hover: hover) {
-    .columnHead > :not(.columnTitle, .columnCount) {
+    .columnHead > :not(.columnTitle, .columnCount, .together) {
       opacity: 0;
     }
 

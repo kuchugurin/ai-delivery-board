@@ -22,6 +22,7 @@ import { QuickAdd } from './QuickAdd';
 import { WipEditor } from './WipEditor';
 import { colourOf, filterIsActive, groupOf, isOver, marksOf, valueBy, valueTitle, valuesOf } from './view';
 import type { GroupField } from './view';
+import { TogetherButton } from './queue/QueueHere';
 import { NATURAL_WIDTH } from './useZoom';
 import styles from './Kanban.module.css';
 
@@ -245,6 +246,7 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
               <WipEditor stage={stage.id} limit={wip} />
             </span>
           ) : null}
+          {stage.id === 'verify' ? <TogetherButton /> : null}
         </header>
         {target?.refusal ? (
           <p className={styles.dropNote} data-kanban-drop-note={stage.id}>

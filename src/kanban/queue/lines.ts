@@ -79,6 +79,9 @@ export function rowsOf(lines: readonly WaitingLine[], apart: SetApart): Row[] {
   return at === -1 ? [...lines] : [...lines.slice(0, at), ...grouped.map(groupRow), ...lines.slice(at).filter((l) => !inGroup.has(l))];
 }
 
+/** The calm work of one board, which the board itself offers to accept together. `null`: there is none, or one card, which has nobody to be accepted with. */
+export const groupHere = (lines: readonly WaitingLine[], apart: SetApart): Row | null => rowsOf(lines, apart).find((r) => r.members !== undefined) ?? null;
+
 export interface Section {
   readonly id: string;
   readonly title: string;
