@@ -9,7 +9,7 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
-## Unreleased
+## 0.14.0
 
 **What is new**
 
@@ -25,6 +25,8 @@ again. Boards of an older schema are upgraded when they are read.
   agents, the line by the **Accept** button says so and names the files. New tests do not count, and nothing is blocked.
 - **The window of a card opens higher and wider**, and what is in it takes the whole width. A width you have set yourself stays.
 - **On a phone the list of projects is there.** The buttons of the header had pushed it off the screen; now it has a line of its own.
+- **For programs.** A criterion may have `test`, `pin` and `before_return`, a card may have `requirements`, a pull request `touched`;
+  `POST /api/tenants/<project>/requirements/<R-1>` changes or drops a requirement. All of it is in the [contract](docs/DATA-CONTRACT.md#14-pinned-requirements).
 
 **What you need to do**
 

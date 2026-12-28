@@ -1,6 +1,6 @@
 {
   "name": "ai-delivery-board",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "A free task board for one person whose code is written by AI agents: only you accept the work, and you see what it cost",
   "license": "FSL-1.1-ALv2",
   "keywords": [
