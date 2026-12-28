@@ -5,7 +5,7 @@ import { ACCEPTED_STAGES, Refusal, findCard, isHandOver, isReturn, localIso, own
 import type { Actor, Board, Card, Gate, Milestone, Place, Report, SavedForecast, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import { forecastToSave } from '../src/domain/economics.ts';
-import { appendActivity, assertLogWritable, isOtherAgent, retied, tiesOf } from './activity.ts';
+import { appendActivity, assertLogWritable, notAnotherAgent, retied, tiesOf } from './activity.ts';
 import type { ActivityFacts, AgentIdentity } from './activity.ts';
 import { cleanTakeOver } from './claims.ts';
 import type { Claimant, Claims } from './claims.ts';
@@ -114,7 +114,7 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     actor: who.actor,
     onHandOver: (said) => (report = said),
     name,
-    isOther: () => known !== null && isOtherAgent(dir, known, name),
+    notAnother: () => (known === null ? 'unknown' : notAnotherAgent(dir, known, name)),
     forecast: (board, card) => forecastNow(who, board, card),
   };
   let before: { card: Card; place: string } | null = null;
@@ -165,7 +165,7 @@ export function takeCard(who: Writer, id: string, takeOver: unknown): { card: Ca
   const dir = who.store.projectDir(who.tenant);
   assertLogWritable(dir);
   try {
-    if (who.actor !== 'agent') throw new Refusal('agent_only', t('A human does not need to take a card: nothing holds them up.', 'Человеку брать карточку не нужно: его ничто не держит.'), 403);
+    if (who.actor !== 'agent') throw new Refusal('agent_only', t('A person does not need to take a card: nothing holds them up.', 'Человеку брать карточку не нужно: его ничто не держит.'), 403);
     const refusal = takeRefusal(board, card, now().slice(0, 10));
     if (refusal) throw refusal;
     const reason = cleanTakeOver(takeOver);

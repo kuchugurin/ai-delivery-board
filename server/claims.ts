@@ -163,8 +163,8 @@ export class Claims {
     throw new Refusal(
       'card_taken',
       t(
-        `${card} is being worked on by ${by}; its last write was ${minutes} min ago.${why} Take another card. If this is your own work and you lost the claim, or the human told you to take the card over, take it with take_over and say why.`,
-        `Над ${card} работает ${by}; последняя запись - ${minutes} мин назад.${why} Возьмите другую карточку. Если это ваша же работа и ключ потерян или человек велел забрать карточку, возьмите её с take_over и напишите почему.`,
+        `${card} is taken by ${by}, last active ${minutes} min ago.${why} Take another card. You may take this one only if a person told you to or it is your own earlier work: then pass take_over with the reason.`,
+        `${card} ведёт ${by}, последнее действие ${minutes} мин назад.${why} Возьмите другую карточку. Забрать эту можно, только если так велел человек или это ваша прежняя работа: тогда передайте take_over с причиной.`,
       ),
       409,
     );

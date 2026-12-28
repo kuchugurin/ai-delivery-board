@@ -1,7 +1,7 @@
 // What an agent cannot do, and what a card must have on its way. These rules are the reason the board exists.
 import { describe, expect, it } from 'vitest';
 import { LIMITS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, moveCard, moveRefusal, ownDecisionsOf, reportAsked, restoreCard, setWip, shelveCard, updateCard, upgradeBoard, validateBoard } from '../src/domain/board';
-import type { Board, Card, Gate, Report, StageId } from '../src/domain/board';
+import type { Board, Card, Gate, NotAnother, Report, StageId } from '../src/domain/board';
 import { AGENT, HUMAN, REPORT } from './helpers';
 
 const NOW = '2026-10-20T12:00:00+03:00';
@@ -272,7 +272,7 @@ describe('the report of a hand-over', () => {
 });
 
 describe('the result of a check', () => {
-  const agent = (name: string | null, isOther = false) => ({ ...AGENT, name, isOther: () => isOther });
+  const agent = (name: string | null, notAnother: NotAnother | null = 'same') => ({ ...AGENT, name, notAnother: () => notAnother });
   const open = (extra: object = {}) => card('verify', { criteria: [{ text: 'works', done: false, ...extra }] });
   const set = (b: Board, criterion: object, gate: Gate = agent('Codex')) => updateCard(b, 'K-001', { criteria: [{ text: 'works', ...criterion }] }, NOW, gate).criteria[0];
 
@@ -314,12 +314,30 @@ describe('the result of a check', () => {
     const b = open({ check_by: 'other_agent' });
     expect(code(() => set(b, { done: true, result: 'ok' }))).toBe('other_agent_required');
     expect(set(b, { done: false, failed: true, result: '38 of 40' }).failed).toBe(true);
-    expect(set(b, { done: true, result: 'ok' }, agent('Claude Code', true)).checked_by).toBe('Claude Code');
+    expect(set(b, { done: true, result: 'ok' }, agent('Claude Code', null)).checked_by).toBe('Claude Code');
     expect(set(open({ check_by: 'other_agent' }), { done: true }, HUMAN).done).toBe(true);
   });
 
+  it('and it says why this one is not another, and what to do about it', () => {
+    const why = (gate: Gate): string => {
+      try {
+        set(open({ check_by: 'other_agent' }), { done: true, result: 'ok' }, gate);
+      } catch (e) {
+        return (e as Refusal).message.split('"works".')[1];
+      }
+      return 'taken';
+    };
+    expect([agent('Codex', 'same'), agent(null, 'nameless'), agent('Codex', 'unknown'), { ...AGENT, name: 'Codex' }, agent('Codex', null)].map(why)).toEqual([
+      '',
+      ' The board does not know who you are: give your name in the X-Agent-Name header.',
+      ' The board does not know who did the work: leave it to a person.',
+      ' The board does not know who did the work: leave it to a person.', // a board that does not ask who did the work
+      'taken',
+    ]);
+  });
+
   it('for a human: no agent, also another one', () => {
-    expect(code(() => set(open({ check_by: 'human' }), { done: true, result: 'ok' }, agent('Claude Code', true)))).toBe('human_only');
+    expect(code(() => set(open({ check_by: 'human' }), { done: true, result: 'ok' }, agent('Claude Code', null)))).toBe('human_only');
   });
 
   it('an agent makes the checker stricter but not less strict, and a mark given before does not count for the new one', () => {
@@ -329,8 +347,8 @@ describe('the result of a check', () => {
     expect(set(structuredClone(b), { done: true, result: 'ok', check_by: 'human' }, HUMAN)).toEqual({ text: 'works', done: false, result: 'ok', check_by: 'human', checked_by: 'Codex' });
     expect(set(b, { done: true, check_by: 'other_agent' })).toEqual({ text: 'works', done: false, result: 'ok', check_by: 'other_agent', checked_by: 'Codex' });
     // Another agent may get the very same, but has to say it.
-    expect(code(() => set(structuredClone(b), { done: true }, agent('Claude Code', true)))).toBe('result_required');
-    expect(set(structuredClone(b), { done: true, result: 'ok' }, agent('Claude Code', true)).checked_by).toBe('Claude Code');
+    expect(code(() => set(structuredClone(b), { done: true }, agent('Claude Code', null)))).toBe('result_required');
+    expect(set(structuredClone(b), { done: true, result: 'ok' }, agent('Claude Code', null)).checked_by).toBe('Claude Code');
     expect(set(b, { done: false, check_by: 'human' }).check_by).toBe('human');
     for (const check_by of ['other_agent', null]) expect(code(() => set(b, { done: false, check_by }))).toBe('human_only');
     expect(set(b, { done: false, check_by: null }, HUMAN).check_by).toBeUndefined();

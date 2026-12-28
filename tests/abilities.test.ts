@@ -19,8 +19,8 @@ describe('what a person may do with a board', () => {
   });
 
   it('is less for a member: neither into accepted work nor out of it', () => {
-    expect(whyNot(board, at('verify'), 'release', member)).toMatch(/somebody else/);
-    expect(whyNot(board, at('release'), 'verify', member)).toMatch(/somebody else/);
+    expect(whyNot(board, at('verify'), 'release', member)).toMatch(/^You cannot accept work in this project/);
+    expect(whyNot(board, at('release'), 'verify', member)).toMatch(/^You cannot accept work in this project/);
     expect(whyNot(board, at('build'), 'verify', member)).toBe(whyNot(board, at('build'), 'verify', EVERYTHING));
     expect([mayChange(member, at('build')), mayChange(member, at('release')), mayChange(member, at('retro'))]).toEqual([true, false, false]);
   });

@@ -117,12 +117,12 @@ export function blankTables(): Table[] {
   const about: readonly (readonly [id: Named, wide: number, words: string, choices?: readonly string[]])[] = [
     ['title', 44, t('The task in one line. The only column that must be filled in.', 'Задача одной строкой. Только эта колонка обязательна.')],
     ['criteria', 52, t('How you will know it is done. Every criterion on a line of its own: Alt+Enter.', 'По чему видно, что сделано. Каждый критерий с новой строки: Alt+Enter.')],
-    ['check', 40, t('How to check it. Goes into the record of the card.', 'Как это проверить. Попадёт в запись карточки.')],
+    ['check', 40, t('How to check it. Goes into the description of the card.', 'Как это проверить. Попадёт в описание карточки.')],
     ['section', 20, t(`A short topic that gathers cards, up to ${LIMITS.newSection} characters.`, `Короткая тема, которая собирает карточки, до ${LIMITS.newSection} знаков.`)],
-    ['stage', 12, t('Where the work stands. Empty: Inbox. Accepted work is not brought: a person accepts it on the board.', 'Где сейчас работа. Пусто - Inbox. Принятое не загружается: принимает человек на доске.'), open],
+    ['stage', 12, t('Where the work stands. Empty: Inbox. Accepted work is not imported: a person accepts it on the board.', 'Где сейчас работа. Пусто - Inbox. Принятое не загружается: принимает человек на доске.'), open],
     ['track', 10, t('How big it is. Empty: Small.', 'Насколько большая. Пусто - Small.'), TRACKS.map((x) => x.title)],
     ['data', 20, t('What data it touches. Empty: Internal.', 'Какие данные затрагивает. Пусто - внутренние.'), DATA_CLASSES.map((x) => x.title)],
-    ['owner', 18, t('Who will say OK.', 'Кто скажет "ок".')],
+    ['owner', 18, t('Who will accept the work.', 'Кто примет работу.')],
     ['next', 36, t('The next step.', 'Следующий шаг.')],
     ['record', 60, t('Everything else about the task.', 'Всё остальное о задаче.')],
   ];
@@ -131,7 +131,7 @@ export function blankTables(): Table[] {
     {
       id: 'about', title: t('How to fill it in', 'Как заполнить'),
       columns: [{ id: 'column', title: t('Column', 'Колонка'), kind: 'text', wide: 26 }, { id: 'about', title: t('What to write', 'Что писать'), kind: 'text', wide: 90 }],
-      rows: [...about.map(([id, , words]): Cell[] => [head(id), words]), [t('Your own columns', 'Свои колонки'), t('You can add any. They go into the record of the card, with their names.', 'Можно добавить любые. Они попадут в запись карточки вместе с названием.')]],
+      rows: [...about.map(([id, , words]): Cell[] => [head(id), words]), [t('Your own columns', 'Свои колонки'), t('You can add any. They go into the description of the card, with their names.', 'Можно добавить любые. Они попадут в описание карточки вместе с названием.')]],
     },
   ];
 }

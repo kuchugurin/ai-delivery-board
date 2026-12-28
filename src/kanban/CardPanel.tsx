@@ -189,7 +189,7 @@ export function CardPanel() {
 
 /** What was got on a criterion and by whom; who is to check an open one, when they differ (`apart`). Nothing to say means no line. */
 function CriterionNote({ criterion: c, apart }: { readonly criterion: Criterion; readonly apart: boolean }) {
-  const who = c.checked_by === undefined ? null : c.checked_by === null ? t('a human', 'человек') : c.checked_by || t('an agent without a name', 'агент без имени');
+  const who = c.checked_by === undefined ? null : c.checked_by === null ? t('a person', 'человек') : c.checked_by || t('an agent without a name', 'агент без имени');
   const parts = [
     c.failed ? t('does not hold', 'не выполнен') : null,
     c.result ?? null,
@@ -281,7 +281,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
                 <td colSpan={3}>
                   <span className={styles.stageCell}>
                     <span>{holderName(held)}</span>
-                    <span className={styles.factNote}>{t(`last write ${ago(held.last_write)}`, `последняя запись ${ago(held.last_write)}`)}</span>
+                    <span className={styles.factNote}>{t(`last active ${ago(held.last_write)}`, `последнее действие ${ago(held.last_write)}`)}</span>
                     {can.write ? (
                       <CtbButton variant="quiet" size="sm" isDisabled={saving} onPress={() => void freeCard(card.id).then(report)}>
                         {t('Free the card', 'Освободить')}
@@ -393,7 +393,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
               </tr>
             )}
             <tr data-pair="">
-              <th scope="row">{t('Who says OK', 'Владелец "ок"')}</th>
+              <th scope="row">{t('Who accepts', 'Кто принимает')}</th>
               <td colSpan={docsExist ? undefined : 3}>{card.ok_owner || <span className={styles.factNote}>-</span>}</td>
               {docsExist ? (
                 <>
@@ -495,7 +495,7 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
 
       <HandOverBlock key={`hand-over-${card.id}`} card={card} />
 
-      {can.costs ? <EconomicsBlock data={economics?.cards.find((c) => c.id === card.id) ?? null} config={economics?.config ?? null} error={economicsError} /> : null}
+      {can.costs ? <EconomicsBlock data={economics?.cards.find((c) => c.id === card.id) ?? null} config={economics?.config ?? null} counted={(economics?.ledger_updated_at ?? '') !== ''} error={economicsError} /> : null}
 
       {accepted && git && can.folder ? <CommitBlock key={card.id} id={card.id} commit={git.cards[card.id] ?? { kind: 'none', reason: t('git was not read.', 'git не прочитан.') }} /> : null}
 

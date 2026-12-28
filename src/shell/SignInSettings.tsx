@@ -60,7 +60,7 @@ export function SignInSettings({ isOpen, onClose, onSignOut }: Props) {
     run('device', async () => {
       const device = await newDevice((await api.signInChallenge()).challenge, ways.devices.map((d) => d.id));
       return device === null ? null : await api.addDevice(device);
-    }, t('Done. Next time press Sign in and use your PIN, finger or face.', 'Готово. В следующий раз нажмите "Войти" и подтвердите ПИН-кодом, пальцем или лицом.'));
+    }, t('Done. Next time press Sign in: a fingerprint, face or PIN will do.', 'Готово. В следующий раз нажмите "Войти": подойдёт палец, лицо или ПИН.'));
   const savePassword = () => run('password', () => api.setPassword(password), t('Done. Next time you can sign in with the password.', 'Готово. В следующий раз можно войти по паролю.'));
   const day = (iso: string) => new Date(iso).toLocaleDateString(locale());
 

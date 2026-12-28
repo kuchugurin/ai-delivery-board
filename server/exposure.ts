@@ -1,4 +1,4 @@
-// The publication gate: what is on the board must not reach a public repository by a press of a button.
+// The check before a push: what is on the board must not reach a public repository by a press of a button.
 //
 // A board file is committed with the code, and cards of class `confidential` or `personal` carry their text in it. So
 // before a commit or a push from the board we find out who can see the remote. A PUBLIC remote, or one we could not find

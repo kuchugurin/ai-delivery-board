@@ -35,7 +35,7 @@ const price = (n: number): string => (n < 10 ? formatUsd(n) : formatUsdShort(n))
 const BACK = paintOf(4);
 
 export const whatIsReturn = () => [
-  { term: t('A return', 'Возврат'), text: t('A card was sent back to be redone: from Verify, or after it had been accepted.', 'Карточку отправили обратно на доработку: из Verify или уже после приёмки.') },
+  { term: t('A return', 'Возврат'), text: t('The card was sent back to the agent, from Verify or after it had been accepted.', 'Карточку вернули агенту, из Verify или уже после приёмки.') },
   { term: t('Its price', 'Его цена'), text: t('All the agents have spent on the card from the return until the next one.', 'Всё, что агенты потратили на карточку после возврата и до следующего.') },
   { term: t('For a time', 'За период'), text: t('Returns made in it, each with all it has cost since, and cards accepted or sent back for the first time.', 'Возвраты за это время, каждый со всем, что он с тех пор стоил, и карточки, которые впервые приняли или вернули.') },
   { term: t('At the first try', 'С первого раза'), text: t('The card is accepted and was never sent back. One that still waits in Verify is not counted.', 'Карточку приняли и ни разу не возвращали. Та, что ещё ждёт в Verify, не считается.') },
@@ -76,8 +76,8 @@ export function CostsReturns({ report, time, sheet }: CostsReturnsProps) {
         icon="undo"
         title={t('Nothing was accepted or sent back yet', 'Пока ничего не приняли и не вернули')}
         description={t(
-          'A return is a card sent back from Verify to be redone. Here you will see how many cards pass at the first try, why the others came back and what that has cost.',
-          'Возврат - это когда карточку из Verify отправляют обратно на доработку. Здесь будет видно, сколько карточек проходит с первого раза, почему вернулись остальные и сколько это стоило.',
+          'A return is a card sent back to the agent from Verify. Here you will see how many cards pass at the first try, why the others came back and what that has cost.',
+          'Возврат - это карточка, которую вернули агенту из Verify. Здесь будет видно, сколько карточек проходит с первого раза, почему вернулись остальные и сколько это стоило.',
         )}
       />
     );

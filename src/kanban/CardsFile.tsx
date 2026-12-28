@@ -14,7 +14,7 @@ export function CardsFileButton({ onOpen }: { readonly onOpen: (anchor: Element 
   const place = useRef<HTMLSpanElement>(null);
   return (
     <span ref={place} data-kanban-cards-file="">
-      <CtbButton variant="quiet" size="sm" onPress={() => onOpen(place.current)} aria-label={can.write ? t('Excel: bring cards, take them away', 'Excel: загрузить и выгрузить карточки') : t('Take the cards away to Excel', 'Выгрузить карточки в Excel')}>
+      <CtbButton variant="quiet" size="sm" onPress={() => onOpen(place.current)} aria-label={can.write ? t('Excel: import and export cards', 'Excel: загрузить и выгрузить карточки') : t('Export the cards to Excel', 'Выгрузить карточки в Excel')}>
         <CtbIcon name="grid" size="sm" />
         Excel
       </CtbButton>
@@ -28,7 +28,7 @@ export function BringCards() {
   return (
     <CtbButton variant="quiet" size="sm" onPress={() => openShelfView('import')} data-kanban-bring="">
       <CtbIcon name="upload" size="sm" />
-      {t('Bring from Excel', 'Загрузить из Excel')}
+      {t('Import from Excel', 'Загрузить из Excel')}
     </CtbButton>
   );
 }
@@ -54,9 +54,9 @@ export function CardsFileMenu({ anchor, onClose }: { readonly anchor: Element | 
       label={t('Cards and Excel', 'Карточки и Excel')}
       anchor={anchor}
       items={[
-        ...(can.write ? [{ id: 'bring', label: t('Bring from Excel', 'Загрузить из Excel'), hint: t('You see what will become of every task first', 'Сначала покажем, что станет с каждой задачей'), icon: 'upload' as const }] : []),
+        ...(can.write ? [{ id: 'bring', label: t('Import from Excel', 'Загрузить из Excel'), hint: t('You see what will become of every card first', 'Сначала покажем, что станет с каждой карточкой'), icon: 'upload' as const }] : []),
         {
-          id: 'take', label: t('Take away to Excel', 'Выгрузить в Excel'), icon: 'download' as const, isDisabled: visibleCards.length === 0,
+          id: 'take', label: t('Export to Excel', 'Выгрузить в Excel'), icon: 'download' as const, isDisabled: visibleCards.length === 0,
           hint: some ? t(`${visibleCards.length} of ${board?.cards.length ?? 0}: what the filter shows`, `${visibleCards.length} из ${board?.cards.length ?? 0}: то, что показывает отбор`) : t(`The whole board: ${words(visibleCards.length)}`, `Вся доска: ${words(visibleCards.length)}`),
         },
       ]}

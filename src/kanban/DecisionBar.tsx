@@ -14,12 +14,25 @@ import type { PullRef } from '../api/client';
 import { changedOf, returnStage, unmetOf } from './waiting';
 import styles from './Kanban.module.css';
 
+/** On whose word the marks stand, each of them once. `null`: a card from before this was kept. `alone`: whoever is a person here is the reader. */
+function checkedBy(card: Card, alone: boolean): string | null {
+  if (card.criteria.some((c) => c.checked_by === undefined)) return null;
+  const you = t('you', 'вы');
+  const names = [...new Set(card.criteria.map((c) => (c.checked_by === null ? (alone ? you : t('a person', 'человек')) : c.checked_by || t('an agent without a name', 'агент без имени'))))];
+  const last = names.at(-1) ?? '';
+  const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${last}` : last;
+  return t(`Checked by ${all}`, `${names.length === 1 && last !== you ? 'Проверил' : 'Проверили'}: ${names.join(', ')}`);
+}
+
 /** What the person has to know before the press: the first thing that is not met, by its own words. */
-function Standing({ card }: { readonly card: Card }) {
+function Standing({ card, alone }: { readonly card: Card; readonly alone: boolean }) {
   const [first, ...rest] = unmetOf(card);
   if (!hasCriteria(card)) return null;
-  if (first === undefined) return <p className={styles.decisionSaid}>{t(`All the criteria are met: ${card.criteria.length} of ${card.criteria.length}`, `Все критерии выполнены: ${card.criteria.length} из ${card.criteria.length}`)}</p>;
-  const what = first.failed ? t('Not met', 'Не выполнен') : first.check_by === 'human' ? t('Checked by you', 'Проверяете вы') : t('Not checked', 'Не проверен');
+  if (first === undefined) {
+    const all = card.criteria.length;
+    return <p className={styles.decisionSaid}>{[t(`${all} of ${all} met`, `Выполнено ${all} из ${all}`), checkedBy(card, alone)].filter(Boolean).join('. ')}</p>;
+  }
+  const what = first.failed ? t('Not met', 'Не выполнен') : first.check_by === 'human' ? t('For you to check', 'Проверьте сами') : t('Not checked', 'Не проверен');
   return (
     <p className={styles.decisionSaid} data-trouble="">
       <strong>{what}:</strong> {first.text}
@@ -81,7 +94,7 @@ export function DecisionBar({ card, board, onAnswer }: { readonly card: Card; re
   const why = [can.lead && unmetOf(card).length === 0 ? notAccepted : null, notReturned].filter((x) => x !== null);
   return (
     <section className={styles.decision} aria-label={t('Your decision', 'Ваше решение')} data-kanban-decision="" data-ready={notAccepted === null ? '' : undefined}>
-      <Standing card={card} />
+      <Standing card={card} alone={can.folder} />
       {news}
       <div className={styles.shelfActions}>
         {can.lead ? (

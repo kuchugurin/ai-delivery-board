@@ -48,7 +48,7 @@ analyse it later, even if the project is gone. Git ignores the archive.
 |---|---|
 | `start` | The first call: how to work here, who accepts, what you moved, what is in work, the top of the inbox, the nearest dates if the project has them |
 | `list_cards`, `get_card` | Find cards, one line each; read one in full, with what stops its next move |
-| `create_card`, `update_card` | Create a card; change its state, next step, criteria or record; put it into a milestone |
+| `create_card`, `update_card` | Create a card; change its state, next step, criteria or description; put it into a milestone |
 | `move_card` | Take a card into work, hand it over in Verify with what it decided by itself and, for a big or sensitive card, a short report |
 | `take_card`, `leave_card` | Say "I am working on this", or stop |
 | `ask_human`, `close_question` | Put a choice that is yours on the card, with options; close it when you have answered in the chat |
@@ -62,7 +62,7 @@ purpose: a list has a line per card, and the text of a card comes only when aske
 
 The board gives a card to one agent at a time. An agent takes it with its first write in Plan or Build, or with `take_card`,
 and gets a key that it shows from then on. Others see "taken" and are refused, even a second conversation of the same agent. The
-card is free again in Verify, two hours after the last write, or when you press **Free the card** in its window. You are never
+card is free again in Verify, two hours after the agent last changed something in it, or when you press **Free the card** in its window. You are never
 stopped yourself.
 
 The board protects cards, not files. Two agents in one folder share one git index, so one commit can pick up the files of
@@ -114,7 +114,7 @@ your own look at the result is still needed.
 
 A card of size Large is handed over with what was done and why, and with what the review found; a card with confidential or personal data also
 with its risks. Two or three sentences each, no files: the agent is told not to write any about the work. The spend is about that of a longer
-message in the chat. You read it in the card window under **Report of the hand-over**. [More about it](stages.md#the-report).
+message in the chat. You read it in the card window under **Agent's report**. [More about it](stages.md#agents-report).
 
 ## Dates and pauses
 
@@ -133,9 +133,10 @@ that could not be checked stays open and says why. All of it stands under the cr
 When the author's own check is not enough, open the card and choose **Who checks** under its criteria. A single criterion can be set
 apart in the card form.
 
+- **Any agent**: no limit, the author may tick it too. This is how it stands until you choose.
 - **Another agent**: one that did not do the work. In Verify the card shows the words for it: copy them into the chat of that agent.
-  It does not take the card, and a human may check instead.
-- **A human**: only you.
+  It does not take the card, and a person may check instead.
+- **A person**: only you.
 
 An agent can ask for a stricter check itself, but cannot make one milder. Agents name themselves, so the board cannot prove that the
 second one is another. This guards against haste and mistakes, not against intent. Accepting the card is still up to you.
@@ -157,7 +158,7 @@ second one is another. This guards against haste and mistakes, not against inten
 | `card_taken` | Take another card. Take this one over only on your word, or if it is its own work and the key was lost |
 | `stale_card`, `stale_version` | Read again and repeat |
 
-## The record of a finished card
+## The description of a finished card
 
 ````markdown
 **What it is.** A guest can buy without signing up.

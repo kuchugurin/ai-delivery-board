@@ -196,7 +196,7 @@ function kindsOf({ now, kinds }: Insights, measure: Measure): TableLine[] {
   const whole = kinds.again + kinds.fresh + kinds.answers;
   const kind = (id: string, title: string, usd: number, many: number, hint: string): TableLine => ({ id, title, values: { usd, tokens: many, share: percent(usd, whole) }, size: measure === 'tokens' ? many : usd, paint: toneOf(1), hint });
   return [
-    kind('again', t('Read again', 'Перечитывание'), kinds.again, tokens.cache_read, t('A new talk for a new card costs less', 'Новый разговор под новую карточку дешевле')),
+    kind('again', t('Read again', 'Перечитывание'), kinds.again, tokens.cache_read, t('A new chat for each card costs less', 'Новый разговор под новую карточку дешевле')),
     kind('fresh', t('New context', 'Новый контекст'), kinds.fresh, tokens.input + tokens.cache_write_5m + tokens.cache_write_1h, t('Files, rules, tasks', 'Файлы, правила, задачи')),
     kind('answers', t('Answers and code', 'Ответы и код'), kinds.answers, tokens.output, t('What the agent wrote itself', 'То, что агент написал сам')),
   ].filter((x) => x.size > 0);

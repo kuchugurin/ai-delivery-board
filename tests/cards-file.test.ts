@@ -202,7 +202,7 @@ describe('what the rules say', () => {
     const b = emptyBoard();
     const card = { title: 'x', criteria: [{ text: 'ok', done: true }] };
     expect(() => importCards(b, [{ ...card, stage: 'release' }], NOW, HUMAN)).toThrow('"x": A file cannot accept work.');
-    expect(() => importCards(b, [card], NOW, AGENT)).toThrow('Only a human');
+    expect(() => importCards(b, [card], NOW, AGENT)).toThrow('Only a person');
     for (const wrong of [[], 'x', undefined, Array.from({ length: 301 }, () => card)]) expect(() => importCards(b, wrong, NOW, HUMAN)).toThrow('From 1 to 300');
     expect(() => importCards(b, [7], NOW, HUMAN)).toThrow('title');
   });

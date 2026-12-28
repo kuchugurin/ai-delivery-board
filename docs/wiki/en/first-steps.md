@@ -13,7 +13,7 @@ Not installed yet? [Start](../../../README.md#start) in the README.
 4. Press **Add a card** at the bottom of Inbox, type a title and press Enter. A press on the card opens it; there you set:
    - **Task size**: Trivial (a typo), Small (an ordinary change), Large (big or risky; the agent hands it over with a short report);
    - **Data class**: Public, Internal, Confidential, Personal data. It decides whether the card may reach a public repository;
-   - **Acceptance criteria**: what must be true for you to say OK. Without them the card stays in Inbox.
+   - **Acceptance criteria**: what must be true for you to accept the work. Without them the card stays in Inbox.
 5. [Connect your agent](agents.md): `npx ai-delivery-board@latest connect <project>`.
 
 ## If something is wrong
@@ -24,7 +24,7 @@ Not installed yet? [Start](../../../README.md#start) in the README.
 | "running scripts is disabled on this system" (Windows) | PowerShell blocks `npx`. Type `npx.cmd` in its place, or use Command Prompt |
 | The page shows only the sign-in | The board was restarted, or a week has passed. Sign in again |
 | PIN, finger or face is not offered | Browsers do it only at http://localhost:7771, not at 127.0.0.1 |
-| A second finger cannot be added | One record is the whole computer, with every finger, face and PIN it knows. Add the finger in the settings of the system |
+| A second finger cannot be added | One record is the whole computer, with every fingerprint, face and PIN it knows. Add the finger in the settings of the system |
 | The password is lost | Sign in with the code from the terminal and set a new one |
 | The code does not work | It is used once. After five wrong tries a new one is printed and sign-in waits a minute |
 | Port 7771 is taken | The board is already running in another terminal. To run one more, such as the demo: `--port 7772` |

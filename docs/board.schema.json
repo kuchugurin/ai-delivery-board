@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "kanban/board.schema.json",
-  "title": "SDLC board of a project: <project>/board/tasks.json, schema 3",
+  "title": "Task board of a project: <project>/board/tasks.json, schema 3",
   "description": "The data contract of the board. In words: docs/DATA-CONTRACT.md. The move rules (acceptance criteria, WIP, only accepted work goes to the archive) are held by the API; the schema describes the shape of the file.",
   "type": "object",
   "required": ["schema", "version", "next_number", "next_journal", "wip", "cards", "archive", "trash", "journal"],
@@ -64,7 +64,7 @@
           "description": "Acceptance criteria. Without them a card does not leave Inbox."
         },
         "docs": { "type": "string", "description": "Place for the card's documents, if the project keeps any: docs/pdlc/<id>/." },
-        "ok_owner": { "type": "string", "maxLength": 100, "description": "Who says OK." },
+        "ok_owner": { "type": "string", "maxLength": 100, "description": "Who accepts the work." },
         "date": { "$ref": "#/$defs/date" },
         "stage": { "$ref": "#/$defs/stage" },
         "state": { "$ref": "#/$defs/line", "description": "What is true about the work right now." },

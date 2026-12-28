@@ -52,7 +52,7 @@ export function planOf(board: Board, cards: readonly FileCard[], chosen: Readonl
     const lost = card.fixes !== '' && fixes === undefined ? t(`Fixes No. ${card.fixes} of the file.`, `Исправляет № ${card.fixes} из файла.`) : '';
     const fields: CardInput = { ...card.fields, ...(fixes ? { fixes } : {}), ...(lost ? { record: [card.fields.record, lost].filter(Boolean).join('\n\n') } : {}) };
     try {
-      if (send.length >= LIMITS.imported) throw new Refusal('invalid_import', t(`No more than ${LIMITS.imported} at once: bring the rest after these.`, `За один раз не больше ${LIMITS.imported}: остальные - следующим заходом.`));
+      if (send.length >= LIMITS.imported) throw new Refusal('invalid_import', t(`No more than ${LIMITS.imported} at once: import the rest after these.`, `За один раз не больше ${LIMITS.imported}: остальные - следующим заходом.`));
       const made = importCards(copy, [fields], now, HUMAN_GATE)[0] as Card;
       let [stage, why]: [StageId, string | null] = ['inbox', null];
       if (isAcceptedIn(card)) why = t('Accepted in the file. On the board a person accepts it, so it comes to Inbox.', 'В файле принята. На доске работу принимает человек, поэтому она встанет в Inbox.');

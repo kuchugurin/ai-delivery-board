@@ -2,11 +2,11 @@
 
 English · [Русский](docs/ru/README.md)
 
-**AI Delivery Board. Agents do the work. You give the OK.**
+**A task board for people whose code is written by AI agents.**
 
-A local SDLC board for one person: it holds coding agents to your delivery rules and shows what accepted work costs. Agents take
-cards, move them and hand the work over through a connector; a human accepts the work. The board runs on your machine and keeps each
-project's cards in that project's repository.
+A free board for one person. An agent takes a card, does the work and writes down what the check showed. Only you can accept it. The
+board also shows what it cost. It runs on your computer, and the cards live in the project's repository. On npm it is called
+`ai-delivery-board`.
 
 Author of the approach and the board - https://kuchugurin.com
 
@@ -24,13 +24,12 @@ connector. The refusals are what the board answers.
 
 ## Three questions it answers
 
-Agents write code faster than one person can follow. The board keeps three things in that person's hands, and each of them is
-code you can open.
+Agents write code faster than one person can follow. You can check each answer below in the code.
 
 | | How the board answers | Where to look |
 |---|---|---|
-| **Who does what, and is it done?** | A card goes through eight stages, with a limit on work in progress. One agent holds a card, hands it over with the report its size requires, and a human accepts it | [The rules](src/domain/board.ts), [one card, one agent](server/claims.ts), [the agents' tools](server/mcp-tools.ts) |
-| **What can go wrong?** | Through the board agents cannot delete, commit or push; accepting stays with the human. Confidential work does not reach a public repository. Every change and every refusal is in a log that shows where it was tampered with | [Risks and limits](SECURITY.md), [the publication gate](server/exposure.ts), [the log](server/activity.ts) |
+| **Who does what, and is it done?** | A card goes through eight stages, with a limit on work in progress. One agent holds a card, hands it over with the report its size requires, and a person accepts it | [The rules](src/domain/board.ts), [one card, one agent](server/claims.ts), [the agents' tools](server/mcp-tools.ts) |
+| **What can go wrong?** | Through the board agents cannot delete, commit or push; accepting stays with a person. Confidential work does not reach a public repository. Every change and every refusal is in a log | [Risks and limits](SECURITY.md), [the check before a push](server/exposure.ts), [the log](server/activity.ts) |
 | **What does it cost?** | Tokens and dollars per card, by agent and model, from the agents' own logs. Open cards get a forecast from the cards already accepted | [Costs and forecast](src/domain/economics.ts), [reading the logs](server/usage) |
 
 ## How it differs from boards that start agents
@@ -39,28 +38,29 @@ Boards such as [Multica](https://github.com/multica-ai/multica) hand work out: y
 itself, on a machine you connect. This board starts nobody. You talk to your agent as you do now, and the board holds the line on
 what counts as done.
 
-Multica has steps with a review too. There the instructions of a step tell the agent where to move the issue next; here the server
-refuses the move until the rules are met.
+Multica leaves the last word to a person too, but as a default: an agent there can change the status of an issue itself. Here it is a
+rule of the server: an agent that tries to accept a card is refused.
 
 | What you need | What to take |
 |---|---|
 | Agents that start by themselves, also on a schedule or from a chat | Multica |
 | One pool of agents for a whole team, with roles and access | Multica |
-| Criteria an agent cannot make easier, each with the result of its check, and acceptance that stays with you | This board |
-| What a task will roughly cost before it starts, and what accepted work did cost | This board |
+| What each run, agent and task has cost | Either: both count it |
+| What a task will roughly cost, before the work starts | This board |
+| Criteria an agent cannot make easier and a card it cannot accept, whatever it was told | This board |
 | Cards as a file in the project's repository, with no server to install and no account | This board |
 
-What is said about Multica comes from its [documentation](https://multica.ai/docs), December 2026.
+What is said about Multica comes from its README and [documentation](https://multica.ai/docs), read on 27 December 2026.
 
 ## A rule to start with: an agent does not make its own task easier
 
 Once Build has started, an agent cannot rewrite or remove an acceptance criterion. Taking the card back to Plan does not help: the
 board remembers every stage the card has been in. Nor can an agent, at any stage, lower the data class, make the task smaller or
-replace the person who says OK. It may add criteria and check them; the rest is up to you. When it tries more, it is told:
+change who accepts it. It may add criteria and check them; the rest is up to you. When it tries more, it is told:
 
-> Once Build has started, an agent can add and check criteria but not rewrite or remove them.
+> Work has started, so only a person can rewrite or remove a criterion. If one is wrong, use ask_human. You can still add new ones.
 
-![A card with its acceptance criteria and the report of the hand-over](docs/img/board.png)
+![A card with its acceptance criteria and the agent's report](docs/img/board.png)
 
 [The rule](src/domain/board.ts) is `agentEditRefusal`, and [a test](tests/gates.test.ts) tries the way through Plan. It holds for
 everything that goes through the board; an agent that edits the file itself goes past it, see [Risks and limits](SECURITY.md).
@@ -79,7 +79,7 @@ two sites above on Linux. Then open a new terminal.
 
    → npm asks once whether to install the board (press Enter), and the browser opens it. Type the `Sign-in code` from the terminal: a
    board with made-up cards, your projects are not touched. Open `K-010`: the tests are green, but one criterion failed the check.
-   Drag it back to Build and say why. Ctrl+C in the terminal stops the demo
+   Press Send back and say what to redo. Ctrl+C in the terminal stops the demo
 2. **Start the board on your projects.** In the folder where they are:
 
    ```sh
@@ -109,15 +109,15 @@ Something went wrong? See [If something is wrong](docs/wiki/en/first-steps.md#if
 
 - **A connector for agents.** Claude Code, Codex, Cursor, opencode: one command per project, nothing to install.
 - **One card, one agent.** Two agents do not take the same card: the second one is refused and told who is at work.
-- **Human gates.** Release, archive, delete, commit and push need a signed-in human: PIN, finger or face, or a password. No setting opens
-  them to an agent.
+- **Only a person.** Release, archive, delete, commit and push need somebody who has signed in: PIN, finger or face, or a password. No
+  setting opens them to an agent.
 - **A report with every big task.** A card of size Large does not reach you until the agent has said what was done and why, and what the
   review found; with sensitive data, also the risks. Two or three sentences each, kept in a database and found by any word. No files.
 - **What's new.** What the agents did while you were away, card by card, and where a rule stopped them. Under it is a log of every
   change and every refusal: who, which model, what changed.
 - **Your way of looking.** Quiet cards that say only what you ask for, one search for every tab, filters, rows by section, task size or person, colours you can switch off, a list with columns you can size.
 - **Pull requests.** A card finds its pull request on GitHub by the card id and shows its state and checks.
-- **A publication gate.** Cards with confidential or personal data are not committed or pushed to a public repository.
+- **Public repositories.** The board does not commit or push cards with confidential or personal data to them.
 - **Costs.** Read from the logs of Claude Code, Codex and opencode: what an accepted task usually costs, how much went into
   accepted work and how much past it, which cards are dearer than usual, and what the open ones will cost with each agent. When
   one session works on several cards, the split between them is [approximate](docs/DATA-CONTRACT.md#which-card).
@@ -163,7 +163,7 @@ board is for. When you get there, the button Excel above the board brings the ta
 - [How it works, in one page](docs/wiki/en/short.md)
 - [How to work with the board](docs/wiki/en/README.md): first steps, the stages, the human's day, dates, connecting an agent, the harness around your agents
 - [Data contract](docs/DATA-CONTRACT.md): the file, the rules, the API
-- [Security](SECURITY.md): what the gates protect from and what they do not
+- [Security](SECURITY.md): what the rules protect from and what they do not
 - [What changed](CHANGELOG.md), and how to update
 - [Contributing](CONTRIBUTING.md)
 
@@ -171,12 +171,12 @@ board is for. When you get there, the button Excel above the board brings the ta
 
 React, TypeScript and Vite. One Node process on `127.0.0.1` serves the page, the API and the connector: inside Vite in a clone, by
 itself in the npm package, which brings no other packages with it. Cards are a JSON file in each
-project; the texts of accepted cards and the reports of the hand-overs are in one SQLite file of the board. There is no database
-server to install.
+project; the texts of accepted cards and the agents' reports are in one SQLite file of the board. There is no database server to
+install.
 
 ```
 src/domain/          the rules, shared by the server and the page
-server/              files, API, connector (MCP), sign-in, activity log, hand-overs, git, publication gate, agent usage logs
+server/              files, API, connector (MCP), sign-in, activity log, agents' reports, git, the check before a push, usage logs
 src/kanban/          the board, the card, the list, costs, what's new
 src/design-system/   the design system: tokens and Ctb* components
 ```

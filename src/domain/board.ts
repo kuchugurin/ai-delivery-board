@@ -35,7 +35,7 @@ export const STAGES = [
   { id: 'plan', title: 'Plan', get hint() { return t('Steps, and a check that the work fits. WIP limit.', 'Шаги и проверка, что работа влезает. WIP-лимит.'); } },
   { id: 'build', title: 'Build', get hint() { return t('In progress. WIP limit.', 'Делается. WIP-лимит.'); } },
   { id: 'verify', title: 'Verify', get hint() { return t('Checked against the acceptance criteria.', 'Проверка по критериям приёмки.'); } },
-  { id: 'release', title: 'Release', get hint() { return t('Accepted: a human said OK.', 'Выпущено: человек сказал "ок".'); } },
+  { id: 'release', title: 'Release', get hint() { return t('A person accepted the work.', 'Работу принял человек.'); } },
   { id: 'retro', title: 'Retro', get hint() { return t('What we learned. The card is closed.', 'Что узнали. Карточка закрыта.'); } },
 ] as const;
 
@@ -128,7 +128,7 @@ export const LIMITS = {
 /** Who checks a criterion, from the least strict: an agent may raise it but not lower it. Absent: whoever does the work. */
 export const CHECKERS = [
   { id: 'other_agent', get title() { return t('Another agent', 'Другой агент'); } },
-  { id: 'human', get title() { return t('A human', 'Человек'); } },
+  { id: 'human', get title() { return t('A person', 'Человек'); } },
 ] as const;
 export type CheckerId = (typeof CHECKERS)[number]['id'];
 export const checkerTitle = (id: CheckerId): string => CHECKERS.find((c) => c.id === id)?.title ?? id;
@@ -201,7 +201,7 @@ export interface Card {
   criteria: Criterion[];
   /** The card's documents in the project: docs/pdlc/<id>/. */
   docs: string;
-  /** Who says OK, that is, accepts the work. */
+  /** Who accepts the work. */
   ok_owner: string;
   date: string;
   stage: StageId;
@@ -433,6 +433,9 @@ export interface Report {
 }
 export const REPORT_PARTS = ['solution', 'review', 'risks'] as const;
 
+/** Why an agent does not count as another one: it did the work itself, it gave no name, or it is not known who did the work. */
+export type NotAnother = 'same' | 'nameless' | 'unknown';
+
 /** What the rules need to know besides the board: who is asking and what they say along with it. */
 export interface Gate {
   readonly actor: Actor;
@@ -446,8 +449,8 @@ export interface Gate {
   readonly onHandOver?: (report: Report) => void;
   /** What the agent calls itself. */
   readonly name?: string | null;
-  /** Whether the agent is another one than those who did the work on this card. Asked only when a criterion wants to know. */
-  readonly isOther?: () => boolean;
+  /** Why the agent is not another one than those who did the work on this card; `null`: it is. Asked only when a criterion wants to know. */
+  readonly notAnother?: () => NotAnother | null;
   /** What the card is expected to take. Asked once, when it enters Build for the first time. */
   readonly forecast?: (board: Board, card: Card) => SavedForecast | null;
 }
@@ -774,15 +777,15 @@ function cleanFields(data: unknown, partial: boolean): SentFields {
     out.data_class = data.data_class;
   }
   if ('criteria' in data) out.criteria = cleanCriteria(data.criteria);
-  if ('ok_owner' in data) out.ok_owner = line(data, 'ok_owner', LIMITS.owner, t('Who says OK', 'Владелец слова "ок"'));
+  if ('ok_owner' in data) out.ok_owner = line(data, 'ok_owner', LIMITS.owner, t('Who accepts', 'Кто принимает'));
   if ('state' in data) out.state = line(data, 'state', LIMITS.line, t('State', 'Состояние'));
   if ('next' in data) out.next = line(data, 'next', LIMITS.line, t('Next', 'Что дальше'));
   if ('section' in data) out.section = line(data, 'section', LIMITS.section, t('Section', 'Раздел'));
   if ('record' in data) {
-    if (typeof data.record !== 'string') throw new Refusal('invalid_record', t('The task record must be a string.', 'Запись задачи - строка.'));
+    if (typeof data.record !== 'string') throw new Refusal('invalid_record', t('The description (record) must be a string.', 'Описание (record) - строка.'));
     // Not /\s+$/: on a long row of spaces in the middle it takes minutes, and everybody else waits.
     const record = data.record.replace(/\r\n?/g, '\n').trimEnd();
-    if (record.length > LIMITS.record) throw new Refusal('record_too_long', t(`The task record: no longer than ${LIMITS.record} characters.`, `Запись задачи - не длиннее ${LIMITS.record} знаков.`));
+    if (record.length > LIMITS.record) throw new Refusal('record_too_long', t(`The description (record): no longer than ${LIMITS.record} characters.`, `Описание (record) - не длиннее ${LIMITS.record} знаков.`));
     out.record = record;
   }
   if ('estimate_tokens' in data) {
@@ -869,16 +872,29 @@ interface SentCriterion {
 
 const strictness = (by: CheckerId | null | undefined) => CHECKERS.findIndex((c) => c.id === by);
 
+/** What to do about it, where the refusal alone does not say. */
+const NOT_ANOTHER: Readonly<Record<NotAnother, readonly [en: string, ru: string]>> = {
+  same: ['', ''],
+  nameless: [' The board does not know who you are: give your name in the X-Agent-Name header.', ' Доска не знает, кто вы: назовите себя в заголовке X-Agent-Name.'],
+  unknown: [' The board does not know who did the work: leave it to a person.', ' Доска не знает, кто делал работу: оставьте критерий человеку.'],
+};
+
 /** Why this agent may not say that the criterion holds; `null` means it may. */
 function checkRefusal(by: CheckerId | undefined, text: string, gate: Gate): Refusal | null {
   if (by === undefined) return null;
-  if (by === 'human') return humanOnly(`Only a human checks this criterion: "${text}".`, `Этот критерий проверяет только человек: "${text}".`);
-  if (gate.isOther?.() === true) return null;
+  if (by === 'human') {
+    return humanOnly(
+      `A person checks this criterion: "${text}". Leave it unchecked and write in the result what to look at.`,
+      `Этот критерий проверяет человек: "${text}". Не отмечайте его, а в результате напишите, что посмотреть.`,
+    );
+  }
+  const why = gate.notAnother === undefined ? 'unknown' : gate.notAnother();
+  if (why === null) return null;
   return new Refusal(
     'other_agent_required',
     t(
-      `Another agent checks this criterion, not the one that did the work: "${text}". The board has to know both by name. A human may check it too.`,
-      `Этот критерий проверяет другой агент, а не тот, кто делал работу: "${text}". Доска должна знать обоих по имени. Может проверить и человек.`,
+      `This criterion is for another agent or a person to check, not whoever did the work: "${text}".${NOT_ANOTHER[why][0]}`,
+      `Этот критерий проверяет другой агент или человек, а не тот, кто делал работу: "${text}".${NOT_ANOTHER[why][1]}`,
     ),
     403,
   );
@@ -895,7 +911,7 @@ function settleCriteria(was: readonly Criterion[], sent: readonly SentCriterion[
     const at = left.findIndex((x) => x.text === c.text);
     const old = at === -1 ? undefined : left.splice(at, 1)[0];
     if (gate.actor !== 'human' && old !== undefined && c.check_by !== undefined && strictness(c.check_by) < strictness(old.check_by)) {
-      throw humanOnly('Only a human lets somebody less strict check a criterion.', 'Смягчить, кто проверяет критерий, может только человек.');
+      throw humanOnly('Only a person lets somebody less strict check a criterion.', 'Смягчить, кто проверяет критерий, может только человек.');
     }
     const by = (c.check_by === undefined ? old?.check_by : c.check_by) ?? undefined;
     // A stricter checker has not looked yet: the mark somebody else gave before does not count for it.
@@ -937,7 +953,7 @@ const trashNeedsReason = () => new Refusal('reason_required', t('The trash needs
 const returnNeedsReason = () =>
   new Refusal(
     'return_reason_required',
-    t('A card goes back from Verify or from accepted work with a one-line reason: what has to be redone.', 'Назад из Verify и из принятого карточка идёт с причиной одной строкой: что переделать.'),
+    t('Say in one line what to redo. Without it the card cannot be sent back.', 'Напишите одной строкой, что переделать. Без этого карточку не вернуть.'),
   );
 
 /** A reason: one line. Typographic quotes become straight ones, since autocorrect puts them in by itself. */
@@ -1000,7 +1016,7 @@ function ownDecisions(gate: Gate): string[] {
     throw new Refusal('too_many_own_decisions', t(`Name up to ${LIMITS.ownDecisions} decisions, those the human would ask about.`, `Назовите до ${LIMITS.ownDecisions} решений: те, о которых человек спросил бы.`));
   }
   if (texts.some((x) => x.length > LIMITS.ownDecision)) {
-    throw new Refusal('own_decision_too_long', t(`A decision: up to ${LIMITS.ownDecision} characters. The details go into the record.`, `Решение - до ${LIMITS.ownDecision} знаков. Подробности - в запись.`));
+    throw new Refusal('own_decision_too_long', t(`A decision: up to ${LIMITS.ownDecision} characters. The details go into the description (record).`, `Решение - до ${LIMITS.ownDecision} знаков. Подробности - в описание (record).`));
   }
   return texts;
 }
@@ -1096,7 +1112,7 @@ export function haltRefusal(board: Pick<Board, 'timeline'>, card: Pick<Card, 'mi
   const pause = pauseOn(board, today);
   if (pause) {
     return stopped(
-      `This project is paused${pause.to ? ` through ${pause.to}` : ' until a human resumes it'}: "${pause.reason}".`,
+      `This project is paused${pause.to ? ` through ${pause.to}` : ' until a person resumes it'}: "${pause.reason}".`,
       `Этот проект на паузе${pause.to ? ` по ${pause.to} включительно` : ', пока человек его не продолжит'}: "${pause.reason}".`,
     );
   }
@@ -1130,14 +1146,14 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
   if (stage !== 'inbox' && !hasCriteria(card)) return noCriteria();
   if (gate.actor !== 'human' && (isAccepted(stage) || isAccepted(card.stage))) {
     return humanOnly(
-      'Accepting work and reopening accepted work is up to a human on the board page. An agent hands the card over in Verify.',
+      'Accepting work and reopening accepted work is up to a person on the board page. An agent hands the card over in Verify.',
       'Принять работу или вернуть принятое может только человек на странице доски. Агент сдаёт карточку в Verify.',
     );
   }
   const halted = haltedOnTheWay(board, card, stage, gate, today);
   if (halted) return halted;
   if (stage === 'release' && card.stage !== 'verify' && card.stage !== 'retro') {
-    return new Refusal('release_from_verify', t('Release is entered only from Verify.', 'В Release карточка входит только из Verify.'));
+    return new Refusal('release_from_verify', t('Move the card to Verify first. Work is accepted from there.', 'Сначала перенесите карточку в Verify: принимают оттуда.'));
   }
   if (stage === 'retro' && card.stage !== 'release') {
     return new Refusal('retro_from_release', t('Retro is entered only from Release.', 'В Retro карточка входит только из Release.'));
@@ -1146,7 +1162,10 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
     const open = card.criteria.filter((c) => !c.done).length;
     return new Refusal(
       'criteria_open',
-      t(`Not every acceptance criterion is checked: ${open} left.`, `Отмечены не все критерии приёмки: осталось ${open}.`),
+      t(
+        `Not ready to accept. Criteria still unchecked: ${open}. Check them or send the card back.`,
+        `Принять пока нельзя, не отмечено критериев: ${open}. Проверьте их или верните карточку.`,
+      ),
     );
   }
   return wipRefusal(board, stage);
@@ -1165,21 +1184,21 @@ const buildStarted = (card: Card) => [card.stage, ...card.history.flatMap((h) =>
 function agentEditRefusal(board: Board, card: Card, fields: Partial<CardFields>): Refusal | null {
   const changed = (Object.keys(fields) as (keyof CardFields)[]).filter((k) => JSON.stringify(fields[k]) !== JSON.stringify(card[k]));
   if (isAccepted(card.stage) && changed.some((k) => !OPEN_AFTER_ACCEPT.has(k))) {
-    return humanOnly('This card is accepted: only a human changes what was accepted.', 'Карточка принята: то, что принято, меняет только человек.');
+    return humanOnly('This card is accepted: only a person changes what was accepted.', 'Карточка принята: то, что принято, меняет только человек.');
   }
   const rank = (list: readonly { id: string }[], id: string) => list.findIndex((x) => x.id === id);
   if (fields.data_class !== undefined && rank(DATA_CLASSES, fields.data_class) < rank(DATA_CLASSES, card.data_class)) {
-    return humanOnly('Only a human lowers the data class.', 'Понизить класс данных может только человек.');
+    return humanOnly('Only a person lowers the data class.', 'Понизить класс данных может только человек.');
   }
   if (fields.track !== undefined && rank(TRACKS, fields.track) < rank(TRACKS, card.track)) {
-    return humanOnly('Only a human makes the task size smaller.', 'Уменьшить размер задачи может только человек.');
+    return humanOnly('Only a person makes the task size smaller.', 'Уменьшить размер задачи может только человек.');
   }
   if (fields.ok_owner !== undefined && card.ok_owner !== '' && fields.ok_owner !== card.ok_owner) {
-    return humanOnly('Only a human changes who says OK.', 'Сменить того, кто говорит "ок", может только человек.');
+    return humanOnly('Only a person changes who accepts the card.', 'Сменить, кто принимает карточку, может только человек.');
   }
   if (milestoneOf(board, card.milestone) && fields.milestone !== undefined && fields.milestone !== card.milestone) {
     return humanOnly(
-      `${card.id} is a part of ${card.milestone}. Only a human takes a card out of a milestone or moves it to another one.`,
+      `${card.id} is a part of ${card.milestone}. Only a person takes a card out of a milestone or moves it to another one.`,
       `${card.id} входит в ${card.milestone}. Убрать карточку из контрольной точки или перенести в другую может только человек.`,
     );
   }
@@ -1187,8 +1206,8 @@ function agentEditRefusal(board: Board, card: Card, fields: Partial<CardFields>)
     const kept = new Set(fields.criteria.map((c) => c.text));
     if (card.criteria.some((c) => !kept.has(c.text))) {
       return humanOnly(
-        'Once Build has started, an agent can add and check criteria but not rewrite or remove them.',
-        'С начала Build агент может добавлять и отмечать критерии, но не переписывать и не убирать их.',
+        'Work has started, so only a person can rewrite or remove a criterion. If one is wrong, use ask_human. You can still add new ones.',
+        'Работа уже началась: переписать или убрать критерий может только человек. Если критерий неверный, спросите через ask_human. Добавить новый вы можете сами.',
       );
     }
   }
@@ -1266,8 +1285,8 @@ function checkSection(board: Board, name: string | undefined): void {
   throw new Refusal(
     'section_too_long',
     t(
-      `The name of a new section: a short topic, up to ${LIMITS.newSection} characters. Dates, reasons and quotes go into the record.${short === '' ? '' : ` Already on the board: ${short}.`}`,
-      `Название нового раздела - короткая тема, до ${LIMITS.newSection} знаков. Даты, причины и цитаты - в запись карточки.${short === '' ? '' : ` Уже есть на доске: ${short}.`}`,
+      `The name of a new section: a short topic, up to ${LIMITS.newSection} characters. Dates, reasons and quotes go into the description (record).${short === '' ? '' : ` Already on the board: ${short}.`}`,
+      `Название нового раздела - короткая тема, до ${LIMITS.newSection} знаков. Даты, причины и цитаты - в описание (record).${short === '' ? '' : ` Уже есть на доске: ${short}.`}`,
     ),
   );
 }
@@ -1297,7 +1316,7 @@ function checkMilestone(board: Board, id: string | null | undefined): void {
   throw new Refusal(
     'invalid_milestone',
     open === ''
-      ? t('This project has no milestones. A human adds them on the page.', 'В этом проекте нет контрольных точек. Их добавляет человек на странице.')
+      ? t('This project has no milestones. A person adds them on the page.', 'В этом проекте нет контрольных точек. Их добавляет человек на странице.')
       : t(`There is no milestone ${id} here. There are: ${open}.`, `Контрольной точки ${id} здесь нет. Есть: ${open}.`),
   );
 }
@@ -1348,7 +1367,7 @@ export function createCard(board: Board, data: unknown, now: string, gate: Gate 
  * earlier card in the same list, from 0: their numbers are given out here.
  */
 export function importCards(board: Board, list: unknown, now: string, gate: Gate = AGENT_GATE): Card[] {
-  if (gate.actor !== 'human') throw humanOnly('Only a human brings cards from a file.', 'Карточки из файла загружает только человек.');
+  if (gate.actor !== 'human') throw humanOnly('Only a person imports cards from a file.', 'Карточки из файла загружает только человек.');
   if (!Array.isArray(list) || list.length === 0 || list.length > LIMITS.imported) {
     throw new Refusal('invalid_import', t(`From 1 to ${LIMITS.imported} cards at once.`, `За один раз - от 1 до ${LIMITS.imported} карточек.`), 400);
   }
@@ -1449,7 +1468,7 @@ export function askQuestion(board: Board, id: string, asked: { question?: unknow
   const list = Array.isArray(asked.options) ? asked.options : [];
   const options = list.map((option) => line({ option }, 'option', LIMITS.option, t('An option', 'Вариант')));
   if (options.length < 2 || options.length > LIMITS.options || !options.every(visible) || new Set(options.map((o) => o.toLowerCase())).size !== options.length) {
-    throw new Refusal('invalid_options', t(`Give 2 to ${LIMITS.options} different options. The human can always answer in their own words.`, `Дайте от 2 до ${LIMITS.options} разных вариантов. Ответить своими словами человек может всегда.`));
+    throw new Refusal('invalid_options', t(`Give 2 to ${LIMITS.options} different options. The person can always answer in their own words.`, `Дайте от 2 до ${LIMITS.options} разных вариантов. Ответить своими словами человек может всегда.`));
   }
   const advice = asked.advice ?? undefined;
   if (advice !== undefined && !(isInt(advice) && advice >= 1 && advice <= options.length)) {
@@ -1503,7 +1522,7 @@ export function shelveCard(board: Board, id: string, shelf: unknown, reason: unk
   if (!oneOf(SHELVES, shelf)) throw new Refusal('unknown_shelf', t('There are two places off the board: archive and trash.', 'Места вне доски два: archive и trash.'), 400);
   const card = findCard(board, id);
   if (shelf === 'archive' || isAccepted(card.stage)) {
-    requireHuman(gate, 'Only a human takes accepted work off the board.', 'Убрать принятое с доски может только человек.');
+    requireHuman(gate, 'Only a person takes accepted work off the board.', 'Убрать принятое с доски может только человек.');
   }
   if (shelf === 'archive' && !isAccepted(card.stage)) {
     throw new Refusal('archive_only_accepted', t(`Only accepted work (Release, Retro) goes to the archive, and ${card.id} is in ${stageTitle(card.stage)}.`, `В архив уходит только принятое (Release, Retro), а ${card.id} стоит в ${stageTitle(card.stage)}.`));
@@ -1534,7 +1553,7 @@ export function restoreCard(board: Board, id: string, now: string, gate: Gate = 
   const shelved = board[shelf].find((c) => c.id === id) as ShelvedCard;
   const { shelf: info, ...rest } = shelved;
   const card: Card = { ...rest, stage: info.from };
-  if (isAccepted(info.from)) requireHuman(gate, 'Only a human returns accepted work to the board.', 'Вернуть принятое на доску может только человек.');
+  if (isAccepted(info.from)) requireHuman(gate, 'Only a person returns accepted work to the board.', 'Вернуть принятое на доску может только человек.');
   const refusal = info.from !== 'inbox' && !hasCriteria(card) ? noCriteria() : (haltedOnTheWay(board, card, info.from, gate, now.slice(0, 10)) ?? wipRefusal(board, info.from));
   if (refusal) throw refusal;
   board[shelf].splice(board[shelf].indexOf(shelved), 1);
@@ -1549,7 +1568,7 @@ export function restoreCard(board: Board, id: string, now: string, gate: Gate = 
 
 /** Delete for good, from the board or the trash, by a human. The number is not reused. The archive is history and stays. */
 export function deleteCard(board: Board, id: string, gate: Gate = AGENT_GATE): void {
-  requireHuman(gate, 'Only a human deletes a card. An agent can move it to the trash with a reason.', 'Удалить карточку может только человек. Агент может убрать её в корзину с причиной.');
+  requireHuman(gate, 'Only a person deletes a card. An agent can move it to the trash with a reason.', 'Удалить карточку может только человек. Агент может убрать её в корзину с причиной.');
   const inTrash = board.trash.findIndex((c) => c.id === id);
   if (inTrash !== -1) {
     board.trash.splice(inTrash, 1);
@@ -1570,7 +1589,7 @@ export function ackJournal(board: Board, ids: unknown): number {
 }
 
 export function setWip(board: Board, stage: unknown, limit: unknown, gate: Gate = AGENT_GATE): void {
-  requireHuman(gate, 'Only a human changes a WIP limit.', 'WIP-лимит меняет только человек.');
+  requireHuman(gate, 'Only a person changes a WIP limit.', 'WIP-лимит меняет только человек.');
   if (typeof stage !== 'string' || !isWipStage(stage)) throw new Refusal('not_wip_stage', t('Only Plan and Build have a WIP limit.', 'WIP-лимит есть только у Plan и Build.'));
   if (!isInt(limit) || !wipOk(limit)) {
     throw new Refusal('invalid_wip', t(`A WIP limit is a whole number from ${LIMITS.wipMin} to ${LIMITS.wipMax}.`, `WIP-лимит - целое число от ${LIMITS.wipMin} до ${LIMITS.wipMax}.`));

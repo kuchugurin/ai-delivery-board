@@ -41,9 +41,11 @@ function shortModel(config: EconomicsConfig | null, harness: HarnessId, model: s
   return title.startsWith(`${brand} `) ? title.slice(brand.length + 1) : title;
 }
 
-/** "$12.40 at API prices · paid $0.00": the money in one phrase. */
+/** "$12.40 at API prices, $3.00 of it not on the subscription": the money in one phrase. The second half only where both are there. */
 export function moneyPhrase(s: Pick<Spend, 'api_usd' | 'paid_usd' | 'unpriced'>): string {
-  return `${formatUsd(s.api_usd)} ${t('at API prices', 'по цене API')}${s.unpriced ? t(' (some have no price)', ' (не всё в прайсе)') : ''} · ${t('paid', 'оплачено')} ${formatUsd(s.paid_usd)}`;
+  const both = s.paid_usd > 0 && s.paid_usd < s.api_usd;
+  const apart = both ? t(`, ${formatUsd(s.paid_usd)} of it not on the subscription`, `, из них ${formatUsd(s.paid_usd)} не по подписке`) : '';
+  return `${formatUsd(s.api_usd)} ${t('at API prices', 'по ценам API')}${s.unpriced ? t(' (some have no price)', ' (не всё в прайсе)') : ''}${apart}`;
 }
 
 export function lineTitle(config: EconomicsConfig | null, l: Pick<SpendLine, 'harness' | 'model' | 'billing'>): string {
@@ -138,10 +140,12 @@ const about = (v: number | null) => (v === null ? usd(v) : formatUsdAbout(v));
 export interface EconomicsBlockProps {
   readonly data: CardEconomics | null;
   readonly config: EconomicsConfig | null;
+  /** The logs of the agents have been read at least once. */
+  readonly counted: boolean;
   readonly error: string | null;
 }
 
-export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
+export function EconomicsBlock({ data, config, counted, error }: EconomicsBlockProps) {
   if (error === null && data === null) return null;
   const spent = data !== null && totalTokens(data.actual.tokens) > 0;
   const saved = data?.saved ?? null;
@@ -174,7 +178,7 @@ export function EconomicsBlock({ data, config, error }: EconomicsBlockProps) {
         <p className={styles.error}>{error}</p>
       ) : data === null ? null : !spent && !choice && !saved ? (
         <p className={kanban.panelNote}>
-          {t('No spend in the agent logs.', 'Расхода по логам агентов нет.')}
+          {counted ? t('No spend seen on this card.', 'Расхода по этой карточке не видно.') : t('Not counted yet.', 'Расход ещё не считали.')}
           {later === null ? null : ` ${t('No forecast yet.', 'Прогноза пока нет.')} ${later}`}
         </p>
       ) : (
@@ -231,12 +235,10 @@ function SavedTable({ saved, data }: { readonly saved: SavedForecast; readonly d
 
 function AgentsTable({ data, config, forecast }: { readonly data: CardEconomics; readonly config: EconomicsConfig | null; readonly forecast: boolean }) {
   const spent = totalTokens(data.actual.tokens) > 0;
-  const paid = data.actual.paid_usd > 0;
   const range = forecast && data.forecast.some((f) => f.low_usd !== null);
   const manual = data.forecast.some((f) => f.basis === 'manual');
   // Without the forecast a row of an agent that has spent nothing is empty.
   const rows = agentRows(data, config).filter((r) => forecast || r.fact);
-  const factCols = 2 + (paid ? 1 : 0);
   return (
     <div className={kanban.gridScroll}>
       <table className={kanban.grid}>
@@ -250,7 +252,7 @@ function AgentsTable({ data, config, forecast }: { readonly data: CardEconomics;
               {t('Billing', 'Оплата')}
             </th>
             {spent ? (
-              <th scope="colgroup" colSpan={factCols} className={kanban.gridGroup}>
+              <th scope="colgroup" colSpan={2} className={kanban.gridGroup}>
                 {t('Actual', 'Факт')}
               </th>
             ) : null}
@@ -269,11 +271,6 @@ function AgentsTable({ data, config, forecast }: { readonly data: CardEconomics;
                 <th scope="col" className={kanban.gridNum}>
                   {t('Estimate', 'Расчёт')}
                 </th>
-                {paid ? (
-                  <th scope="col" className={kanban.gridNum}>
-                    {t('Paid', 'Оплачено')}
-                  </th>
-                ) : null}
               </>
             ) : null}
             {forecast ? (
@@ -302,7 +299,6 @@ function AgentsTable({ data, config, forecast }: { readonly data: CardEconomics;
                 <>
                   <Num>{r.fact ? formatTokens(totalTokens(r.fact.tokens)) : null}</Num>
                   <Num>{r.fact ? usd(r.fact.api_usd) : null}</Num>
-                  {paid ? <Num>{r.fact ? formatUsd(r.fact.paid_usd) : null}</Num> : null}
                 </>
               ) : null}
               {forecast ? (
@@ -322,7 +318,6 @@ function AgentsTable({ data, config, forecast }: { readonly data: CardEconomics;
               </th>
               <Num>{formatTokens(totalTokens(data.actual.tokens))}</Num>
               <Num>{formatUsd(data.actual.api_usd)}</Num>
-              {paid ? <Num>{formatUsd(data.actual.paid_usd)}</Num> : null}
               {forecast ? <td colSpan={range ? 2 : 1} /> : null}
             </tr>
           </tfoot>

@@ -227,7 +227,13 @@ export function commitState(card: Pick<Card, 'id' | 'record'>, state: GitState):
   }
   if (state.branch === null) return { kind: 'none', reason: t('git is not on a branch, so the board does not commit.', 'git не на ветке - коммит с доски не делается.') };
   if (state.staged.length === 0) {
-    return { kind: 'none', reason: t('The card files are not staged. The agent stages them when it finishes.', 'Файлы карточки не положены в индекс git: агент кладёт их туда, кончая работу.') };
+    return {
+      kind: 'none',
+      reason: t(
+        `The files are not ready to commit. Tell the agent: "git add the files of ${card.id}, do not commit". If you use pull requests, you can skip this.`,
+        `Файлы к коммиту не готовы. Напишите агенту: "Добавь файлы ${card.id} в git, без коммита". Если работаете через pull request, это не нужно.`,
+      ),
+    };
   }
   const files = state.boardChanged && !state.staged.includes(BOARD_FILE) ? [...state.staged, BOARD_FILE] : [...state.staged];
   return { kind: 'ready', subject, files };

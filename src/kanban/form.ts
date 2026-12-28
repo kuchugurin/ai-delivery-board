@@ -160,7 +160,7 @@ export const fieldName = (key: FormKey): string =>
     track: t('Task size', 'Размер задачи'),
     data_class: t('Data class', 'Класс данных'),
     criteria: t('Acceptance criteria', 'Критерии приёмки'),
-    ok_owner: t('Who says OK', 'Владелец слова "ок"'),
+    ok_owner: t('Who accepts', 'Кто принимает'),
     date: t('Date', 'Дата'),
     stage: t('Stage', 'Стадия'),
     state: t('State', 'Состояние'),

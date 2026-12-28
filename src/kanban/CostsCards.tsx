@@ -52,7 +52,7 @@ const TITLE: Readonly<Record<Top, { readonly title: () => string; readonly hint:
   high: { title: () => t('Nine of ten are under', 'Девять из десяти дешевле'), hint: () => t(`Only one card of ten cost more. Of fewer than ${ENOUGH} it is not counted`, `Дороже только одна карточка из десяти. Если их меньше ${ENOUGH}, не считается`), say: price },
   tokens: { title: () => t('Tokens for a card', 'Токенов на карточку'), hint: () => t(`The average of the accepted cards. Of fewer than ${ENOUGH} it is not counted`, `В среднем на принятую карточку. Если их меньше ${ENOUGH}, не считается`), say: formatTokens },
   cards: { title: () => t('Accepted with spend', 'Принято с расходом'), hint: () => t('Accepted cards that have spend: the prices are counted from them', 'Принятые карточки, у которых есть расход: по ним и считаются цены'), say: String },
-  open: { title: () => t('Not accepted yet', 'Ещё не принято'), hint: () => t('Spent on cards that are in work or wait for acceptance', 'Потрачено на карточки, которые в работе или ждут приёмки'), say: price },
+  open: { title: () => t('Not accepted yet', 'Ещё не принято'), hint: () => t('Spent on cards that are in progress or wait for acceptance', 'Потрачено на карточки, которые в работе или ждут приёмки'), say: price },
 };
 
 function linesOf(report: EconomicsReport, agent: AgentProfile | undefined, returned: ReadonlyMap<string, number>, open: (id: string) => void): TableLine[] {
@@ -106,7 +106,7 @@ const cardColumns = (): Column[] => [
   { id: 'times', title: t('To the usual', 'К обычной'), wide: 72, say: times, rank: 1, hint: t('Against the usual price of the same size', 'Во сколько раз цена отличается от обычной для этого размера') },
   { id: 'tokens', title: t('Tokens', 'Токены'), wide: 72, say: formatTokens, adds: true, rank: 2 },
   { id: 'plan', title: t('Forecast', 'Прогноз'), wide: 62, say: formatUsdAbout, rank: 3, hint: t(`What the board expected when the work began. It needs ${MIN_HISTORY} accepted cards of the same size`, `Сколько доска ждала, когда работа началась. Для этого нужны ${MIN_HISTORY} принятые карточки того же размера`) },
-  { id: 'back', title: t('Sent back', 'Возвраты'), wide: 66, say: String, adds: true, rank: 3, hint: t('How many times the card was sent back to be redone', 'Сколько раз карточку отправляли обратно на доработку') },
+  { id: 'back', title: t('Sent back', 'Возвраты'), wide: 66, say: String, adds: true, rank: 3, hint: t('How many times the card was sent back', 'Сколько раз карточку возвращали') },
   { id: 'again', title: t('Rework', 'Переделка'), wide: 74, say: price, adds: true, rank: 4, hint: t('The part of the price spent after the card had been sent back', 'Часть цены, которую потратили после возврата') },
   { id: 'ahead', title: t('Ahead', 'Впереди'), wide: 62, say: formatUsdAbout, adds: true, rank: 4, hint: t('What is left of the forecast', 'Сколько осталось по прогнозу') },
   { id: 'size', title: t('Size', 'Размер'), wide: 62, rank: 2 },

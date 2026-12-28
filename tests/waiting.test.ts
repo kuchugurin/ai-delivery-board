@@ -92,6 +92,6 @@ describe('sent back by the button', () => {
   it('is a return for the board, whatever stage it was: it asks for the reason', () => {
     for (const { id } of STAGES) expect(['plan', 'build']).toContain(from(id === 'verify' ? 'build' : id));
     const { board, ready } = world();
-    expect(() => moveCard(board, ready.id, returnStage(ready), null, NOW, { actor: 'human' })).toThrow(/redone|reason/i);
+    expect(() => moveCard(board, ready.id, returnStage(ready), null, NOW, { actor: 'human' })).toThrow(/^Say in one line what to redo/);
   });
 });

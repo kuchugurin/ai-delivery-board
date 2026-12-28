@@ -225,7 +225,7 @@ export function MySpending({ asked, sheet, stamp, onCard, onTake, onSay, onMissi
   const prices: TableLine[] = [
     priceLine('each', t('Spend for one accepted', 'Расход на одну принятую'), price.each ?? '-', price.each === null ? t(`Fewer than ${FEW} accepted in this time: the number would say nothing`, `За это время принято меньше ${FEW}: число ничего бы не сказало`) : t(`All the spend of this time divided by ${price.accepted} accepted`, `Весь расход за это время на ${price.accepted} принятых`)),
     priceLine('waiting', t('Spent on those waiting', 'Ушло на ждущие приёмки'), price.waiting, t('Spent in this time on tasks that stand in Verify', 'Потрачено за это время на задачи, которые стоят в Verify'), 'waiting'),
-    priceLine('open', t('Spent on those in work', 'Ушло на те, что в работе'), price.open, t('Spent in this time on tasks that are not finished', 'Потрачено за это время на незаконченные задачи'), 'open'),
+    priceLine('open', t('Spent on those in progress', 'Ушло на те, что в работе'), price.open, t('Spent in this time on tasks that are not finished', 'Потрачено за это время на незаконченные задачи'), 'open'),
     priceLine('mean', t('An accepted task, mean', 'Принятая задача, средняя'), price.mean, t(`What the accepted tasks themselves have cost since their first day. Of fewer than ${FEW} it is not counted`, `Сколько стоили сами принятые задачи с первого дня. Если их меньше ${FEW}, не считается`), 'accepted'),
     priceLine('usual', t('An accepted task, median', 'Принятая задача, медиана'), price.usual, t(`Half of the accepted tasks cost less, half cost more. Of fewer than ${FEW} it is not counted`, `Половина принятых задач обошлась дешевле, половина дороже. Если их меньше ${FEW}, не считается`), 'accepted'),
   ];
@@ -260,12 +260,12 @@ export function MySpending({ asked, sheet, stamp, onCard, onTake, onSay, onMissi
           }),
           table({
             id: 'money',
-            title: t('Paid', 'Деньгами'),
-            info: <Info title={t('Paid', 'Деньгами')} info={howPaid()} />,
+            title: t('In money', 'Деньгами'),
+            info: <Info title={t('In money', 'Деньгами')} info={howPaid()} />,
             about: real === null ? '' : formatUsdShort(real),
             head: t('Program', 'Программа'),
             columns: [
-              { id: 'paid', title: t('Paid', 'Всего'), wide: 74, say: formatUsdShort, adds: true, hint: t('The price of the subscription and the calculated API cost', 'Цена подписки и расчёт по API вместе') },
+              { id: 'paid', title: t('Total', 'Всего'), wide: 74, say: formatUsdShort, adds: true, hint: t('The price of the subscription and the calculated API cost', 'Цена подписки и расчёт по API вместе') },
               { id: 'fee', title: t('Subscription price', 'Цена подписки'), wide: 104, say: formatUsdShort, adds: true, hint: t('The part of the month that falls into this time, divided by the tokens between the projects and the rest of the work', 'Часть месяца, которая приходится на это время. Между проектами и остальной работой делится по токенам') },
               { id: 'api', title: PAID.api.title(), wide: 100, say: formatUsdShort, adds: true, hint: howPaid()[0]?.text ?? '' },
               { id: 'work', title: t('Estimate of work', 'Оценка работы'), wide: 96, say: formatUsdShort, adds: true, rank: 1, hint: `${PAID.subscription.title()}. ${howPaid()[1]?.text ?? ''}` },

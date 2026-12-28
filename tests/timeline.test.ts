@@ -434,7 +434,7 @@ describe('a project that stands still', () => {
     const [fresh, begun, mine] = [make(), make('build'), make()];
     act({ do: 'pause', reason: 'Waiting for the contract' });
     for (const stage of ['discovery', 'design', 'plan', 'build', 'verify']) expect(start(fresh, NOW, stage)).toBe('work_stopped');
-    expect(() => moveCard(b, fresh, 'build', null, NOW, CODEX)).toThrow(/until a human resumes it: "Waiting for the contract"/);
+    expect(() => moveCard(b, fresh, 'build', null, NOW, CODEX)).toThrow(/until a person resumes it: "Waiting for the contract"/);
     expect(takeRefusal(b, card(fresh), DAY)?.code).toBe('work_stopped');
     expect(takeRefusal(b, card(begun), DAY)).toBeNull();
     expect(start(begun, NOW, 'verify')).toBe('done');

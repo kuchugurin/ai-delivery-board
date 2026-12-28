@@ -172,7 +172,7 @@ const said = (b: Json) => ({ own_decisions: b.own_decisions, report: { solution:
 
 function humanOnly(actor: Actor): void {
   if (actor !== 'human') {
-    throw new Refusal('human_only', t('Commit and push are made by a human on the board page, not by a script.', 'Коммит и отправка - только рукой человека со страницы доски, не из скрипта.'), 403);
+    throw new Refusal('human_only', t('Commit and push are made by a person on the board page, not by a script.', 'Коммит и отправка - только рукой человека со страницы доски, не из скрипта.'), 403);
   }
 }
 
@@ -230,7 +230,7 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     'PUT',
     /^\/api\/subscriptions$/,
     async ({ store, options, body, actor }) => {
-      if (actor !== 'human') throw new Refusal('human_only', t('What a subscription costs is written down by a human on the board page.', 'Цену подписки записывает человек на странице доски.'), 403);
+      if (actor !== 'human') throw new Refusal('human_only', t('What a subscription costs is written down by a person on the board page.', 'Цену подписки записывает человек на странице доски.'), 403);
       const b = await body();
       new Prices(store.db).setSubscription(b.harness, b.month_usd, b.since);
       return [200, { spending: spending(store, options) }];
@@ -564,7 +564,7 @@ async function session({ sessions, signIn }: Services, req: IncomingMessage, res
   }
   if (method !== 'POST') return send(res, 405, error('method', t('This method is not supported.', 'Метод не поддерживается.')));
   if (!sessions || req.headers.origin === undefined) {
-    return send(res, 403, error('human_only', t('Sign-in is for a human on the board page.', 'Вход - для человека на странице доски.')));
+    return send(res, 403, error('human_only', t('Sign-in is for a person on the board page.', 'Вход - для человека на странице доски.')));
   }
   const given = await readBody(req);
   let opened: string;
@@ -582,7 +582,7 @@ async function session({ sessions, signIn }: Services, req: IncomingMessage, res
 async function signInWays({ signIn: ways, sessions }: Services, req: IncomingMessage, res: ServerResponse, method: string, path: string, signedIn: boolean, token: string | undefined): Promise<void> {
   if (method === 'GET' && path === '/api/sign-in') return send(res, 200, { ...ways.ways() });
   const origin = req.headers.origin;
-  if (origin === undefined) return send(res, 403, error('human_only', t('Sign-in is for a human on the board page.', 'Вход - для человека на странице доски.')));
+  if (origin === undefined) return send(res, 403, error('human_only', t('Sign-in is for a person on the board page.', 'Вход - для человека на странице доски.')));
   if (method === 'POST' && path === '/api/sign-in/challenge') return send(res, 200, { challenge: ways.challenge() });
   if (!signedIn) return send(res, 401, error('sign_in_required', t('Sign in first.', 'Сначала войдите.')));
   const device = /^\/api\/sign-in\/devices\/([\w-]+)$/.exec(path)?.[1];

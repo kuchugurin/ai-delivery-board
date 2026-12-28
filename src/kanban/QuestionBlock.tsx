@@ -5,6 +5,7 @@ import { CtbButton, CtbRadioGroup, CtbTextField } from '../design-system';
 import { decisionsOf, openQuestions, ownDecisionsOf } from '../domain/board';
 import type { Card, Question } from '../domain/board';
 import { t } from '../i18n';
+import { CopyWords } from './AskAgent';
 import { formatDate } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import { ago } from './pulls';
@@ -28,6 +29,7 @@ function Ask({ card, question: q }: { readonly card: Card; readonly question: Qu
       document.querySelector<HTMLElement>('[data-ctb="service-panel-body"]')?.focus({ preventScroll: true });
     });
   const asker = q.asked_by || t('An agent', 'Агент');
+  const words = t(`${card.id} is answered`, `Есть ответ в ${card.id}`);
   return (
     <form
       className={styles.question}
@@ -63,7 +65,10 @@ function Ask({ card, question: q }: { readonly card: Card; readonly question: Qu
         <CtbButton variant="primary" size="sm" type="submit" isDisabled={!ready} isLoading={saving}>
           {t('Answer', 'Ответить')}
         </CtbButton>
-        <span className={styles.factNote}>{t('The board does not wake the agent: tell it in the chat that you have answered.', 'Доска агента не будит: напишите ему в чат, что ответили.')}</span>
+        <span className={styles.factNote}>
+          {t(`The board does not message agents. Tell yours in the chat: "${words}".`, `Доска не пишет агентам. Скажите своему в чате: "${words}".`)}
+        </span>
+        <CopyWords words={words} />
       </div>
       {error === null ? null : (
         <p className={styles.dialogError} role="alert">

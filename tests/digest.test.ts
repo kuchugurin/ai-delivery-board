@@ -100,7 +100,7 @@ it('counts what has happened after the last visit: each card once, a refusal is 
 });
 
 it('says a refusal in words, and an unknown one by its code', () => {
-  expect(refusalWords('human_only')).toBe('only a human decides this');
+  expect(refusalWords('human_only')).toBe('only a person decides this');
   expect(refusalWords('other_agent_required')).toBe('another agent has to check this criterion');
   expect(refusalWords('result_required')).toBe('it was not said what the check gave');
   expect(refusalWords('own_decisions_required')).toBe('it was not said what the agent decided by itself');
@@ -136,7 +136,7 @@ describe('where a rule that said no can be changed', () => {
   it('one code can stand for several rules: each is named once, by what was tried', () => {
     expect(terms('human_only', 'move', 'update')).toEqual(['Who accepts work', 'Edits of a card']);
     expect(terms('human_only', 'commit', 'push')).toEqual(['Commit and push']);
-    expect(terms('human_only', 'delete', 'wip')).toEqual(['Only a human']);
+    expect(terms('human_only', 'delete', 'wip')).toEqual(['Only a person']);
   });
 
   it('dates are up to the human, and only a project that has them hears of milestones', () => {

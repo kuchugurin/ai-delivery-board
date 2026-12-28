@@ -14,7 +14,7 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import { dirname, join } from 'node:path';
 import { ACTIVITY_FILE, MILESTONE_ID_RE, Refusal } from '../src/domain/board.ts';
-import type { Actor, Board, Place } from '../src/domain/board.ts';
+import type { Actor, Board, NotAnother, Place } from '../src/domain/board.ts';
 import { TIMELINE_ACTS, isAlong } from '../src/domain/timeline.ts';
 import type { TimelineAct } from '../src/domain/timeline.ts';
 import { t } from '../src/i18n/index.ts';
@@ -118,20 +118,22 @@ function productOf(name: string): string {
 export type Trace = Pick<ActivityFacts, 'actor' | 'from' | 'to' | 'refused'> & { readonly agent: Pick<AgentIdentity, 'name'> | null };
 
 /**
- * Whether the agent is another one than those who did the work: wrote to the card in Build, brought it there or handed it over. Sending
+ * Why the agent is not another one than those who did the work: wrote to the card in Build, brought it there or handed it over. Sending
  * it back from Verify is a check and not work. What is not known is not another: an agent without a name, a log without the work.
  * `traces`: the lines about this card.
  */
-export function isAnotherThan(traces: readonly Trace[], name: string | null): boolean {
-  if (name === null) return false;
+export function notAnotherThan(traces: readonly Trace[], name: string | null): NotAnother | null {
+  if (name === null) return 'nameless';
   const before = (place: string | null) => place !== null && (place === 'inbox' || isWork(place));
   const works = (e: Trace) => e.from === 'build' || (before(e.from) && (e.to === 'build' || e.to === 'verify'));
   const authors = traces.filter((e) => e.actor === 'agent' && e.refused === null && works(e));
-  return authors.length > 0 && authors.every((e) => typeof e.agent?.name === 'string' && productOf(e.agent.name) !== productOf(name));
+  const names = authors.map((e) => e.agent?.name);
+  if (names.some((x) => typeof x === 'string' && productOf(x) === productOf(name))) return 'same';
+  return names.length === 0 || names.some((x) => typeof x !== 'string') ? 'unknown' : null;
 }
 
-export const isOtherAgent = (projectDir: string, card: string, name: string | null): boolean =>
-  isAnotherThan(
+export const notAnotherAgent = (projectDir: string, card: string, name: string | null): NotAnother | null =>
+  notAnotherThan(
     linesOf(textOf(projectDir))
       .filter((l) => l.includes(`"${card}"`))
       .map(parse)

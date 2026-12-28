@@ -46,8 +46,8 @@ async function ask(run: () => Promise<Credential | null>): Promise<PublicKeyCred
     if (e instanceof DOMException && e.name === 'InvalidStateError') {
       throw new Error(
         t(
-          'This computer is already added, with all its fingers, face and PIN. Add one more finger in the settings of the system (Windows: Settings → Accounts → Sign-in options), and the board will know it.',
-          'Этот компьютер уже добавлен, сразу со всеми пальцами, лицом и ПИН-кодом. Ещё один палец добавляют в настройках системы (Windows: Параметры → Учётные записи → Варианты входа), и доска его узнает.',
+          'This computer is already added, with all its fingerprints, face and PIN. Add one more finger in the settings of the system (Windows: Settings → Accounts → Sign-in options), and the board will know it.',
+          'Этот компьютер уже добавлен: все его пальцы, лицо и ПИН. Ещё один палец добавляют в настройках системы (Windows: Параметры → Учётные записи → Варианты входа), и доска его узнает.',
         ),
         { cause: e },
       );

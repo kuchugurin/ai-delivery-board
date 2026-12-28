@@ -1,4 +1,5 @@
-/** The name of the board: in the header, on the terminal window, so that the human finds the sign-in code, and for the agents. */
+/**
+ * The one name of the board: in the header, on the terminal window, so that the human finds the sign-in code, and for the agents.
+ * `ai-delivery-board` is only what the npm package and the repository are called.
+ */
 export const PRODUCT = 'OnMyOK';
-/** What it is, under the name. The npm package and the repository are called by it: `ai-delivery-board`. */
-export const SIGNATURE = 'AI Delivery Board';

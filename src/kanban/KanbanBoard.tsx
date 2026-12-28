@@ -1,5 +1,5 @@
 // The board on a canvas: eight stages in a row, cards moved by hand. Grouped, it gets a row for every section, track, data
-// class, person who says OK or milestone; a drag then changes the stage, and the card stays in its row.
+// class, person who accepts or milestone; a drag then changes the stage, and the card stays in its row.
 //
 // THE RULES ARE THE SERVER'S, FROM THE SAME MODULE (`whyNot`). While a card is carried, a column that will not take it
 // says why before it is dropped. The server still decides; the board only warns.
@@ -327,7 +327,7 @@ export function KanbanBoard({ zoom, viewportRef }: { readonly zoom: number; read
   };
 
   return (
-    <CanvasWorkspace label={t('SDLC board', 'Доска SPDLC')}>
+    <CanvasWorkspace label={t('Task board', 'Доска задач')}>
       <div
         className={styles.viewport}
         ref={viewportRef}

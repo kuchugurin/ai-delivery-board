@@ -69,10 +69,10 @@ export function ImportDialog() {
   const n = plan?.send.length ?? 0;
   const bring = async () => {
     if (!plan) return;
-    if (new TextEncoder().encode(JSON.stringify(plan.send)).length > ROOM) return setTrouble(t('Too much text for one go. Untick some of the cards and bring them after these.', 'Слишком много текста за один раз. Снимите часть галочек и загрузите их следующим заходом.'));
+    if (new TextEncoder().encode(JSON.stringify(plan.send)).length > ROOM) return setTrouble(t('Too much text for one go. Untick some of the cards and import them after these.', 'Слишком много текста за один раз. Снимите часть галочек и загрузите их следующим заходом.'));
     const r = await importCards(plan.send);
     if (!r.ok) return setTrouble(r.message);
-    showNotice(t(`Brought from the file: ${cardsWord(n)}.`, `Загружено из файла: ${cardsWord(n)}.`));
+    showNotice(t(`Imported from the file: ${cardsWord(n)}.`, `Загружено из файла: ${cardsWord(n)}.`));
     close();
   };
 
@@ -84,14 +84,14 @@ export function ImportDialog() {
       description={
         read
           ? t(`${read.file}: ${cardsWord(read.cards.length)}. Every ticked one becomes a new card; what is on the board is not touched.`, `${read.file}: ${cardsWord(read.cards.length)}. Каждая отмеченная станет новой карточкой, то, что уже на доске, не меняется.`)
-          : t('The Excel workbook of the board, a table taken away from another board, or your own table.', 'Книга доски в Excel, таблица, выгруженная с другой доски, или своя таблица.')
+          : t('The Excel workbook of the board, a table exported from another board, or your own table.', 'Книга доски в Excel, таблица, выгруженная с другой доски, или своя таблица.')
       }
       onOpenChange={(is) => !is && !saving && close()}
       footer={
         read ? (
           <>
             <CtbButton variant="primary" isDisabled={n === 0 || saving} isLoading={saving} onPress={() => void bring()} data-kanban-import="">
-              {n === 0 ? t('Nothing is ticked', 'Ничего не отмечено') : t(`Bring ${bringWord(n)}`, `Загрузить ${bringWord(n)}`)}
+              {n === 0 ? t('Nothing is ticked', 'Ничего не отмечено') : t(`Import ${bringWord(n)}`, `Загрузить ${bringWord(n)}`)}
             </CtbButton>
             <CtbButton variant="quiet" isDisabled={saving} onPress={() => (setRead(null), setTrouble(null))}>
               {t('Another file', 'Другой файл')}

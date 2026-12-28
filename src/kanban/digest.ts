@@ -119,8 +119,8 @@ const ofTimeline = (action: string): boolean => action.startsWith('timeline');
 export function refusalWords(code: string, actions: readonly string[] = []): string {
   if (code === 'title_required' && actions.length > 0 && actions.every(ofTimeline)) return t('it was not said what will be ready', 'не сказано, что будет готово');
   const words: Record<string, string> = {
-    human_only: t('only a human decides this', 'это решает только человек'),
-    word_required: t("a human's words about the card were not quoted", 'не процитированы слова человека о карточке'),
+    human_only: t('only a person decides this', 'это решает только человек'),
+    word_required: t("a person's words about the card were not quoted", 'не процитированы слова человека о карточке'),
     card_taken: t('another agent is at work on the card', 'карточка в работе у другого агента'),
     stale_version: t('the board had been changed meanwhile', 'доску тем временем изменили'),
     stale_card: t('the card had been changed meanwhile', 'карточку тем временем изменили'),
@@ -129,7 +129,7 @@ export function refusalWords(code: string, actions: readonly string[] = []): str
     // Only in lines of an older log: the board asks for no documents any more.
     artifacts_required: t('the documents of the stage were not finished', 'не были готовы документы для стадии'),
     report_required: t('it was not said what was done and what the review found', 'не сказано, что сделано и что нашло ревью'),
-    report_too_long: t('the report was too long', 'запись о сдаче слишком длинная'),
+    report_too_long: t('the report was too long', 'отчёт слишком длинный'),
     wip_limit: t('the stage is full', 'стадия заполнена'),
     release_from_verify: t('Release is entered only from Verify', 'в Release входят только из Verify'),
     retro_from_release: t('Retro is entered only from Release', 'в Retro входят только из Release'),
@@ -205,19 +205,19 @@ function humanRule(action: string, dated: boolean): RuleHint {
         term: t('Edits of a card', 'Правка карточки'),
         text: dated
           ? t(
-              'Always on. Do it yourself: criteria, task size, data class, who says OK and another milestone with the pencil in the card window, who checks under the criteria.',
-              'Не отключается. Сделайте это сами: критерии, размер, класс данных, владельца "ок" и другую точку - карандашом в окне карточки, кто проверяет - под критериями.',
+              'Always on. Do it yourself: criteria, task size, data class, who accepts and another milestone with the pencil in the card window, who checks under the criteria.',
+              'Не отключается. Сделайте это сами: критерии, размер, класс данных, кто принимает и другую точку - карандашом в окне карточки, кто проверяет - под критериями.',
             )
           : t(
-              'Always on. Do it yourself: criteria, task size, data class and who says OK with the pencil in the card window, who checks under the criteria.',
-              'Не отключается. Сделайте это сами: критерии, размер, класс данных и владельца "ок" - карандашом в окне карточки, кто проверяет - под критериями.',
+              'Always on. Do it yourself: criteria, task size, data class and who accepts with the pencil in the card window, who checks under the criteria.',
+              'Не отключается. Сделайте это сами: критерии, размер, класс данных и кто принимает - карандашом в окне карточки, кто проверяет - под критериями.',
             ),
       };
     case 'commit':
     case 'push':
       return { term: t('Commit and push', 'Коммит и отправка'), text: t('Always on: you make them, on this page.', 'Не отключается: их делаете вы, на этой странице.') };
     default:
-      return { term: t('Only a human', 'Только человек'), text: t('Always on: do it yourself, on this page.', 'Не отключается: сделайте это сами, на этой странице.') };
+      return { term: t('Only a person', 'Только человек'), text: t('Always on: do it yourself, on this page.', 'Не отключается: сделайте это сами, на этой странице.') };
   }
 }
 
@@ -228,20 +228,20 @@ function humanRule(action: string, dated: boolean): RuleHint {
 export function ruleHints(code: string, actions: readonly string[], dated = false): RuleHint[] {
   const order = { term: t('Order of the stages', 'Порядок стадий'), text: t('Always on: it is the same for every card.', 'Не отключается: он один для всех карточек.') };
   const hints: Record<string, RuleHint> = {
-    wip_limit: { term: t('Limit of the column', 'Лимит колонки'), text: t('You can change it: the pencil in the header of Plan or Build.', 'Меняется: карандаш в шапке Plan или Build.') },
+    wip_limit: { term: t('Stage limit', 'Лимит стадии'), text: t('You can change it: the pencil in the header of Plan or Build.', 'Меняется: карандаш в шапке Plan или Build.') },
     other_agent_required: { term: t('Who checks', 'Кто проверяет'), text: t('You can change it in the card: "Who checks" under the criteria.', 'Меняется в карточке: "Кто проверяет" под критериями.') },
     report_required: {
-      term: t('Report of the hand-over', 'Запись о сдаче'),
+      term: t("Agent's report", 'Отчёт агента'),
       text: t(
         'What it has to say depends on the task size and the data class. You can change both: the pencil in the card window.',
-        'Что в ней нужно, зависит от размера задачи и класса данных. То и другое меняется: карандаш в окне карточки.',
+        'Что в нём нужно, зависит от размера задачи и класса данных. То и другое меняется: карандаш в окне карточки.',
       ),
     },
     card_taken: {
       term: t('One agent per card', 'Один агент на карточку'),
       text: t(
-        'Always on. To take the agent off, press "Free the card" in the card window. Two hours after its last write the card is free by itself.',
-        'Не отключается. Снять агента: "Освободить" в окне карточки. Через два часа после его последней записи карточка свободна сама.',
+        'Always on. To take the agent off, press "Free the card" in the card window. Two hours after it was last active the card is free by itself.',
+        'Не отключается. Снять агента: "Освободить" в окне карточки. Через два часа после его последнего действия карточка свободна сама.',
       ),
     },
     criteria_required: {

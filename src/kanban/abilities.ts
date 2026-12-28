@@ -27,7 +27,7 @@ export const mayChange = (can: Abilities, card: Pick<Card, 'stage'>): boolean =>
 export function whyNot(board: Board, card: MovingCard, stage: StageId, can: Abilities): string | null {
   if (!can.write) return t('You can look at this board and not change it.', 'Эту доску вы можете смотреть, но не менять.');
   if (!can.lead && (ACCEPTED_STAGES.includes(stage) || ACCEPTED_STAGES.includes(card.stage))) {
-    return t('Work is accepted here by somebody else.', 'Работу здесь принимает другой человек.');
+    return t('You cannot accept work in this project. An admin can give you that right.', 'У вас нет права принимать здесь работу. Его даёт администратор.');
   }
   return moveRefusal(board, card, stage, HUMAN_GATE, localIso(new Date()).slice(0, 10))?.message ?? null;
 }

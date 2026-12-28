@@ -36,7 +36,7 @@ const columns = (): Column[] => [
   { id: 'section', label: t('Section', 'Раздел'), px: null, share: 1, from: 1100, allowsSorting: true },
   { id: 'stage', label: t('Stage', 'Стадия'), px: 96, from: 1000, allowsSorting: true },
   { id: 'track', label: t('Size', 'Размер'), px: 84, from: 1000, allowsSorting: true },
-  { id: 'ok_owner', label: t('Who says OK', 'Владелец "ок"'), px: 132, from: 1240, allowsSorting: true },
+  { id: 'ok_owner', label: t('Who accepts', 'Кто принимает'), px: 132, from: 1240, allowsSorting: true },
   { id: 'criteria', label: t('Criteria', 'Критерии'), px: 150, allowsSorting: true },
   { id: 'since', label: t('In stage', 'В стадии'), px: 116, from: 640, allowsSorting: true },
   { id: 'spend', label: t('Spent', 'Потрачено'), px: 170, from: 840, allowsSorting: true },
@@ -70,7 +70,7 @@ interface Group {
 }
 
 function noteOf(stage: string, cards: readonly Card[]): { note: string; yours: boolean } {
-  if (stage === 'verify') return { note: t('waits for your OK', 'ждёт вашей приёмки'), yours: true };
+  if (stage === 'verify') return { note: t('waits for you to accept', 'ждёт вашей приёмки'), yours: true };
   const bare = cards.filter((c) => !hasCriteria(c)).length;
   if (stage === 'inbox' && bare > 0) return { note: t(`without criteria: ${bare}`, `без критериев: ${bare}`), yours: false };
   return { note: '', yours: false };
@@ -268,7 +268,7 @@ export function KanbanRegister() {
       <CtbTable
         // Another grouping is another list: it is read from the top.
         key={group}
-        ariaLabel={t('Card list', 'Реестр карточек')}
+        ariaLabel={t('Card list', 'Список карточек')}
         className={styles.registerTable}
         columns={tracks}
         rows={rows}

@@ -10,7 +10,7 @@ import type { Lang } from '../i18n';
 import { KanbanProvider } from '../kanban/KanbanProvider';
 import { CardPanel } from '../kanban/CardPanel';
 import { KanbanWorkspace } from '../kanban/KanbanWorkspace';
-import { PRODUCT, SIGNATURE } from '../product';
+import { PRODUCT } from '../product';
 import { ContextRow } from '../shell/ContextRow';
 import { Guide } from '../shell/Guide';
 import { LangButton } from '../shell/LangButton';
@@ -157,7 +157,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
       fullscreenTargetRef={regionRef}
       left={
         <>
-          <span className={styles.brand} title={`${SIGNATURE} · ${t(`version ${__KANBAN_VERSION__}`, `версия ${__KANBAN_VERSION__}`)}`}>
+          <span className={styles.brand} title={t(`version ${__KANBAN_VERSION__}`, `версия ${__KANBAN_VERSION__}`)}>
             <CtbIcon name="board" size="sm" />
             {PRODUCT}
           </span>
@@ -235,7 +235,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
   } else if (tenant === null) {
     body = (
       <div className={styles.center}>
-        <CtbEmptyState title={t('The project list is empty', 'Список проектов пуст')} description={t(`Add a project with the pencil above. Folders come from ${tenants.projects_root}.`, `Добавьте проект карандашом наверху. Папки берутся из ${tenants.projects_root}.`)} />
+        <CtbEmptyState title={t('Choose a project', 'Выберите проект')} description={t(`Press the pencil above and tick a folder. The board looks for projects in ${tenants.projects_root}.`, `Нажмите карандаш наверху и отметьте папку. Доска ищет проекты в ${tenants.projects_root}.`)} />
       </div>
     );
   } else {

@@ -174,7 +174,7 @@ export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = fals
             </span>
           ) : null}
           {says('ok_owner') && card.ok_owner !== '' ? (
-            <span className={styles.cardOwner} title={t(`OK is said by: ${card.ok_owner}`, `Слово "ок" за: ${card.ok_owner}`)}>
+            <span className={styles.cardOwner} title={t(`Who accepts: ${card.ok_owner}`, `Кто принимает: ${card.ok_owner}`)}>
               <CtbIcon name="user" size="sm" />
               <span className={styles.cardOwnerName}>{card.ok_owner}</span>
             </span>
@@ -198,7 +198,7 @@ export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = fals
         </span>
       ) : null}
       {held ? (
-        <span className={styles.cardHeld} data-kanban-card-held={card.id} title={t(`At work: other agents cannot change this card. Taken ${ago(held.since)}, last write ${ago(held.last_write)}`, `В работе: другие агенты эту карточку не изменят. Взята ${ago(held.since)}, последняя запись ${ago(held.last_write)}`)}>
+        <span className={styles.cardHeld} data-kanban-card-held={card.id} title={t(`At work: other agents cannot change this card. Taken ${ago(held.since)}, last active ${ago(held.last_write)}`, `В работе: другие агенты эту карточку не изменят. Взята ${ago(held.since)}, последнее действие ${ago(held.last_write)}`)}>
           <CtbIcon name="circle-dot" size="sm" />
           <span className={styles.cardHolder}>
             {holderName(held)} · {ago(held.last_write)}

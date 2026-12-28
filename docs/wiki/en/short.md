@@ -1,12 +1,12 @@
 # How it works, in one page
 
-Agents do the work, you accept it. The board lets nobody skip a check and writes down who did what.
+Agents do the work, you accept it. Work cannot be accepted until every criterion is checked. The log shows who did what.
 
 ## The way of a card
 
 | Stage | Who | What happens | To go further |
 |---|---|---|---|
-| Inbox | **You** | Write the idea and the acceptance criteria: what must be true for you to say OK | At least one criterion |
+| Inbox | **You** | Write the idea and the acceptance criteria: what must be true for you to accept the work | At least one criterion |
 | Discovery, Design | Agent | Finds out what is needed and chooses a solution. A simple task does without it | |
 | Plan | Agent | Takes the card and splits the work into steps | Room in Build |
 | Build | Agent | Does the work. A second agent cannot take this card | What it decided by itself. For Large, a short report |
@@ -25,7 +25,7 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | How do I connect an agent to it? | In a second terminal: `npx ai-delivery-board@latest connect <project> --write`, then start the agent again |
 | How do I take it off the list? | <!--edit--> Untick it. The cards stay: tick it again and they are back |
 | How do I see what will be ready, and when? | <!--view--> View, at the end Set dates...: a result and its day. Then there is a tab Timeline |
-| My projects are in another folder | Start the board with `KANBAN_PROJECTS_ROOT` set to that folder. How to write it is in the README |
+| My projects are in another folder | Name it once when you start the board: `npx ai-delivery-board@latest D:\work`. It will remember |
 
 ## Where to press
 
@@ -55,7 +55,7 @@ Agents do the work, you accept it. The board lets nobody skip a check and writes
 | 1/2 | One criterion of two is ticked |
 | #12 | A pull request on GitHub. A triangle next to it: something is wrong there |
 | Trivial, Small, Large | Task size: a typo, an ordinary change, anything risky. Large is handed over with a report |
-| Report of the hand-over | What was done and why, what the review found, risks for the data. The agent gives it, you read it in the card window |
+| Agent's report | What was done and why, what the review found, risks for the data. The agent writes it, you read it in the card window |
 | Data class | Confidential and personal data does not go to a public repository, and the agent names its risks |
 | WIP limit | How many cards may be in Plan, and how many in Build, at once |
 

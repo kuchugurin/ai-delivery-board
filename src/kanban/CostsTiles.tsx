@@ -29,7 +29,7 @@ export const toneOf = (mark: number | null): string => (mark === null ? QUIET_PA
 export const FATE: Readonly<Record<Fate, { readonly title: () => string; readonly icon: CtbIconName; readonly paint: string }>> = {
   accepted: { title: () => t('Accepted', 'Принято'), icon: 'check', paint: 'var(--semantic-color-mark-1)' },
   waiting: { title: () => t('Waits for acceptance', 'Ждёт приёмки'), icon: 'eye', paint: paintOf(4) },
-  open: { title: () => t('In work', 'В работе'), icon: 'edit', paint: 'color-mix(in oklab, var(--semantic-color-mark-1) 62%, var(--semantic-color-surface))' },
+  open: { title: () => t('In progress', 'В работе'), icon: 'edit', paint: 'color-mix(in oklab, var(--semantic-color-mark-1) 62%, var(--semantic-color-surface))' },
   outside: { title: () => t('Outside cards', 'Мимо карточек'), icon: 'unlink', paint: QUIET_PAINT },
   dropped: { title: () => t('Thrown away', 'Выброшено'), icon: 'delete', paint: `color-mix(in oklab, ${QUIET_PAINT} 62%, var(--semantic-color-surface))` },
 };

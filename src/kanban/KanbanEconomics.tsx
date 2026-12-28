@@ -46,7 +46,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** How old the numbers are. Only what is older than a day is worth a line: the work since then is not in them. */
 function Age({ at }: { readonly at: string }) {
-  if (at === '') return <>{t('Not collected yet', 'Ещё не собиралось')}</>;
+  if (at === '') return <>{t('Not counted yet', 'Расход ещё не считали')}</>;
   const days = Math.floor((Date.now() - Date.parse(at)) / DAY_MS);
   const long = count(days, ['day', 'days'], ['день', 'дня', 'дней']);
   return days > 0 ? <span className={styles.old}>{t(`Counted ${long} ago`, `Посчитано ${long} назад`)}</span> : null;
@@ -129,7 +129,7 @@ export function KanbanEconomics() {
             placement="bottom start"
             parts={[
               { term: t('Counted', 'Посчитано'), text: economics.ledger_updated_at === '' ? t('not yet', 'ещё нет') : formatDate(economics.ledger_updated_at.slice(0, 10)) },
-              ...(view === 'mine' && about !== null ? [{ term: t('Bound', 'Привязано'), text: about }] : []),
+              ...(view === 'mine' && about !== null ? [{ term: t('Matched', 'Распознано'), text: about }] : []),
             ]}
           />
           <span className={styles.barNote} role="status">

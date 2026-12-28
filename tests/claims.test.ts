@@ -60,7 +60,7 @@ describe('an agent takes a card', () => {
       ['take_card', {}],
       ['leave_card', {}],
     ] as const) {
-      expect((await tool(name, { card: 'K-001', ...args })).refused, name).toMatch(/^card_taken: K-001 is being worked on by claude-code/);
+      expect((await tool(name, { card: 'K-001', ...args })).refused, name).toMatch(/^card_taken: K-001 is taken by claude-code, last active 0 min ago/);
       expect(log().at(-1), name).toMatchObject({ card: 'K-001', refused: 'card_taken' });
     }
     expect((await tool('update_card', { card: 'K-001', state: 'going on', claim })).claim).toBe(claim);
@@ -107,7 +107,7 @@ describe('an agent takes a card', () => {
     const { claim } = await tool('take_card', { card: 'K-001' });
     minutes(5);
     const answers = [await tool('start', {}, 'other'), await tool('list_cards', {}, 'other'), await tool('get_card', { card: 'K-001' }, 'other'), (await script('GET', '/board')).data, (await human('GET', '/activity')).data];
-    expect(answers[1].cards[0].taken).toMatch(/^by claude-code, last write/);
+    expect(answers[1].cards[0].taken).toMatch(/^by claude-code, last active \d+ min ago$/);
     expect(answers[2].taken.by).toBe('claude-code');
     expect(JSON.stringify(answers)).not.toContain(claim);
   });
@@ -250,6 +250,7 @@ describe('the others', () => {
 });
 
 describe('a criterion for another agent', () => {
+  const FOR_ANOTHER = 'This criterion is for another agent or a person to check, not whoever did the work: "a".';
   const check = async (who: string) => tool('update_card', { card: 'K-001', check: [1], results: [{ n: 1, got: '40 of 40' }], rev: (await tool('get_card', { card: 'K-001' })).rev }, who);
 
   it('the author does not check it under any version of its name; another agent does, without taking the card', async () => {
@@ -257,7 +258,7 @@ describe('a criterion for another agent', () => {
     const { rev } = await tool('get_card', { card: 'K-001' });
     await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev, claim }, 'claude-code 2.1');
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim }, 'claude-code 2.1');
-    for (const who of ['claude-code 2.1', 'claude-code 2.2', 'Claude Code']) expect((await check(who)).refused).toMatch(/^other_agent_required/);
+    for (const who of ['claude-code 2.1', 'claude-code 2.2', 'Claude Code']) expect((await check(who)).refused).toBe(`other_agent_required: ${FOR_ANOTHER}`);
     expect((await check('codex-mcp-client 0.9')).updated.id).toBe('K-001');
     expect((await tool('get_card', { card: 'K-001' })).criteria).toEqual([{ n: 1, text: 'a', done: true, result: '40 of 40', check_by: 'other_agent', checked_by: 'codex-mcp-client 0.9' }]);
     expect(await held()).toEqual([]);
@@ -288,6 +289,15 @@ describe('a criterion for another agent', () => {
   it('nobody is another agent when the work left no author', async () => {
     await human('POST', '/cards/K-001/move', { stage: 'verify', before_id: null });
     await human('PATCH', '/cards/K-001', { patch: { criteria: [{ text: 'a', done: false, check_by: 'other_agent' }] } });
-    expect((await check('codex')).refused).toMatch(/^other_agent_required/);
+    expect((await check('codex')).refused).toBe(`other_agent_required: ${FOR_ANOTHER} The board does not know who did the work: leave it to a person.`);
+  });
+
+  it('nor is one that does not say its name, and it is told how to say it', async () => {
+    const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
+    await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim });
+    const mark = { patch: { criteria: [{ text: 'a', done: true, result: '40 of 40' }] } };
+    expect((await script('PATCH', '/cards/K-001', mark)).data.error).toMatchObject({ code: 'other_agent_required', message: `${FOR_ANOTHER} The board does not know who you are: give your name in the X-Agent-Name header.` });
+    expect((await script('PATCH', '/cards/K-001', mark, { 'X-Agent-Name': 'night-check' })).data.board.cards.find((c: { id: string }) => c.id === 'K-001').criteria[0]).toMatchObject({ done: true, checked_by: 'night-check' });
   });
 });

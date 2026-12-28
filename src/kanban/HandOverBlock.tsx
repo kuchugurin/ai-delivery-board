@@ -67,17 +67,17 @@ export function HandOverBlock({ card }: { readonly card: Card }) {
   const missing = last === undefined || !hasReport(last);
   if (read.error === null && missing && !owed && older.length === 0) return null;
   return (
-    <section className={styles.criteriaBlock} aria-label={t('Report of the hand-over', 'Запись о сдаче')} data-kanban-hand-over="">
+    <section className={styles.criteriaBlock} aria-label={t("Agent's report", 'Отчёт агента')} data-kanban-hand-over="">
       <h3 className={styles.criteriaHead}>
         <span className={styles.criteriaHeadMain}>
-          {t('Report of the hand-over', 'Запись о сдаче')} <CtbFieldInfo label={t('What it is for', 'Для чего она')} parts={about()} placement="bottom start" />
+          {t("Agent's report", 'Отчёт агента')} <CtbFieldInfo label={t('What it is for', 'Для чего он')} parts={about()} placement="bottom start" />
         </span>
       </h3>
       {read.error ? <p className={styles.gateNote}>{read.error}</p> : null}
       {last !== undefined && !missing ? <Said handOver={last} /> : null}
       {read.error === null && missing && owed ? (
         <p className={styles.factNote} data-kanban-no-report="">
-          {accepted ? t('Accepted without a report.', 'Принято без записи.') : t('There is no report. You can accept the card as it is.', 'Записи нет. Принять карточку можно и так.')}
+          {accepted ? t('Accepted without a report.', 'Принято без отчёта.') : t('No report. You can still accept the card.', 'Отчёта нет. Принять можно и без него.')}
         </p>
       ) : null}
       {all ? older.map((h) => <Said key={h.at} handOver={h} />) : null}

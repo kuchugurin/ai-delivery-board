@@ -1,7 +1,6 @@
 // What the costs are counted in. All of it at API prices, the part done by subscription, the part paid by the token, tokens, accepted tasks, the
 // price of one. The same six stand on top of a sheet, in the columns of its tables and on its chart. Here is how they are named, said and compared.
 import { formatTokens, formatUsdShort } from '../domain/economics';
-import { PAID_WORDS } from '../export/work';
 import { t } from '../i18n';
 import type { Metric } from './CostsChart';
 import type { Column } from './CostsTable';
@@ -47,8 +46,8 @@ export function changeSaid(now: number | null, was: number | null, ago: string):
 
 /** The two ways to pay, on a chart. */
 export const PAID = {
-  subscription: { title: PAID_WORDS.subscription, paint: toneOf(1) },
-  api: { title: PAID_WORDS.api, paint: `color-mix(in oklab, ${toneOf(1)} 42%, var(--component-canvas-bg))` },
+  subscription: { title: () => t('On subscription', 'По подписке'), paint: toneOf(1) },
+  api: { title: () => t('Through the API', 'По API'), paint: `color-mix(in oklab, ${toneOf(1)} 42%, var(--component-canvas-bg))` },
 } as const;
 
 /** The numbers on top. `before`: the same time before this one, called `ago`. */
@@ -69,10 +68,10 @@ export function metricsOf(total: Spent, on: (at: number) => Spent, before?: Spen
   };
   return [
     one('usd', t('All the work', 'Вся работа'), t('The calculated API cost and the estimate of work by subscription together', 'Расчёт по API вместе с оценкой работы по подписке')),
-    one('subscription', PAID.subscription.title(), t('Not paid by the token: what the same work would cost through the API', 'За токены не платят: сколько эта работа стоила бы по API'), 'full'),
-    one('api', PAID.api.title(), t('Paid by the token: the tokens by their price. Not compared with invoices', 'Оплата за токены: токены по их цене. Со счетами не сверено'), 'light'),
+    one('subscription', PAID.subscription.title(), t('An estimate: what the same work would cost through the API', 'Оценка: сколько эта работа стоила бы по API'), 'full'),
+    one('api', PAID.api.title(), t('Calculated: tokens by their price. Not compared with invoices', 'Расчёт: токены по их цене. Со счетами не сверено'), 'light'),
     one('tokens', t('Tokens', 'Токены'), t('All of them, those read from the cache too', 'Все, вместе с прочитанными из кэша')),
     one('accepted', t('All accepted', 'Всего принято'), t('Tasks accepted by a person, those without spend too', 'Задачи, которые принял человек, и те, у которых нет расхода')),
-    one('usual', t('Median task', 'Медиана задачи'), t('Half of the accepted tasks cost less, half cost more. Of fewer than five it is not counted', 'Половина принятых задач обошлась дешевле, половина дороже. Если их меньше пяти, не считается')),
+    one('usual', t('Usual price', 'Обычная цена'), t('Median: half of the accepted tasks cost less, half cost more. Of fewer than five it is not counted', 'Медиана: половина принятых задач обошлась дешевле, половина дороже. Если их меньше пяти, не считается')),
   ];
 }

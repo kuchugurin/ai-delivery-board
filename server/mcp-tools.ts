@@ -116,7 +116,7 @@ function row(card: Card, { board, held, pulls }: Around = {}): Json {
     next: cut(card.next),
     criteria: hasCriteria(card) ? [`${card.criteria.filter((c) => c.done).length}/${card.criteria.length} done`, ...failedOf(card)].join(', ') : 'none',
     waits_for_human: openQuestions(card).length > 0 ? openQuestions(card).map((q) => cut(q.text)) : null,
-    taken: h?.yours ? 'by you' : h ? `by ${h.by ?? 'an unnamed agent'}, last write ${minutes(h.last_write)} min ago` : null,
+    taken: h?.yours ? 'by you' : h ? `by ${h.by ?? 'an unnamed agent'}, last active ${minutes(h.last_write)} min ago` : null,
     pull_request: pull ? pullLine(pull) : null,
     updated_at: card.updated_at,
   });
@@ -425,7 +425,7 @@ const CLAIM = { claim: str('Your claim on this card, from take_card or from the 
 const MODEL = { model: str('Your model id. It goes to the activity log') };
 const stages: readonly StageId[] = STAGES.map((s) => s.id);
 const CARD_FIELDS = {
-  track: str('Task size: how much process the work needs. full is what people see as Large, and asks for four documents. An agent can only make it heavier', TRACKS.map((x) => x.id)),
+  track: str('Task size. full is what people see as Large: at the hand-over it takes two or three sentences on what was done and on the review, no files. An agent can only make it bigger', TRACKS.map((x) => x.id)),
   data_class: str('The most sensitive data the work touches. An agent can only raise it', DATA_CLASSES.map((x) => x.id)),
   ok_owner: str('Who accepts the work'),
   section: str(`Topic of the backlog. Take one from sections of start; a new one is a short topic, up to ${LIMITS.newSection} characters, without dates, reasons or quotes: those go into the record`),

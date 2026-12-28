@@ -187,7 +187,7 @@ export class Store {
     if (baseVersion !== undefined && baseVersion !== null && baseVersion !== board.version) {
       throw new Refusal(
         'stale_version',
-        t('The board changed in another window or in the file. This is the fresh version: please try again.', 'Доска изменилась в другом окне или в файле. Показана свежая версия - повторите действие.'),
+        t('Something on the board changed. This is the latest version: check it and try again.', 'На доске что-то изменилось, показана свежая версия. Проверьте и повторите.'),
         409,
       );
     }

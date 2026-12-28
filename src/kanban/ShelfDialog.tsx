@@ -17,8 +17,8 @@ const texts = (): Record<ShelfId, { title: string; empty: string; description: s
     title: t('Archive', 'Архив'),
     empty: t('The archive is empty', 'Архив пуст'),
     description: t(
-      'Accepted work. "Return to board" puts a card back into the stage it left, with its record.',
-      'Принятое. "Вернуть на доску" ставит карточку обратно в стадию, из которой она ушла, вместе с записью.',
+      'Accepted work. "Return to board" puts a card back into the stage it left, with everything in it.',
+      'Принятое. "Вернуть на доску" ставит карточку обратно в стадию, из которой она ушла, со всем, что в ней было.',
     ),
   },
   trash: {

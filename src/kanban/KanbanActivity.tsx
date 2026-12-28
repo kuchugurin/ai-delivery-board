@@ -23,7 +23,7 @@ type ActivityView = 'cards' | 'refused' | 'log';
 // Russian uses nouns: a past tense would guess the gender of the reader, and a refused step was never done.
 const verbs = (): Record<string, string> => ({
   create: t('created', 'новая карточка'),
-  import: t('brought cards from a file', 'карточки из файла'),
+  import: t('imported cards from a file', 'карточки из файла'),
   update: t('edited', 'правка'),
   move: t('moved', 'перенос'),
   reorder: t('changed the order', 'смена порядка'),
@@ -181,7 +181,7 @@ export function KanbanActivity() {
             parts={[
               { term: t('By card', 'По карточкам'), text: t('What the agents did while you were busy, and what waits for your check.', 'Что агенты сделали, пока вы были заняты, и что ждёт вашей проверки.') },
               { term: t('Refusals', 'Отказы'), text: t('Where a rule stopped them. If they repeat, an agent has misunderstood the process.', 'Где их остановило правило. Если отказы повторяются, агент не понял порядок.') },
-              { term: t('Full log', 'Весь журнал'), text: t('Who changed what. It proves that nobody edited it afterwards.', 'Кто что менял. Он доказывает, что его никто потом не правил.') },
+              { term: t('Full log', 'Весь журнал'), text: t('Who changed what, and when.', 'Кто, что и когда менял.') },
             ]}
           />
         </p>
@@ -221,7 +221,7 @@ export function KanbanActivity() {
                   ? t('Clear the search to see everything.', 'Очистите поиск, чтобы увидеть всё.')
                   : view === 'refused'
                   ? t('The rules have not stopped anyone.', 'Правила никого не остановили.')
-                  : t('Work of agents and yours will be told here, card by card.', 'Здесь появится рассказ о работе агентов и вашей, по карточкам.')
+                  : t('Here you will see what the agents did while you were away.', 'Здесь будет видно, что агенты сделали без вас.')
               }
             />
           ) : (
@@ -255,7 +255,7 @@ function Log({ entries, titles, searched, intact }: { readonly entries: readonly
   const rows: CtbTableRowData[] = entries.map((e) => ({
     id: String(e.n),
     at: stamp(e.at),
-    who: e.actor === 'human' ? t('Human', 'Человек') : (e.agent?.name ?? t('Agent, unnamed', 'Агент без имени')),
+    who: e.actor === 'human' ? t('A person', 'Человек') : (e.agent?.name ?? t('Agent, unnamed', 'Агент без имени')),
     model: e.agent?.model ?? dash,
     // Nobody but the log and agents calls a milestone by its number.
     card: e.card ?? (e.milestone ? <span title={titles.get(e.milestone)}>{e.milestone}</span> : dash),

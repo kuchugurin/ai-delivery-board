@@ -4,7 +4,7 @@
 
 - move a card into Release and Retro, or back out of them: [who accepts work](agents.md#who-accepts-work);
 - archive, delete, change WIP limits;
-- lower a data class, make the task size smaller, change who says OK;
+- lower a data class, make the task size smaller, change who accepts the work;
 - set milestones and move their dates, pause or cancel a project: [what will be ready, and when](timeline.md);
 - commit and push from the board.
 
@@ -16,12 +16,12 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
 |---|---|
 | How many cards at once in Plan and Build | the pencil in the header of the column, for each project |
 | Who checks a criterion | **Who checks** under the criteria in the card window |
-| What the report of a hand-over has to say | it depends on the task size and the data class: the pencil in the card window |
+| What the agent's report has to say | it depends on the task size and the data class: the pencil in the card window |
 
 The rest is always on, for you too: only you accept, a card without a criterion stays in Inbox, Release is entered only from Verify, with
 every criterion checked, and a return has a reason. These rules are written in `src/domain/board.ts`.
 
-There are no roles: whoever has signed in on the page is the human.
+There are no roles: whoever has signed in on the page is the person.
 
 ## A daily routine
 
@@ -35,7 +35,7 @@ press on a line opens the card or the milestone. When nothing waits for you, the
 2. **Verify column.** Open a card. "How to check" in its description says where to look and what you should see. Do it
    yourself; do not accept from the description. A number with a warning sign means that its pull request has failed checks or
    that reviewers asked for changes.
-3. **The report**, on a big or sensitive card: what was done and why, what the review found, what can go wrong with the data. Are the findings
+3. **Agent's report**, on a big or sensitive card: what was done and why, what the review found, what can go wrong with the data. Are the findings
    closed? If nobody has read the code, ask another agent to.
 4. **Accept.** Under each criterion stands what the check showed and who made it; red means it does not hold. Read the row **Agent decided**:
    would you have chosen the same? Check the criteria and press **Accept** at the top of the window. While something is
@@ -47,20 +47,20 @@ press on a line opens the card or the milestone. When nothing waits for you, the
    not written down.
 7. **What's new.** The number on the tab counts the cards agents have touched since you last looked. Open **Refusals**: if they
    repeat, an agent misunderstands the process or is trying to get around it. The "i" next to a refusal says whether the rule can be
-   changed and where. **Full log** is the evidence: who changed what. A
+   changed and where. **Full log** says who changed what, and when. A
    warning about a broken chain means that the log was edited outside the board.
 
 ## Find your way on a large board
 
 - **The search** in the right corner is one for all the tabs: the board and the list keep the cards it finds, Costs and What's
-  new keep the lines about them. It also looks through the reports of the hand-overs.
-- **Filter** (the funnel): task size, data class, section, who says OK, cards that wait for your answer, cards an agent is at work on,
+  new keep the lines about them. It also looks through the agents' reports.
+- **Filter** (the funnel): task size, data class, section, who accepts, cards that wait for your answer, cards an agent is at work on,
   cards without criteria.
 - **Colours** (the palette): the switch, what a colour stands for (section, size or data class) and the list of the values. A
   press on a value leaves only its cards, one more brings the rest back.
 - **Zoom**, after the line: smaller, larger, and the whole board at once.
 - **View** (the sliders): the rows of the board and what the cards say. Without any setting that is the title, the
-  number, the size and how many criteria are checked; the section, data class, owner and date can be switched on.
+  number, the size and how many criteria are checked; the section, data class, who accepts and the date can be switched on.
 - **The icons of a card**: a question mark means a question to you, a lock no criteria, a shield confidential or personal data, an arrow out of a square what to
   open for the check. Point at an icon and it explains itself. The note and the setting of a column appear the same way.
 - **The menu of a card**: the right mouse button or its three dots. A stage that is closed says why. The menu also moves a card up and
@@ -80,14 +80,14 @@ All of this changes only what you see, and only in this browser.
 
 ## Cards and Excel
 
-The button **Excel** above the board takes the cards away as a table and brings them from one: from the [workbook](../../excel/ai-delivery-board-en.xlsx?raw=true),
+The button **Excel** above the board exports the cards as a table and imports them from one: from the [workbook](../../excel/ai-delivery-board-en.xlsx?raw=true),
 from a table of another board, or from your own. First you see every task of the file, where it will stand and why not where the file says; what is
 ticked becomes new cards. Nothing on the board changes, and a file accepts nothing. No table yet? "Empty table" in the same window gives one to fill in.
 
 ## Once a week
 
 - Archive what was released. Write one line in Retro: what to do differently.
-- Costs tab: press **Count again**. Look at three things: what waits for your OK, what went past the cards, and what is dearer
+- Costs tab: press **Count again**. Look at three things: what waits for you to accept it, what went past the cards, and what is dearer
   than usual. The tile **Ahead** says what the open work would cost with each agent.
 - Trash what has been in Inbox for a month. The reason stays with the card. **Trash** (an icon in the header) shows for each card why, when and by
   whom it was dropped, and everything that was in it.

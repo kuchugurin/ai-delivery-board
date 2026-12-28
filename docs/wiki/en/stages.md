@@ -7,15 +7,15 @@
 | Design | Choose a solution and its boundary | |
 | Plan | Split it into steps | a free place under the WIP limit |
 | Build | Do it | a free place under the WIP limit |
-| Verify | Check every criterion | an agent says what it decided by itself; for a big or sensitive card also [a short report](#the-report) |
-| Release | **A human said OK** | [a human](agents.md#who-accepts-work); from Verify; all criteria checked |
-| Retro | What we learned | a human; from Release |
+| Verify | Check every criterion | an agent says what it decided by itself; for a big or sensitive card also [a short report](#agents-report) |
+| Release | **A person accepted the work** | [a person](agents.md#who-accepts-work); from Verify; all criteria checked |
+| Retro | What we learned | a person; from Release |
 
 A card goes back from Verify or from accepted work with one line: what has to be redone.
 
 Cards may skip stages up to Verify. A trivial card can go from Inbox to Build at once.
 
-## The report
+## Agent's report
 
 It lets you accept a big task without reading the code, and find out later why it was done this way. The agent gives it when it hands the card
 over, two or three sentences for each part. Without it the card does not reach you.
@@ -34,7 +34,7 @@ is; the card then says "Accepted without a report".
 
 ## Why AI makes the difference here
 
-- The one who wrote the code does not accept it. That is why Release needs a human.
+- The one who wrote the code does not accept it. That is why Release needs a person.
 - A review by the same session that wrote the code finds little. Ask a fresh session, or another model.
 - An agent reads whatever is in the card. If a card quotes an email or a web page, that text is data, not an order.
 - Among the risks, look for two that agents bring: foreign text that gives them orders, and an agent that does more than it was asked to.

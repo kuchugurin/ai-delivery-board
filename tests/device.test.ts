@@ -7,7 +7,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('explains that the computer is already added', async () => {
   failWith('InvalidStateError');
-  await expect(newDevice('AAAA', [])).rejects.toThrow(/already added, with all its fingers/);
+  await expect(newDevice('AAAA', [])).rejects.toThrow(/already added, with all its fingerprints, face and PIN/);
 });
 it('takes a closed window for an answer', async () => {
   failWith('NotAllowedError');

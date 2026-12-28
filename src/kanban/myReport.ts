@@ -65,9 +65,9 @@ export function myReport(book: Book, now: Spending, work: readonly BookWork[], p
       : []),
     ...(project === null && programs.length > 0
       ? [{
-          id: 'money', title: t('Paid', 'Деньгами'),
+          id: 'money', title: t('In money', 'Деньгами'),
           columns: [
-            named(t('Program', 'Программа')), { id: 'paid', title: t('Paid', 'Всего'), kind: 'usd' as const, print: true as const }, { id: 'fee', title: t('Subscription price', 'Цена подписки'), kind: 'usd' as const, print: true as const },
+            named(t('Program', 'Программа')), { id: 'paid', title: t('Total', 'Всего'), kind: 'usd' as const, print: true as const }, { id: 'fee', title: t('Subscription price', 'Цена подписки'), kind: 'usd' as const, print: true as const },
             { id: 'api', title: PAID_WORDS.api(), kind: 'usd' as const, print: true as const }, { id: 'work', title: PAID_WORDS.subscription(), kind: 'usd' as const, print: true as const }, { id: 'month', title: t('A month now', 'В месяц сейчас'), kind: 'usd' as const },
           ],
           rows: [
@@ -121,9 +121,9 @@ export function myReport(book: Book, now: Spending, work: readonly BookWork[], p
         { id: 'tokens', title: t('Tokens', 'Токены'), kind: 'count', value: now.total.tokens },
         { id: 'accepted', title: t('Tasks accepted', 'Принято задач'), kind: 'count', value: price.accepted },
         { id: 'each', title: t('Spend for one accepted', 'Расход на одну принятую'), kind: 'usd', value: price.each },
-        { id: 'usual', title: t('Median task', 'Медиана задачи'), kind: 'usd', value: price.usual },
+        { id: 'usual', title: t('Usual price', 'Обычная цена'), kind: 'usd', value: price.usual },
         { id: 'waiting', title: t('Spent on those waiting', 'Ушло на ждущие приёмки'), kind: 'usd', value: price.waiting },
-        { id: 'open', title: t('Spent on those in work', 'Ушло на те, что в работе'), kind: 'usd', value: price.open },
+        { id: 'open', title: t('Spent on those in progress', 'Ушло на те, что в работе'), kind: 'usd', value: price.open },
       ],
       bars: now.buckets.map((b) => ({ title: bucketShort(now.step, b.start), subscription: b.usd - b.api, api: b.api })),
       notes: [

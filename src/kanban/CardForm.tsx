@@ -145,14 +145,14 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
     >
       <div className={styles.panelActions} data-dirty={dirty ? '' : undefined}>
         <span className={styles.panelState}>
-          {confirmCancel ? t('There are unsaved changes', 'Есть несохранённые изменения') : dirty ? t('Changed', 'Изменено') : card === null ? t('Goes to Inbox', 'Встанет в Inbox') : t('No changes', 'Без изменений')}
+          {confirmCancel ? t('There are unsaved changes', 'Есть несохранённые изменения') : dirty ? t('Changed', 'Изменено') : card === null ? null : t('No changes', 'Без изменений')}
         </span>
         <span className={styles.panelButtons}>
           <CtbButton variant="quiet" size="sm" onPress={cancel}>
             {confirmCancel ? t('Discard changes', 'Отменить без сохранения') : t('Cancel', 'Отмена')}
           </CtbButton>
           <CtbButton variant="primary" size="sm" type="submit" isLoading={saving} data-kanban-save="">
-            {card === null ? t('Create in Inbox', 'Завести в Inbox') : t('Save', 'Сохранить')}
+            {card === null ? t('Create', 'Создать') : t('Save', 'Сохранить')}
           </CtbButton>
         </span>
         {/* Inside the bar that never scrolls away: the field that was refused may be at the very end of the form. */}
@@ -230,8 +230,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
       <fieldset className={`${styles.formGroup} ${styles.criteria}`} data-kanban-criteria="">
         <legend className={styles.formHead}>{t('Acceptance criteria', 'Критерии приёмки')}</legend>
         <p className={styles.criteriaNote}>
-          {t('Without them the card does not leave Inbox. A check mark means the criterion was verified.', 'Без них карточка не уходит дальше Inbox. Отметка - критерий проверен.')}{' '}
-          <CtbIcon name="list-checks" size="sm" /> {t('- the result and who checks.', '- результат и кто проверяет.')}
+          {t('Without a criterion the card does not leave Inbox.', 'Без критерия карточка не уйдёт из Inbox.')}
         </p>
         {form.criteria.map((row, i) => (
           <div key={i} className={styles.criterionRow}>
@@ -242,7 +241,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
               label={t(`Criterion ${i + 1}`, `Критерий ${i + 1}`)}
               labelHidden
               isLine
-              placeholder={t('What must be true to say OK', 'Что должно быть правдой, чтобы сказать "ок"')}
+              placeholder={t('What you expect: an email arrives after every payment', 'Что должно получиться: письмо приходит после каждой оплаты')}
               value={row.text}
               onChange={(text) => setRow(i, { text })}
             />
@@ -271,7 +270,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
                 <CtbSelect
                   label={t(`Who checks criterion ${i + 1}`, `Кто проверяет критерий ${i + 1}`)}
                   labelHidden
-                  items={[{ id: 'anyone', label: t('Whoever did the work', 'Кто делал работу') }, ...CHECKERS.map((c) => ({ id: c.id, label: c.title }))]}
+                  items={[{ id: 'anyone', label: t('Any agent', 'Любой агент') }, ...CHECKERS.map((c) => ({ id: c.id, label: c.title }))]}
                   selectedKey={row.check_by ?? 'anyone'}
                   onSelectionChange={(v) => setRow(i, { check_by: v === 'anyone' ? undefined : (v as CheckerId) })}
                 />
@@ -304,12 +303,20 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
               selectedKey={form.stage}
               onSelectionChange={(v) => set('stage', v as StageId)}
               isInvalid={gated}
-              errorMessage={gated ? t('A card without acceptance criteria does not leave Inbox.', 'Без критериев приёмки карточка не уходит дальше Inbox.') : undefined}
+              errorMessage={gated ? t('Without a criterion the card does not leave Inbox.', 'Без критерия карточка не уйдёт из Inbox.') : undefined}
             />
           ) : null}
           <CtbTextField
-            label={t('Who says OK', 'Владелец слова "ок"')}
-            info={<CtbFieldInfo label={t('Who says OK', 'Владелец слова "ок"')} meaning={t('Who accepts the work.', 'Кто принимает работу.')} />}
+            label={t('Who accepts', 'Кто принимает')}
+            info={
+              // Where a person is alone with the board, there is nothing to explain.
+              can.folder ? undefined : (
+                <CtbFieldInfo
+                  label={t('Who accepts', 'Кто принимает')}
+                  meaning={t('This is a note. Anyone with the right can accept.', 'Это пометка. Принять может каждый, у кого есть право.')}
+                />
+              )
+            }
             value={form.ok_owner}
             onChange={(v) => set('ok_owner', v)}
           />
@@ -325,7 +332,7 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
             }}
           />
         ) : null}
-        <CtbTextArea isLine label={t('State', 'Состояние')} placeholder={t('What is true about the work right now, in one line', 'Что сейчас правда о работе, одной строкой')} value={form.state} onChange={(v) => set('state', v)} />
+        <CtbTextArea isLine label={t('State', 'Состояние')} placeholder={t('How it is going: on hold, waiting for the payment key', 'Как идёт работа: стоит, ждём ключ от оплаты')} value={form.state} onChange={(v) => set('state', v)} />
         <CtbTextArea isLine label={t('Next', 'Что дальше')} placeholder={t('The next step', 'Следующий шаг')} value={form.next} onChange={(v) => set('next', v)} />
       </fieldset>
 

@@ -15,7 +15,7 @@ it.each(['en', 'ru'])('%s: the stages of the board, the links, plain characters,
   expect(all.filter((l) => /^https:\/\/github\.com\/[\w-]+\/ai-delivery-board$/.test(l)).length).toBeGreaterThanOrEqual(6);
   expect(all.filter((l) => /[\u2013\u2014\u00ab\u00bb\u201c-\u201f]/.test(l))).toEqual([]);
   const about = parts(lang).get('docProps/core.xml') ?? '';
-  expect(/<dc:creator[^>]*>([^<]*)/.exec(about)?.[1]).toBe('AI Delivery Board');
+  expect(/<dc:creator[^>]*>([^<]*)/.exec(about)?.[1]).toBe('OnMyOK');
   expect(about).not.toContain('lastModifiedBy');
   expect([...parts(lang).keys()].filter((name) => /vbaProject|externalLink|connections/.test(name))).toEqual([]);
 });

@@ -68,7 +68,7 @@ export function KanbanWorkspace() {
         className={styles.tabs}
         tabs={[
           { id: 'board', label: t('Board', 'Доска') },
-          { id: 'register', label: `${t('List', 'Реестр')} · ${board.cards.length}` },
+          { id: 'register', label: `${t('List', 'Список')} · ${board.cards.length}` },
           // Only where it is used, or is being begun.
           ...(hasTimeline(board) || tab === 'timeline' ? [{ id: 'timeline', label: `${t('Timeline', 'Сроки')}${late > 0 ? ` · ${late}` : ''}` }] : []),
           ...(can.costs ? [{ id: 'economics', label: t('Costs', 'Экономика') }] : []),

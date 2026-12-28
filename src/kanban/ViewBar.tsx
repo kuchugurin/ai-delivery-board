@@ -123,7 +123,7 @@ function GroupsPopover() {
   const { board, view, setView } = useKanban();
   if (board === null) return null;
   return (
-    <CtbPopover placement="bottom end" triggerVariant="icon" triggerLabel={t('Groups of the list', 'Группы реестра')} trigger={<CtbIcon name="view" size="sm" />}>
+    <CtbPopover placement="bottom end" triggerVariant="icon" triggerLabel={t('Groups of the list', 'Группы списка')} trigger={<CtbIcon name="view" size="sm" />}>
       <div className={styles.viewPopover} data-kanban-groups="">
         <CtbRadioGroup
           label={t('Group by', 'Группировать')}

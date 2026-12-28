@@ -105,7 +105,7 @@ export const GROUPS = [
   { id: 'section', get title() { return t('Section', 'Раздел'); } },
   { id: 'track', get title() { return t('Task size', 'Размер задачи'); } },
   { id: 'data_class', get title() { return t('Data class', 'Класс данных'); } },
-  { id: 'ok_owner', get title() { return t('Who says OK', 'Владелец "ок"'); } },
+  { id: 'ok_owner', get title() { return t('Who accepts', 'Кто принимает'); } },
 ] as const satisfies ReadonlyArray<{ id: GroupBy; title: string }>;
 const BY_MILESTONE = { id: 'milestone', get title() { return t('Milestone', 'Контрольная точка'); } } as const satisfies { id: GroupBy; title: string };
 
@@ -205,7 +205,7 @@ export const FACTS = [
   { id: 'track', get title() { return t('Task size', 'Размер задачи'); } },
   { id: 'section', get title() { return t('Section', 'Раздел'); } },
   { id: 'data_class', get title() { return t('Data class', 'Класс данных'); } },
-  { id: 'ok_owner', get title() { return t('Who says OK', 'Владелец "ок"'); } },
+  { id: 'ok_owner', get title() { return t('Who accepts', 'Кто принимает'); } },
   { id: 'date', get title() { return t('Date', 'Дата'); } },
   { id: 'work', get title() { return t('Commit and documents', 'Коммит и документы'); } },
 ] as const;

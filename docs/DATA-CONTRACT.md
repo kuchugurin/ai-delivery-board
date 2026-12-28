@@ -38,7 +38,7 @@ as before; only who reads the file itself sees the reference.
 - **On another computer the texts are not there**: git carries the board and the references, not the database. Such a card says so and works
   otherwise; the reference is not lost.
 
-*Hand-overs.* Every time a card enters Verify it gets a line: who handed it over, the report, what the agent decided by itself, how each criterion
+*Hand-overs.* Every time a card enters Verify it gets a line: who handed it over, the agent's report, what the agent decided by itself, how each criterion
 stood, and later what came of it (`accepted`, `returned`, or `reopened` when an acceptance was taken back) and which person decided it. A card
 accepted without such a line gets one at the acceptance. The line and `tasks.json` are written together: if one cannot be written, neither is.
 
@@ -98,7 +98,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `data_class` | `public \| internal \| confidential \| personal` | data class |
 | `criteria` | `{text, done, failed?, result?, check_by?, checked_by?}[]`, up to 50 | acceptance criteria. `done`: checked, and it holds. `failed: true`: checked, and it does not; without either it has not been checked. `result`: what was got, one line up to 300 characters. `check_by`: `other_agent` or `human` (rule 13). `checked_by`: who gave the mark, set by the board; `null` is a human, an empty string an agent without a name |
 | `docs` | string | `docs/pdlc/<id>/` |
-| `ok_owner` | string up to 100 | who says OK |
+| `ok_owner` | string up to 100 | who accepts the work |
 | `date` | `YYYY-MM-DD` | card date |
 | `stage` | stage | see section 5 |
 | `state` | string up to 500 | what is true about the work now, one short sentence. The page shows a long one as a list of its facts |
@@ -137,7 +137,7 @@ human.
 | Plan | `plan` | steps; **WIP limit** |
 | Build | `build` | in progress; **WIP limit** |
 | Verify | `verify` | checked against the criteria |
-| Release | `release` | a human said OK: **accepted** |
+| Release | `release` | a person accepted the work: **accepted** |
 | Retro | `retro` | what we learned: **accepted** |
 
 Tracks: `trivial`, `small`, `full`. Data classes, least to most sensitive: `public`, `internal`, `confidential`, `personal`.
@@ -181,7 +181,7 @@ The board checks these on every write through the API. "A human" is someone sign
 9. **One place.** A card is in exactly one list: `cards`, `archive` or `trash`.
 10. **An empty move** writes nothing.
 11. **One card, one agent.** An agent that takes a card gets a key. While it holds the card, writes of other agents to it get
-    409 `card_taken` with the name of the holder and the time of its last write. A human is never stopped. The hold ends when
+    409 `card_taken` with the name of the holder and when it was last active. A human is never stopped. The hold ends when
     the card enters Verify, returns to Inbox or leaves the board, when the agent or a human frees it, and two hours after the
     holder's last write. A holder that comes back later goes on, if nobody has taken the card.
 
@@ -370,7 +370,7 @@ The board does not store what is committed, it asks git for the last commit whos
 made only if the index and HEAD are what the window showed, otherwise 409. The project must be the root of its own
 repository.
 
-**The publication gate.** Before a commit or a push the board looks for `confidential` and `personal` cards (on the board, in
+**The check before a push.** Before a commit or a push the board looks for `confidential` and `personal` cards (on the board, in
 the archive, in the trash; for a push, in every unpushed commit) and for agent logs. If there are any, it asks GitHub (`gh`)
 who can see the repository. Public or unknown means no. For another host, declare it in the project:
 `git config kanban.visibility private`.
@@ -593,8 +593,8 @@ Milestones are results with a date: what has to be ready, and by what day. A pro
 page and not in what agents are told. All of it is changed by a human, on the tab Timeline or with the command below; an agent reads it and puts
 cards into milestones (rule 16).
 
-**Titles and reasons are internal text without personal data.** They lie in `tasks.json` and go to git with it, agents read them, and the publication gate
-(section 9) does not see them: it looks at the data class of cards. "Waiting for the contract with the bank" is enough; names and illnesses do not belong there.
+**Titles and reasons are internal text without personal data.** They lie in `tasks.json` and go to git with it, agents read them, and the check
+before a push (section 9) does not see them: it looks at the data class of cards. "Waiting for the contract with the bank" is enough; names and illnesses do not belong there.
 
 ### In the file
 
