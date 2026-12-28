@@ -39,7 +39,7 @@ export const now = () => localIso(new Date());
 
 export const CARD_ID = /^K-\d{3,}$/;
 /** Changed by the board itself along with a write, so naming them in the log says nothing about the writer. */
-const NOISE = new Set(['updated_at', 'history', 'stage', 'shelf', 'forecast', 'questions']);
+const NOISE = new Set(['updated_at', 'history', 'stage', 'shelf', 'forecast', 'questions', 'former_criteria']);
 
 export interface Write {
   readonly action: string;

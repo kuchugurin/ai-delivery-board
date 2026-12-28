@@ -111,6 +111,11 @@
           "items": { "$ref": "#/$defs/question" },
           "description": "Optional. What agents have asked the human about this card, the oldest first."
         },
+        "former_criteria": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/formerCriterion" },
+          "description": "Optional. Criteria that a human has changed or removed once the card had been accepted, the oldest first. Only the board writes it."
+        },
         "forecast": { "$ref": "#/$defs/forecast", "description": "Optional. What the work was expected to take when the card entered Build for the first time. Only the board writes it, once (§12)." },
         "created_at": { "type": "string" },
         "updated_at": { "type": "string" },
@@ -122,6 +127,16 @@
             "properties": { "at": { "type": "string" }, "from": { "$ref": "#/$defs/place" }, "to": { "$ref": "#/$defs/place" }, "word": { "type": "string", "minLength": 1, "maxLength": 500, "description": "What the human said, quoted by an agent that moved the card to Release on their word. Agents could do that until 0.10.0." }, "reason": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Why the card was sent back from Verify or from accepted work." }, "own_decisions": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "description": "What the agent decided without the human, said when it handed the card over in Verify. An empty list is its word that there was nothing." } }
           }
         }
+      }
+    },
+    "formerCriterion": {
+      "type": "object",
+      "required": ["text", "at"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "result": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Optional. What had been got on it." },
+        "at": { "type": "string", "description": "When it was changed." },
+        "by": { "type": "string", "description": "Optional. Who changed it, on a board of several people." }
       }
     },
     "question": {

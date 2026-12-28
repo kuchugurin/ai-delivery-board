@@ -24,7 +24,7 @@ import { PANEL_MAX, PANEL_MIN, PANEL_WIDTH, centred, inside, widthOf } from './g
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import type { KanbanDialog } from './KanbanProvider';
-import { Decisions, OwnDecisions, QuestionBlock } from './QuestionBlock';
+import { Decisions, FormerCriteria, OwnDecisions, QuestionBlock } from './QuestionBlock';
 import { Inline, MissingText, Points, RecordView } from './RecordView';
 import { milestoneDay } from './view';
 import styles from './Kanban.module.css';
@@ -362,6 +362,14 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
                 </td>
               </tr>
             )}
+            {card.former_criteria?.length ? (
+              <tr data-prose="">
+                <th scope="row">{t('Former criteria', 'Прежние критерии')}</th>
+                <td colSpan={3}>
+                  <FormerCriteria card={card} />
+                </td>
+              </tr>
+            ) : null}
             <tr data-pair="">
               <th scope="row">{t('Task size', 'Размер задачи')}</th>
               <td>{trackTitle(card.track)}</td>

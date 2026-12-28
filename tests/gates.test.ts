@@ -201,6 +201,38 @@ describe('acceptance is a human act', () => {
     restoreCard(b, 'K-001', NOW, HUMAN);
     expect(b.cards[0].stage).toBe('release');
   });
+
+  it('a criterion that was accepted stays on the card when a human changes or removes it', () => {
+    const accepted = [{ text: 'opens in 2 seconds', done: true, result: '1.4 s' }, { text: 'works offline', done: true }, { text: 'prints', done: true, result: 'one page' }];
+    const b = card('release', { criteria: accepted });
+    const edit = (criteria: object[], at = NOW, stage: StageId = 'release') => updateCard(b, 'K-001', { criteria, ...(stage === 'release' ? {} : { stage }) }, at, { ...HUMAN, reason: 'Too slow' }).former_criteria;
+    expect(edit([accepted[2], accepted[0], accepted[1]])).toBeUndefined(); // in another order
+    const first = [{ text: 'opens in 2 seconds', result: '1.4 s', at: NOW }];
+    expect(edit([{ text: 'opens in 5 seconds', done: true }, accepted[1], accepted[2]])).toEqual(first);
+    // The result was read before the yes as well, and a second change adds to the first.
+    const LATER = '2026-10-21T09:00:00+03:00';
+    const both = [...first, { text: 'prints', result: 'one page', at: LATER }];
+    expect(edit([{ text: 'opens in 5 seconds', done: true }, accepted[1], { ...accepted[2], result: 'two pages' }], LATER)).toEqual(both);
+    const back = [...both, { text: 'prints', result: 'two pages', at: LATER }];
+    expect(edit([{ text: 'opens in 5 seconds', done: true }, accepted[1]], LATER, 'build')).toEqual(back);
+    expect(validateBoard(b)).toEqual([]);
+  });
+
+  it('also when the card is taken back first, and then changed: a new result is not a change there', () => {
+    const b = card('verify', { criteria: [{ text: 'opens in 2 seconds', done: true, result: '1.4 s' }, { text: 'works offline', done: true }] });
+    const edit = (...criteria: (object | string)[]) => updateCard(b, 'K-001', { criteria }, NOW, HUMAN).former_criteria;
+    expect(edit({ text: 'opens in 2 seconds', done: true, result: '1.4 s' }, { text: 'works without a net', done: true })).toBeUndefined(); // nobody has accepted it yet
+    moveCard(b, 'K-001', 'release', null, NOW, HUMAN);
+    moveCard(b, 'K-001', 'build', null, NOW, { ...HUMAN, reason: 'Too slow' });
+    updateCard(b, 'K-001', { criteria: [{ text: 'opens in 2 seconds', done: true, result: '0.9 s' }, { text: 'works without a net' }] }, NOW, AGENT);
+    expect(b.cards[0]).not.toHaveProperty('former_criteria');
+    expect(edit('opens fast')).toEqual([{ text: 'opens in 2 seconds', result: '0.9 s', at: NOW }, { text: 'works without a net', at: NOW }]);
+    expect(validateBoard(b)).toEqual([]);
+  });
+
+  it('the former criteria are written by the board and by nobody else', () => {
+    for (const gate of [HUMAN, AGENT]) expect(code(() => updateCard(card('release'), 'K-001', { former_criteria: [] }, NOW, gate))).toBe('unknown_field');
+  });
 });
 
 describe('the way into Release holds for a human too', () => {

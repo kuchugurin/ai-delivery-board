@@ -112,6 +112,19 @@ export function Decisions({ card }: { readonly card: Card }) {
   );
 }
 
+/** The body of the row "Former criteria": what stood on the accepted card before somebody changed it, the newest first. */
+export function FormerCriteria({ card }: { readonly card: Card }) {
+  return (
+    <ul className={styles.pullList} data-kanban-former="">
+      {[...(card.former_criteria ?? [])].reverse().map((c, i) => (
+        <li key={i}>
+          {c.text} <span className={styles.factNote}>{[c.result, formatDate(c.at.slice(0, 10)), c.by].filter(Boolean).join(' · ')}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The body of the row "Agent decided": all of the last hand-over, since it is read before accepting; the ones before it on demand. */
 export function OwnDecisions({ card }: { readonly card: Card }) {
   const [all, setAll] = useState(false);

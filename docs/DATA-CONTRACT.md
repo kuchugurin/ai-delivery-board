@@ -112,6 +112,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `fixes` | `K-001` or `null`, optional | the card of the same board whose defect this one repairs |
 | `milestone` | `M-1` or `null`, optional | the milestone this card is a part of (section 13) |
 | `questions` | `Question[]`, up to 50, optional | what agents have asked the human about this card, the oldest first (rule 14) |
+| `former_criteria` | `{text, result?, at, by?}[]`, optional | criteria that a human has changed or removed once the card had been accepted, the oldest first (rule 6). `at` is when; `by` is who, on a board of several people. Only the board writes it |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, optional | what the work was expected to take when the card entered Build for the first time. The board writes it once; nobody sends it (section 12) |
 | `created_at`, `updated_at` | local ISO time | |
 | `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by an agent that moved the card to Release, which it could do until 0.10.0; `reason` is why the card was sent back (rule 12); `own_decisions` is what the agent decided without the human (rule 15) |
@@ -171,8 +172,10 @@ The board checks these on every write through the API. "A human" is someone sign
 
    The report goes to the database of hand-overs (section 1), not to the board file. No stage asks for files any more.
 6. **An agent tightens a card but does not loosen it.** It cannot lower the data class, choose a smaller size, change who
-   says OK or, once the card has ever been in Build, rewrite or remove a criterion. It can add criteria and check them (rule 13).
+   accepts the work or, once the card has ever been in Build, rewrite or remove a criterion. It can add criteria and check them (rule 13).
    On an accepted card an agent edits only `state`, `next`, `section`, `estimate_tokens`, `pull_requests`, `fixes` and `milestone`.
+   When a human changes or removes a criterion there, the one that was accepted stays in `former_criteria`, and the card shows it. So does one
+   that is changed or removed after the card was taken back into work.
 7. **Archive**: accepted work only, by **a human**. **Trash**: from any stage with a reason of up to 200 characters;
    accepted work goes there only by **a human**. A card returns to the end of the stage it left, under rules 1, 2 and 16. If its milestone was
    reached without it meanwhile, a card that is not accepted comes back all the same, but is in no milestone.

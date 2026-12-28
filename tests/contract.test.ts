@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020';
 import { describe, expect, it } from 'vitest';
-import { CAUSES, LIMITS, createCard, emptyBoard, moveCard, shelveCard, upgradeBoard, validateBoard } from '../src/domain/board';
+import { CAUSES, LIMITS, createCard, emptyBoard, moveCard, shelveCard, updateCard, upgradeBoard, validateBoard } from '../src/domain/board';
 import type { Board } from '../src/domain/board';
 import { TIMELINE_ACTS, changeTimeline } from '../src/domain/timeline';
 import type { TimelineChange } from '../src/domain/timeline';
@@ -26,6 +26,7 @@ describe('docs/board.schema.json', () => {
     createCard(b, { title: 'Fourth', criteria: [{ text: 'ok', done: true, result: '3 of 3' }, { text: 'fast', done: true, result: '0.2 s' }], fixes: 'K-001' }, NOW, { ...AGENT, name: 'Codex' });
     moveCard(b, 'K-004', 'verify', null, NOW, { ...AGENT, own_decisions: ['Search by name only, not by price'] });
     moveCard(b, 'K-004', 'release', null, NOW, HUMAN).history.at(-1)!.word = 'Accepted'; // as agents could leave it before 0.10.0
+    expect(updateCard(b, 'K-004', { criteria: [{ text: 'ok', done: true }] }, NOW, HUMAN).former_criteria).toEqual([{ text: 'fast', result: '0.2 s', at: NOW }]);
     const forecast = { at: NOW, basis: 'track' as const, track: 'small' as const, cards: 4, tokens: { about: 20_000_000, low: 10_000_000, high: 30_000_000 }, usd: null };
     moveCard(b, 'K-002', 'build', null, NOW, { ...HUMAN, forecast: () => forecast });
     expect(b.cards.find((c) => c.id === 'K-002')?.forecast).toEqual(forecast);
@@ -50,11 +51,14 @@ describe('docs/board.schema.json', () => {
     const broken = JSON.parse(JSON.stringify(b));
     broken.cards[0].stage = 'done';
     broken.cards[0].forecast = { at: NOW, basis: 'a guess' };
+    broken.cards[0].former_criteria = [{ text: 'fast' }];
     broken.trash.push({ ...b.cards[0], id: 'K-009', shelf: { at: NOW, from: 'inbox', reason: '' } });
     expect(validate(broken)).toBe(false);
     const paths = (validate.errors ?? []).map((e) => e.instancePath);
     expect(paths).toContain('/cards/0/stage');
     expect(paths).toContain('/cards/0/forecast/basis');
+    expect(paths).toContain('/cards/0/former_criteria/0');
+    expect(validateBoard(broken).join()).toContain('former_criteria must be a list');
     expect(paths.some((p) => p.startsWith('/trash/0/shelf'))).toBe(true);
   });
 });

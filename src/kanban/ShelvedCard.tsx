@@ -10,7 +10,7 @@ import { moneyPhrase } from './EconomicsBlock';
 import { HandOverBlock } from './HandOverBlock';
 import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
-import { Decisions, OwnDecisions } from './QuestionBlock';
+import { Decisions, FormerCriteria, OwnDecisions } from './QuestionBlock';
 import { Inline, MissingText, Points, RecordView } from './RecordView';
 import styles from './Kanban.module.css';
 
@@ -142,10 +142,15 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
               <OwnDecisions card={card} />
             </Row>
           ) : null}
+          {card.former_criteria?.length ? (
+            <Row name={t('Former criteria', 'Прежние критерии')} prose>
+              <FormerCriteria card={card} />
+            </Row>
+          ) : null}
           {card.section ? <Row name={t('Section', 'Раздел')}>{card.section}</Row> : null}
           <Row name={t('Task size', 'Размер задачи')}>{trackTitle(card.track)}</Row>
           <Row name={t('Data class', 'Класс данных')}>{dataClassTitle(card.data_class)}</Row>
-          {card.ok_owner ? <Row name={t('Who says OK', 'Владелец "ок"')}>{card.ok_owner}</Row> : null}
+          {card.ok_owner ? <Row name={t('Who accepts', 'Кто принимает')}>{card.ok_owner}</Row> : null}
           {spend && totalTokens(spend.tokens) > 0 ? (
             <Row name={t('Spent', 'Потрачено')}>
               {formatTokens(totalTokens(spend.tokens))} {t('tokens', 'токенов')} · {moneyPhrase(spend)}

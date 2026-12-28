@@ -147,6 +147,17 @@ export interface Criterion {
   checked_by?: string | null;
 }
 
+/** A criterion of an accepted card as it was before a human changed or removed it. */
+export interface FormerCriterion {
+  text: string;
+  /** What had been got on it. */
+  result?: string;
+  /** When it was changed. */
+  at: string;
+  /** Who changed it, on a board that several people work on. */
+  by?: string;
+}
+
 /** Where a card was or went: a stage or a place off the board. */
 export type Place = StageId | ShelfId;
 
@@ -235,6 +246,11 @@ export interface Card {
   milestone?: string | null;
   /** What agents have asked the human about this card, the oldest first. Optional. */
   questions?: Question[];
+  /**
+   * Criteria of the accepted card that a human has changed or removed, the oldest first: what was accepted does not become something else without a
+   * trace. Only the board writes it (see updateCard). Optional.
+   */
+  former_criteria?: FormerCriterion[];
   /** What the work was expected to take when it started. Only the board writes it, once (see firstForecast). */
   forecast?: SavedForecast;
   created_at: string;
@@ -578,6 +594,8 @@ const isQuestion = (x: unknown): boolean => {
   return typeof x.closed_at === 'string' && (answered || (typeof x.withdrawn === 'string' && x.answer === undefined && x.answered_by === undefined));
 };
 
+const isFormer = (x: unknown): boolean => isObj(x) && [x.text, x.at].every((v) => typeof v === 'string') && [x.result, x.by].every((v) => v === undefined || typeof v === 'string');
+
 const isRecordRef = (x: unknown): boolean => isObj(x) && x.in === 'board.db' && typeof x.sha256 === 'string' && /^[0-9a-f]{64}$/.test(x.sha256) && isInt(x.chars) && x.chars >= 1;
 
 const isMove = (x: unknown): boolean =>
@@ -621,6 +639,9 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   }
   if (c.questions !== undefined && !(Array.isArray(c.questions) && c.questions.every(isQuestion) && new Set(c.questions.map((q) => q.id)).size === c.questions.length)) {
     p.push(`${at}.questions must be a list of {id, text, options, at, asked_by} with optional advice; a closed one has closed_at and either answer with answered_by, or withdrawn`);
+  }
+  if (c.former_criteria !== undefined && !(Array.isArray(c.former_criteria) && c.former_criteria.every(isFormer))) {
+    p.push(`${at}.former_criteria must be a list of {text, at} with optional strings result and by, as the board wrote it, or absent`);
   }
   if (c.forecast !== undefined && !isForecast(c.forecast)) {
     p.push(`${at}.forecast must be {at, basis, track, cards, tokens, usd} as the board wrote it, or absent`);
@@ -1387,6 +1408,16 @@ export function importCards(board: Board, list: unknown, now: string, gate: Gate
   return made;
 }
 
+/**
+ * What an edit takes away from the criteria of a card that was ever accepted: everything that is not there any more in the same words. While it stands
+ * accepted, with the same result as well; back in work, a new result is what everybody waits for.
+ */
+function formerOf(card: Card, is: readonly Criterion[], at: string): FormerCriterion[] {
+  const accepted = isAccepted(card.stage);
+  if (!accepted && acceptancesOf(card).length === 0) return [];
+  return card.criteria.filter((c) => !is.some((x) => x.text === c.text && (!accepted || x.result === c.result))).map(({ text, result }) => ({ text, ...(result === undefined ? {} : { result }), at }));
+}
+
 export function updateCard(board: Board, id: string, patch: unknown, now: string, gate: Gate = AGENT_GATE): Card {
   const card = findCard(board, id);
   const { stage = card.stage, source, criteria, ...rest } = cleanFields(patch, true);
@@ -1415,7 +1446,9 @@ export function updateCard(board: Board, id: string, patch: unknown, now: string
   const from = card.stage;
   const why = returnReason(from, stage, gate);
   const own = handOver(candidate, from, stage, gate);
+  const former = formerOf(card, candidate.criteria, now);
   Object.assign(card, fields, { updated_at: now });
+  if (former.length > 0) card.former_criteria = [...(card.former_criteria ?? []), ...former];
   if (stage !== from) {
     firstForecast(board, card, stage, gate);
     place(board, card, stage, null);
