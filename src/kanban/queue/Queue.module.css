@@ -1,0 +1,360 @@
+/* The page "Waiting for you": the list on the left, the decision on the right, and between them one line. Sizes are those of the list of cards; the colours
+   are tokens. */
+@layer components {
+  .page {
+    display: grid;
+    grid-template-columns: minmax(22rem, 5fr) minmax(0, 7fr);
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: hidden;
+    background: var(--semantic-color-surface);
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-300);
+  }
+
+  .list {
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--space-300) var(--space-150) var(--space-400);
+    outline: none;
+  }
+
+  .listHead {
+    display: flex;
+    align-items: center;
+    gap: var(--space-100);
+    min-block-size: 2rem;
+    padding-inline: var(--space-150);
+  }
+
+  .listHead h1 {
+    flex: 1 1 auto;
+    margin: 0;
+    font-size: var(--font-size-600);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--font-line-height-snug);
+  }
+
+  .listHead h1 span,
+  .group span {
+    margin-inline-start: var(--space-50);
+    color: var(--semantic-color-text-secondary);
+    font-weight: var(--font-weight-regular);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .group {
+    margin: var(--space-300) 0 var(--space-75);
+    padding-inline: var(--space-150);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .list ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .line {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr) 6.5rem 8rem;
+    align-items: center;
+    gap: var(--space-150);
+    inline-size: 100%;
+    min-block-size: 2.75rem;
+    padding: var(--space-50) var(--space-150);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .line[data-many] {
+    grid-template-columns: 1.375rem 6.25rem minmax(0, 1fr) 6.5rem 8rem;
+  }
+
+  .line:hover {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .line[aria-current] {
+    background: var(--semantic-color-surface-pressed);
+  }
+
+  .line[aria-current] .lineTitle {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .line:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .lineOf,
+  .lineAgent {
+    overflow: hidden;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lineTitle {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .lineWord {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .lineWord[data-tone] {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .lineWord[data-tone='ready'] {
+    color: var(--semantic-color-status-success-fg);
+  }
+
+  .lineWord[data-tone='unmet'] {
+    color: var(--semantic-color-status-critical-fg);
+  }
+
+  .lineWord:is([data-tone='question'], [data-tone='check'], [data-tone='code'], [data-tone='milestone'], [data-tone='tell']) {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .over .lineTitle {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  /* ---- the decision */
+  /* What is read, its heading and the buttons under it share one measure: a line does not get longer than it is easy to read. */
+  .pane {
+    --measure: 60rem;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+    border-inline-start: var(--border-width-hair) solid var(--semantic-color-border-default);
+  }
+
+  .paneHead {
+    display: flex;
+    align-items: center;
+    gap: var(--space-100);
+    flex: none;
+    box-sizing: border-box;
+    max-inline-size: calc(var(--measure) + 2 * var(--space-400));
+    min-block-size: 2rem;
+    padding: var(--space-200) var(--space-400) var(--space-50);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .paneOf {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .paneId {
+    flex: 1 1 auto;
+  }
+
+  .paneSince,
+  .paneId {
+    white-space: nowrap;
+  }
+
+  /* It is also what hidden inputs and words for a screen reader are placed in: placed in the page, they would let the focus scroll it. */
+  .paneBody {
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: hidden auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-200);
+    padding: 0 var(--space-400) var(--space-300);
+    outline: none;
+  }
+
+  .paneBody > *,
+  .paneFoot > * {
+    max-inline-size: var(--measure);
+  }
+
+  /* The answer stands where it stood for the line before: they are given one after another. */
+  .paneFoot > div {
+    justify-content: flex-end;
+  }
+
+  /* The same card as in its window, and here it is the page itself. */
+  .paneBody h2 {
+    font-size: var(--font-size-600);
+    outline: none;
+  }
+
+  /* Always in sight: it takes no more height than it needs. */
+  .paneFoot {
+    flex: none;
+    padding: var(--space-150) var(--space-400);
+    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-default);
+  }
+
+  /* On this page a decision is the main thing to do, one after another. */
+  .paneFoot [data-ctb='button']:not([data-variant='quiet']) {
+    block-size: 2.75rem;
+    padding-inline: var(--space-200);
+    font-size: var(--font-size-300);
+  }
+
+  .said {
+    margin: 0;
+    color: var(--semantic-color-text-secondary);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .about {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-200);
+    margin: 0;
+    font-size: var(--font-size-300);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .about span {
+    flex: none;
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .nothing {
+    display: grid;
+    place-items: center;
+    min-block-size: 12rem;
+    border-inline-start: var(--border-width-hair) solid var(--semantic-color-border-default);
+  }
+
+  .trouble {
+    margin: var(--space-150) var(--space-150) 0;
+    color: var(--semantic-color-status-critical-fg);
+    font-size: var(--font-size-200);
+  }
+
+  /* ---- a narrow window: one list, and a line of it opens over the whole screen. The same width as NARROW in Queue.tsx. */
+  @media (max-width: 56rem) {
+    .paneHead {
+      max-inline-size: none;
+    }
+
+    .page {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .list,
+    .pane,
+    .nothing {
+      flex: 1 1 auto;
+      border: 0;
+    }
+
+    .list {
+      padding-inline: var(--space-50);
+    }
+
+    .line,
+    .line[data-many] {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 var(--space-150);
+      min-block-size: 4rem;
+    }
+
+    .line[data-many] {
+      grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+    }
+
+    /* The title, and under it, small, whose it is. */
+    .line > :first-child:not(.lineOf) {
+      grid-row: span 2;
+    }
+
+    .lineTitle {
+      grid-row: 1;
+      align-self: end;
+    }
+
+    .line[data-many] .lineTitle,
+    .line[data-many] .lineOf {
+      grid-column: 2;
+    }
+
+    .lineOf {
+      grid-row: 2;
+      align-self: start;
+      font-size: var(--font-size-100);
+    }
+
+    .lineAgent {
+      display: none;
+    }
+
+    .lineWord {
+      grid-row: 1 / span 2;
+      grid-column: -2;
+    }
+
+    .paneHead {
+      padding: var(--space-100) var(--space-200);
+      border-block-end: var(--border-width-hair) solid var(--semantic-color-border-default);
+      background: var(--semantic-color-canvas);
+    }
+
+    .paneBody {
+      padding: var(--space-200) var(--space-200) var(--space-300);
+    }
+
+    .paneFoot {
+      padding: var(--space-150) var(--space-200);
+    }
+
+    .paneFoot [data-ctb='button']:not([data-variant='quiet']) {
+      flex: 1 1 0;
+      block-size: 3.75rem;
+    }
+
+    /* For a thumb: a small button keeps its look and takes the presses around it too, and the answers of a question stand apart. */
+    :is(.listHead, .paneHead) [data-ctb='icon-button'],
+    .paneFoot [data-variant='quiet'] {
+      position: relative;
+    }
+
+    :is(.listHead, .paneHead) [data-ctb='icon-button']::after,
+    .paneFoot [data-variant='quiet']::after {
+      content: '';
+      position: absolute;
+      inset: calc(-1 * var(--space-100));
+    }
+
+    .paneBody [data-ctb='radio-group'] label {
+      padding-block: var(--space-150);
+    }
+  }
+}

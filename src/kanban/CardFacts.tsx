@@ -1,7 +1,6 @@
 // The facts of a card in one table under what a decision is made by: where the work is and what comes next, then the short facts in pairs, then its links.
 // A row stands here only when there is something in it. What the work cost by agents and kinds of tokens unfolds under the table.
 import { useState } from 'react';
-import type { ReactNode } from 'react';
 import { CtbButton, CtbIcon, CtbSelect } from '../design-system';
 import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedAt, acceptedOnWord, decisionsOf, hasCriteria, milestoneOf } from '../domain/board';
 import type { Board, Card, StageId } from '../domain/board';
@@ -18,58 +17,13 @@ import type { OperationResult } from './KanbanProvider';
 import { ago, holderName, pullTrouble, pullWords } from './pulls';
 import { Decisions, FormerCriteria } from './QuestionBlock';
 import { Inline, Points } from './RecordView';
+import { Pairs, Sheet, Wide } from './Sheet';
 import { deciderOf, isOutdated } from './story';
 import type { Story } from './story';
 import { milestoneDay } from './view';
 import styles from './Kanban.module.css';
 
-interface Fact {
-  readonly name: string;
-  readonly value: ReactNode;
-  readonly tone?: 'warning';
-}
-
 const none = <span className={styles.factNote}>-</span>;
-
-/** Short facts, two in a row. One that is not there leaves no hole: the next takes its place. */
-function Pairs({ facts }: { readonly facts: readonly (Fact | null)[] }) {
-  const all = facts.filter((f) => f !== null);
-  const rows = Array.from({ length: Math.ceil(all.length / 2) }, (_, i) => all.slice(2 * i, 2 * i + 2));
-  return rows.map((row) => (
-    <tr key={row[0]?.name} data-pair="">
-      {row.map((f) => [
-        <th key={f.name} scope="row">
-          {f.name}
-        </th>,
-        <td key={`${f.name}:`} colSpan={row.length === 1 ? 3 : undefined} data-tone={f.tone}>
-          {f.value}
-        </td>,
-      ])}
-    </tr>
-  ));
-}
-
-/** A fact that needs the whole width. */
-function Wide({ name, prose, mark, children }: { readonly name: string; readonly prose?: boolean; readonly mark?: string; readonly children: ReactNode }) {
-  return (
-    <tr data-prose={prose ? '' : undefined} {...(mark ? { [`data-kanban-${mark}`]: '' } : {})}>
-      <th scope="row">{name}</th>
-      <td colSpan={3}>{children}</td>
-    </tr>
-  );
-}
-
-export const Sheet = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
-  <table className={`${styles.grid} ${styles.sheet}`} aria-label={label}>
-    <colgroup>
-      <col className={styles.sheetLabel} />
-      <col className={styles.sheetFirst} />
-      <col className={styles.sheetLabel} />
-      <col />
-    </colgroup>
-    <tbody>{children}</tbody>
-  </table>
-);
 
 interface CardFactsProps {
   readonly card: Card;
@@ -78,10 +32,12 @@ interface CardFactsProps {
   readonly story: Story | null;
   /** Who did the work and who checked it, where nothing else in the window says so. */
   readonly work: string | null;
+  /** The block about the new code has said already who accepted the card and when. */
+  readonly again: boolean;
   readonly onAnswer: (r: OperationResult) => void;
 }
 
-export function CardFacts({ card, board, meta, story, work, onAnswer }: CardFactsProps) {
+export function CardFacts({ card, board, meta, story, work, again, onAnswer }: CardFactsProps) {
   const { moveCard, freeCard, openDialog, openTimeline, claims, pulls, saving, economics, economicsError, can } = useKanban();
   const [costsOpen, setCostsOpen] = useState(false);
   const mine = mayChange(can, card);
@@ -179,7 +135,9 @@ export function CardFacts({ card, board, meta, story, work, onAnswer }: CardFact
             { name: t('Section', 'Раздел'), value: card.section || none },
             can.costs ? (costs?.expected ?? null) : null,
             { name: t('Date', 'Дата'), value: formatDate(card.date) },
-            when !== null && decider !== null
+            again
+              ? null
+              : when !== null && decider !== null
               ? { name: t('Accepted by', 'Кто принял'), value: `${decider} · ${formatDate(when.slice(0, 10))}` }
               : { name: t('Who accepts', 'Кто принимает'), value: card.ok_owner || none },
             hasCriteria(card) && mine && !accepted ? { name: t('Who checks', 'Кто проверяет'), value: <span className={styles.stagePick}><CheckerPick card={card} onAnswer={onAnswer} /></span> } : null,

@@ -110,20 +110,34 @@ describe('what the person knows of the open card', () => {
   it('is what they opened, not what has come since', () => {
     const { board, id, card, write } = world();
     const known = new Known();
-    known.open(id, reread(board));
+    known.open([id], reread(board));
     write({ state: 'rewritten' });
-    known.open(id, reread(board));
+    known.open([id], reread(board));
     expect(newsFor(known.seen(card()) as Card, board)?.words).toContain(': State. ');
     // Closed and opened again, it is read as it is now.
-    known.open(null, board);
-    known.open(id, reread(board));
+    known.open([], board);
+    known.open([id], reread(board));
     expect(newsFor(known.seen(card()) as Card, board)).toBeNull();
+  });
+
+  it('is known of each of two open cards, and the one that was opened over the other takes nothing from it', () => {
+    const { board, id, other, card, write } = world();
+    const known = new Known();
+    known.open([id], reread(board));
+    known.open([id, other], reread(board));
+    write({ state: 'rewritten' });
+    known.open([id], reread(board));
+    expect(newsFor(known.seen(card()) as Card, board)?.words).toContain(': State. ');
+    // Of the other one nothing is kept: it is read anew when it is opened again.
+    known.open([id, other], reread(board));
+    const beside = board.cards.find((c) => c.id === other) as Card;
+    expect(newsFor(known.seen(beside) as Card, board)).toBeNull();
   });
 
   it('is told once', () => {
     const { board, id, card, write } = world();
     const known = new Known();
-    known.open(id, reread(board));
+    known.open([id], reread(board));
     write({ state: 'rewritten' });
     expect(known.tell(known.seen(card()) as Card, board)).not.toBeNull();
     expect(known.tell(known.seen(card()) as Card, board)).toBeNull();
@@ -132,7 +146,7 @@ describe('what the person knows of the open card', () => {
   it('holds what they have written themselves, and that hides nothing of the others', () => {
     const { board, id, card, write } = world();
     const known = new Known();
-    known.open(id, reread(board));
+    known.open([id], reread(board));
     write({ title: 'Cart and total' });
     known.wrote(id, ['title'], board);
     expect(newsFor(known.seen(card()) as Card, board)).toBeNull();
@@ -145,7 +159,7 @@ describe('what the person knows of the open card', () => {
   it('matters for work that is accepted or sent back; another card, or one not handed over yet, is taken as it stands on the screen', () => {
     const { board, id, other, card, write } = world();
     const known = new Known();
-    known.open(id, reread(board));
+    known.open([id], reread(board));
     const beside = board.cards.find((c) => c.id === other);
     expect(known.seen(beside)).toBe(beside);
     known.wrote(other, ['title'], board);

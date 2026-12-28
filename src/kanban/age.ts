@@ -1,11 +1,11 @@
 // How long a card has been in its stage.
 import type { Card } from '../domain/board';
+import { inStageSince as sinceOf } from '../domain/waiting';
 import { count, t } from '../i18n';
 
-const DAY = 86_400_000;
+export { sinceOf };
 
-/** Since the last move into the stage, or since the card was created. */
-export const sinceOf = (card: Card): string => [...card.history].reverse().find((h) => h.to === card.stage)?.at ?? card.created_at;
+const DAY = 86_400_000;
 
 export const daysInStage = (card: Card): number => Math.max(0, Math.floor((Date.now() - Date.parse(sinceOf(card))) / DAY));
 

@@ -8,9 +8,11 @@ import { ACCEPTED_STAGES } from '../domain/board';
 import type { Board, Card } from '../domain/board';
 import { returnsOf } from '../domain/insights';
 import { checkPartOf, saysHow } from '../domain/record';
+import { backIn } from '../domain/waiting';
 import type { BoardMeta, GitView } from '../api/client';
 import { t } from '../i18n';
-import { CardFacts, Sheet } from './CardFacts';
+import { CardFacts } from './CardFacts';
+import { ChangedCode } from './ChangedCode';
 import { CommitBlock } from './CommitBlock';
 import { CriteriaBlock } from './CriteriaBlock';
 import { waitsForDecision } from './DecisionBar';
@@ -20,10 +22,13 @@ import { formatDate } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import type { OperationResult } from './KanbanProvider';
 import { QuestionBlock } from './QuestionBlock';
+import type { Answered } from './QuestionBlock';
 import { MissingText, Points, RecordBlocks } from './RecordView';
 import { ReturnedBlock } from './ReturnedBlock';
-import { backIn, deciderOf, unheardOf } from './story';
+import { Sheet } from './Sheet';
+import { deciderOf, unheardOf } from './story';
 import type { Story } from './story';
+import { changedOf } from './waiting';
 import { whoDid } from './whoDid';
 import styles from './Kanban.module.css';
 
@@ -100,9 +105,11 @@ export interface CardViewProps {
   readonly news: boolean;
   /** What an action has answered. A refusal is said at the bottom of the window, where it is seen wherever the card is scrolled to. */
   readonly onAnswer: (r: OperationResult) => void;
+  /** A question of the agent has been answered, with the words for its chat; `told`: they have been copied. */
+  readonly onAnswered?: (what: Answered) => void;
 }
 
-export function CardView({ card, board, meta, git, story, trashing, onTrashClose, news, onAnswer }: CardViewProps) {
+export function CardView({ card, board, meta, git, story, trashing, onTrashClose, news, onAnswer, onAnswered }: CardViewProps) {
   const { shelveCard, claims, pulls, saving, tenant, can } = useKanban();
   const [reason, setReason] = useState('');
   const accepted = ACCEPTED_STAGES.includes(card.stage);
@@ -114,6 +121,11 @@ export function CardView({ card, board, meta, git, story, trashing, onTrashClose
   const spoken = accepted || card.stage === 'verify';
   // While the first agent is still at it, nobody has done or checked anything yet.
   const handedOver = card.history.some((m) => m.to === 'verify');
+  // Other code has come since the acceptance: everything that was checked and said is about the former one.
+  const changed = changedOf(card, pulls);
+  const again = changed.length > 0;
+  const did = handedOver ? whoDid(card, authors, can.folder) : null;
+  const work = again ? did && `${did} · ${t('the former code', 'прежний код')}` : waitsForDecision(card, can, pulls) ? null : did;
   const lines = spoken ? ([[t('State', 'Состояние'), card.state], [t('Next', 'Что дальше'), card.next]] as const).filter(([, text]) => text !== '') : [];
 
   return (
@@ -138,13 +150,14 @@ export function CardView({ card, board, meta, git, story, trashing, onTrashClose
           </div>
         </form>
       ) : null}
-      <QuestionBlock card={card} onAnswer={onAnswer} />
+      <QuestionBlock card={card} onAnswer={onAnswer} onAnswered={onAnswered} />
       {back === null ? null : <ReturnedBlock key={back.at} card={card} project={tenant} reason={back.reason} story={story} />}
+      {again ? <ChangedCode card={card} changed={changed} story={story} /> : null}
       <HowToCheck card={card} />
-      <CriteriaBlock card={card} authors={authors} onAnswer={onAnswer} />
+      <CriteriaBlock card={card} authors={authors} former={again} onAnswer={onAnswer} />
       <Returns card={card} story={story} told={back !== null} />
-      <HandOverBlock card={card} story={story} />
-      <CardFacts card={card} board={board} meta={meta} story={story} work={waitsForDecision(card, can, pulls) || !handedOver ? null : whoDid(card, authors, can.folder)} onAnswer={onAnswer} />
+      <HandOverBlock card={card} story={story} former={again} />
+      <CardFacts card={card} board={board} meta={meta} story={story} work={work} again={again} onAnswer={onAnswer} />
       {accepted && git && can.folder ? <CommitBlock id={card.id} commit={git.cards[card.id] ?? { kind: 'none', reason: t('git was not read.', 'git не прочитан.') }} /> : null}
       {rest.length > 0 || lines.length > 0 ? (
         <Description open={!spoken || news || (card.stage === 'verify' && !saysHow(parts))}>

@@ -71,7 +71,8 @@ function captionOf(told: Told, list: readonly HandOver[], modelName: (id: string
   return [formatDate(told.at.slice(0, 10)), who, end === null || by === null ? end : `${end}: ${by}`].filter(Boolean).join(' · ');
 }
 
-export function HandOverBlock({ card, story }: { readonly card: Card; readonly story: Story | null }) {
+/** `former`: there is other code now than the one the report speaks of, so it says when it was written. */
+export function HandOverBlock({ card, story, former = false }: { readonly card: Card; readonly story: Story | null; readonly former?: boolean }) {
   const { economics } = useKanban();
   const [all, setAll] = useState(false);
   const list = story?.list ?? [];
@@ -86,6 +87,7 @@ export function HandOverBlock({ card, story }: { readonly card: Card; readonly s
     <section className={styles.viewSection} aria-label={t("Agent's report", 'Отчёт агента')} data-kanban-hand-over="">
       <h3 className={`${styles.recordHead} ${styles.headRow}`}>
         <span className={styles.recordHeadMain}>{t("Agent's report", 'Отчёт агента')}</span>
+        {former && last !== undefined ? <span className={styles.factNote}>{formatDate(last.at.slice(0, 10))}</span> : null}
         {!all && older.length > 0 ? (
           <CtbButton variant="quiet" size="sm" className={styles.more} onPress={() => setAll(true)}>
             {t(`${older.length} from earlier`, `Ещё ${older.length}, раньше`)}

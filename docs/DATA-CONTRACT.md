@@ -282,7 +282,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `POST …/cards/<id>/questions` | `{question, options, advice?}` | 201 `{…, card}`; agents only (rule 14) |
 | `POST …/cards/<id>/questions/<n>/answer` | `{answer}` | `{…, card}`; from an agent it is a quote |
 | `POST …/cards/<id>/questions/<n>/withdraw` | `{reason}` | `{…, card}`; agents only |
-| `GET …/cards/<id>/hand-overs` | | `{hand_overs, authors, since_return}`: every hand-over of the card, the newest first; the agents that did the work, by the activity log (section 11), every name once, an empty one for an agent that gave none, and without those that only checked the work or put the card in order: a checker is among them once it marks a criterion in Build as one that holds; what was written since the work came back the last time: `{at, until, heard, fields}`, `at` the time of that return in this log and `until` that of the last line, `heard` when an agent did any of it, `fields` the names of what was written, and `null` when the log has no return. A return on the card that is later than `at`, or a card changed later than `until`: that was done on another computer, and this log knows nothing of it |
+| `GET …/cards/<id>/hand-overs` | | `{hand_overs, authors, since_return}`: every hand-over of the card, the newest first; the agents that did the work, by the activity log (section 11), every name once, an empty one for an agent that gave none, and without those that only checked the work or put the card in order: a checker is among them once it marks a criterion in Build as one that holds; what was written since the work came back the last time: `{at, until, heard, fields}`, `at` the time of that return in this log and `until` that of the last line, `heard` when an agent did any of it, `fields` the names of what was written, and `null` when the log has no return. A return on the card that is later than `at`, or a card changed later than `until`: that was done on another computer, and this log knows nothing of it. |
 | `GET /api/tenants/<project>/hand-overs?q=<words>` | | `{cards}`: numbers of the cards whose hand-over has all these words |
 | `POST …/cards/<id>/claim` | `{take_over?}` | `{claim, claims}`: hold the card; agents only |
 | `DELETE …/cards/<id>/claim` | | free the card: its holder, or a human |
@@ -390,8 +390,8 @@ last, at most once a minute and only while somebody looks. A fork that has no pu
 those sent from the fork count. If GitHub does not answer, the last known state stays, with the reason and its age.
 
 - A server that keeps track of commits (not the board in a folder) adds fields to a pull request: `sha`, its last commit, and
-  `changed: true`, when the card is accepted and this code is not; `base`, when it does not go into the main branch, and `look`, the page
-  with this very code. Then the page sends what it has shown, `seen: {"5": "<sha>"}` or `"<sha>><base>"`, with every acceptance, and `POST …/cards/:id/code` accepts code that came after it. The report gets `guard`: `on`, when GitHub merges nothing
+  `changed: true`, when the card is accepted and this code is not; `base`, when it does not go into the main branch, `look`, the page
+  with this very code, and `changes`, with `changed`: what is new in it since the acceptance, or all of it when nothing of this pull request was accepted. Then the page sends what it has shown, `seen: {"5": "<sha>"}` or `"<sha>><base>"`, with every acceptance, and `POST …/cards/:id/code` accepts code that came after it. The report gets `guard`: `on`, when GitHub merges nothing
   into the main branch without the check of the board, `told`, when the check only informs, `none` without a repository, `lost` without access to it.
 - One opened from a fork is not found by itself: in a public repository anyone can put your card id into a title. Its number
   has to be written on the card.

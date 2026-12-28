@@ -1,5 +1,5 @@
-// A card on its way back from Verify or from accepted work: one line about what has to be redone. The window opens for every way
-// to move a card (dragging, the menu, the stage in the card window); the form of a card asks in the form itself.
+// A card on its way back from Verify or from accepted work: one line about what has to be redone. The window opens when a card is moved (dragged, from the
+// menu, by its stage). The button "Send back" asks in its own place (DecisionBar), and the form of a card in the form itself.
 import { useState } from 'react';
 import { CtbButton, CtbDialog, CtbTextField } from '../design-system';
 import { stageTitle } from '../domain/board';
@@ -61,5 +61,5 @@ function Ask({ card, to }: Pick<Returning, 'card' | 'to'>) {
 
 export function ReturnDialog() {
   const { returning } = useKanban();
-  return returning === null ? null : <Ask key={returning.card.id} card={returning.card} to={returning.to} />;
+  return returning === null || returning.here ? null : <Ask key={returning.card.id} card={returning.card} to={returning.to} />;
 }

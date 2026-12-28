@@ -1,8 +1,9 @@
 // What has happened to a card, for its window: the reports of its hand-overs, who decided about them, and whether the agent knows that the work came back.
 import { useEffect, useState } from 'react';
-import { isAccepted, isReturn, ownDecisionsOf, placeTitle } from '../domain/board';
-import type { Board, Card, StageId, StageMove } from '../domain/board';
+import { ownDecisionsOf, placeTitle } from '../domain/board';
+import type { Board, Card, StageMove } from '../domain/board';
 import { checkAddressesOf } from '../domain/record';
+import { backIn, sameTime } from '../domain/waiting';
 import { api } from '../api/client';
 import type { HandOver, SinceReturn } from '../api/client';
 import { t } from '../i18n';
@@ -41,8 +42,6 @@ export function useStory(tenant: string, card: Pick<Card, 'id' | 'updated_at'> |
   return read?.of === of ? read.story : null;
 }
 
-const same = (a: string | null | undefined, b: string | null | undefined): boolean => Boolean(a && b) && Date.parse(a as string) === Date.parse(b as string);
-
 /** One hand-over. `own`: what the agent decided by itself, an empty list if it said that there was nothing; `null`: it was not asked. */
 export interface Told {
   readonly at: string;
@@ -57,9 +56,9 @@ export interface Told {
 export function toldOf(card: Pick<Card, 'history'>, list: readonly HandOver[]): Told[] {
   const own = ownDecisionsOf(card);
   // Work of that time got its line in the database when it was sent back or accepted: another moment, the same words.
-  const kept = (o: (typeof own)[number]) => list.some((h) => same(h.at, o.at) || (o.list.length > 0 && JSON.stringify(h.own_decisions) === JSON.stringify(o.list)));
+  const kept = (o: (typeof own)[number]) => list.some((h) => sameTime(h.at, o.at) || (o.list.length > 0 && JSON.stringify(h.own_decisions) === JSON.stringify(o.list)));
   return [
-    ...list.map((h): Told => ({ at: h.at, own: h.own_decisions.length > 0 ? h.own_decisions : (own.find((o) => same(h.at, o.at))?.list ?? null), said: h })),
+    ...list.map((h): Told => ({ at: h.at, own: h.own_decisions.length > 0 ? h.own_decisions : (own.find((o) => sameTime(h.at, o.at))?.list ?? null), said: h })),
     ...own.filter((o) => !kept(o)).map((o): Told => ({ at: o.at, own: o.list, said: null })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
@@ -74,16 +73,11 @@ export const personName = (p: Person): string => (p.person === undefined || p.yo
 
 /** Who took this decision; `null` where one person works, because there it goes without saying, and where nobody knows. */
 export function deciderOf(list: readonly HandOver[], at: string): string | null {
-  const by = list.find((h) => same(h.outcome_at, at))?.decided_by;
+  const by = list.find((h) => sameTime(h.outcome_at, at))?.decided_by;
   if (by === undefined) return null;
   return by.agent === null ? personName(by) : agentName(by.agent);
 }
 
-/** The work came back, and it has not been handed over again, wherever the card has been moved since. */
-export function backIn(card: Pick<Card, 'history'>): StageMove | null {
-  const last = [...card.history].reverse().find((m) => m.to === 'verify' || isAccepted(m.to as StageId) || isReturn(m.from, m.to));
-  return last !== undefined && isReturn(last.from, last.to) ? last : null;
-}
 /**
  * What the log says since this very return. It may not have it: the return was made on another computer, or the log was read before it. It may also end before
  * the card does: an agent has answered on another computer. The time in the log is of the same moment or a little later than that on the card.
@@ -104,7 +98,7 @@ const untouched = (card: Pick<Card, 'updated_at'>, back: StageMove): boolean => 
 export function unheardOf(board: Pick<Board, 'journal'>, card: Pick<Card, 'id' | 'history' | 'updated_at'>, held: boolean, story: Story | null): StageMove | null {
   const back = backIn(card);
   if (back === null || held) return null;
-  if (!board.journal.some((j) => j.kind === 'move' && j.card === card.id && j.to === back.to && same(j.at, back.at))) return null;
+  if (!board.journal.some((j) => j.kind === 'move' && j.card === card.id && j.to === back.to && sameTime(j.at, back.at))) return null;
   const heard = sinceOf(story, card, back)?.heard ?? !untouched(card, back);
   return heard ? null : back;
 }
@@ -129,6 +123,11 @@ export const checkWords = (project: string, id: string): string =>
 
 /** What the human has typed, ended as they ended it. */
 const sentence = (said: string): string => (/[.!?]$/.test(said) ? said : `${said}.`);
+
+/** For the chat of the agent whose question has been answered. The question itself it has asked and knows. */
+export const answerWords = (project: string, id: string, answer: string): string =>
+  t(`The answer on card ${id}, project "${project}": ${sentence(answer.trim())} Read the card and go on.`, `Ответ по карточке ${id}, проект "${project}": ${sentence(answer.trim())} Прочитай карточку и продолжай.`);
+
 /** Where a card stands when an agent goes on with it. */
 const GOES_ON: readonly string[] = ['plan', 'build'];
 
@@ -141,15 +140,18 @@ export function backWords(project: string, card: Pick<Card, 'id' | 'stage'>, rea
     : t(`Card ${card.id} is back in ${placeTitle(card.stage)}, project "${project}".`, `Карточка ${card.id} вернулась в ${placeTitle(card.stage)}, проект "${project}".`) + why('Why', 'Почему') + t(' Read the card.', ' Прочитай карточку.');
 }
 
+/** Who has to tell the agent: it hears its own person. `person`: somebody else, by their name, or `null` when nobody knows who; left out, the reader. */
+export function hears(name: string | null | undefined, person?: string | null): string {
+  const agent = name ? agentName(name) : t('The agent', 'Агент');
+  if (person === undefined) return t(`${agent} will know it when you say so in the chat.`, `${agent} узнает об этом, когда вы напишете ему в чат.`);
+  return person === null ? t(`${agent} will know it when it is told in the chat.`, `${agent} узнает об этом, когда ему напишут в чат.`) : t(`${agent} will know it when ${person} says so in the chat.`, `${agent} узнает об этом, когда ${person} напишет ему в чат.`);
+}
 /**
- * Whom the human tells, and whether it is for them to tell: an agent hears its own person. `alone`: one person works on this board. On another one nobody is
- * named until the answer is here, and whoever has moved the card by hand is not the person of the agent that did the work.
+ * The same about the agent that handed this card over. `alone`: one person works on this board. On another one nobody is named until the answer is here,
+ * and whoever has moved the card by hand is not the person of the agent that did the work.
  */
 export function hearsOf(story: Story | null, alone: boolean): string {
   const last = story?.list[0];
-  const name = last?.agent ?? (story?.authors.length === 1 ? story.authors[0] : undefined);
-  const agent = name ? agentName(name) : t('The agent', 'Агент');
   const by = last !== undefined && last.agent !== null ? last.handed_by : undefined;
-  if (alone || by?.yours) return t(`${agent} will know it when you say so in the chat.`, `${agent} узнает об этом, когда вы напишете ему в чат.`);
-  return !by?.person ? t(`${agent} will know it when it is told in the chat.`, `${agent} узнает об этом, когда ему напишут в чат.`) : t(`${agent} will know it when ${by.person} says so in the chat.`, `${agent} узнает об этом, когда ${by.person} напишет ему в чат.`);
+  return hears(last?.agent ?? (story?.authors.length === 1 ? story.authors[0] : undefined), alone || by?.yours ? undefined : (by?.person ?? null));
 }

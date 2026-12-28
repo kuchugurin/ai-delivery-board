@@ -26,6 +26,8 @@ export interface BoardPayload {
   readonly git: GitView;
   /** Cards an agent is working on right now. */
   readonly claims: Readonly<Record<string, Held>>;
+  /** The card this write was about. */
+  readonly card?: Card;
   /** What git did, for a commit or a push. */
   readonly said?: string;
   /** The time zone the server counts days in; without it, that of this computer. */

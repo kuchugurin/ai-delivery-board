@@ -16,6 +16,7 @@ import type { KanbanTab } from './KanbanProvider';
 import { KanbanRegister } from './KanbanRegister';
 import { Notice } from './Notice';
 import { PushDialog } from './PushDialog';
+import { QueueHere } from './queue/QueueHere';
 import { ReturnDialog } from './ReturnDialog';
 import { ShelfDialog } from './ShelfDialog';
 import { KanbanTimeline } from './timeline/KanbanTimeline';
@@ -28,7 +29,7 @@ import styles from './Kanban.module.css';
 const NOTHING: ReadonlyMap<string, Forecast> = new Map();
 
 export function KanbanWorkspace() {
-  const { status, loadError, board, today, tab, setTab, reload, shelfView, shelfQuery, unseenActivity, can } = useKanban();
+  const { status, loadError, board, today, tab, setTab, reload, shelfView, shelfQuery, unseenActivity, can, queueOpen } = useKanban();
   const zoom = useZoom();
   const scale = useTimeScale();
   const forecasts = useMemo(() => (board === null ? NOTHING : forecastsOf(board, today)), [board, today]);
@@ -61,11 +62,11 @@ export function KanbanWorkspace() {
   }
 
   return (
-    <>
+    <div className={styles.workspace}>
       <ProjectStopped />
       <CtbTabs
         ariaLabel={t('Board view', 'Вид доски')}
-        className={styles.tabs}
+        className={queueOpen ? `${styles.tabs} ${styles.under}` : styles.tabs}
         tabs={[
           { id: 'board', label: t('Board', 'Доска') },
           { id: 'register', label: `${t('List', 'Список')} · ${board.cards.length}` },
@@ -79,12 +80,13 @@ export function KanbanWorkspace() {
         end={<ViewBar zoom={zoom} scale={scale} onExcel={setExcel} />}
         panels={{ board: <KanbanBoard zoom={zoom.value} viewportRef={zoom.viewportRef} />, register: <KanbanRegister />, timeline: <KanbanTimeline scale={scale} calm={forecasts} />, economics: <KanbanEconomics />, activity: <KanbanActivity /> }}
       />
+      {queueOpen ? <QueueHere /> : null}
       {shelfView === 'archive' || shelfView === 'trash' ? <ShelfDialog key={`${shelfView}:${shelfQuery}`} shelf={shelfView} /> : null}
       {shelfView === 'push' ? <PushDialog /> : null}
       <CardsFileMenu anchor={excel} onClose={() => setExcel(null)} />
       {shelfView === 'import' ? <ImportDialog /> : null}
       <ReturnDialog />
       <Notice />
-    </>
+    </div>
   );
 }

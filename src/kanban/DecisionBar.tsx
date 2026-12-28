@@ -1,20 +1,24 @@
 // The line at the bottom of the card window, in sight wherever the card is scrolled to: what keeps the work from being accepted, who did it and who checked
 // it, and the two answers. The list of stages and dragging do the same. The rules are the same too: a button only asks, the board answers.
-// An accepted card gets it again when there is other code in its pull request than the one that was accepted. And code that came while the card was
-// open is looked at first.
-import { Fragment } from 'react';
+// An accepted card gets it again when there is other code in its pull request than the one that was accepted (ChangedCode). And code that came while the
+// card was open is looked at first.
+// The reason of a return is typed here too, under the card: what does not hold and what was got stay before the eyes.
+import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CtbButton } from '../design-system';
-import type { Board, Card, StageId } from '../domain/board';
+import { CtbButton, CtbTextField } from '../design-system';
+import type { Board, Card } from '../domain/board';
 import { t } from '../i18n';
 import { whyNot } from './abilities';
 import type { Abilities } from './abilities';
 import { AskAnother } from './AskAgent';
+import { keepFocus } from './focus';
 import { useKanban } from './KanbanProvider';
 import type { OperationResult } from './KanbanProvider';
 import type { PullRef, PullsReport } from '../api/client';
-import { checkWords } from './story';
+import { useLock, useSettle } from './settle';
+import { backWords, checkWords } from './story';
 import type { Story } from './story';
+import { useTyped } from './typed';
 import { changedOf, returnStage, unmetOf } from './waiting';
 import { waitsForAnother, whoDid } from './whoDid';
 import styles from './Kanban.module.css';
@@ -45,7 +49,7 @@ function Look({ words, at, onLook }: { readonly words: string; readonly at: read
       {at.map((p, i) => (
         <Fragment key={p.number}>
           {i > 0 ? ', ' : null}
-          <a href={p.look ?? p.url} target="_blank" rel="noopener noreferrer" onClick={onLook} data-kanban-look={p.number}>
+          <a href={p.changes ?? p.look ?? p.url} target="_blank" rel="noopener noreferrer" onClick={onLook} data-kanban-look={p.number}>
             {t(`look at #${p.number}`, `посмотреть #${p.number}`)}
           </a>
         </Fragment>
@@ -61,23 +65,110 @@ interface DecisionBarProps {
   /** What the board has refused, of anything that was done in this window. */
   readonly refused: string | null;
   readonly onAnswer: (result: OperationResult) => void;
+  /** It is done. `words`: for the chat of the agent whose work came back; `saved`: when the board wrote that down. */
+  readonly onDecided?: (what: 'accepted' | 'returned', words: string | null, saved?: string) => void;
 }
 
-export function DecisionBar({ card, board, story, refused, onAnswer }: DecisionBarProps) {
-  const { tenant, moveCard, acceptCode, saving, can, pulls, codeNews, lookAtNews } = useKanban();
+/** What has to be redone, in one line: it stays in the history of the card, and the agent reads it. */
+function Reason({ card, onSent, onGiveUp }: { readonly card: Card; readonly onSent: (reason: string, saved?: string) => void; readonly onGiveUp: () => void }) {
+  const { tenant, answerReturn, saving } = useKanban();
+  // Of this hand-over: thought better of it and pressed again, the words are there.
+  const [why, setWhy] = useTyped(`${tenant}/${card.id}/${card.history.at(-1)?.at ?? ''}`);
+  const [error, setError] = useState<string | null>(null);
+  /** "Cancel" comes in the place of "Send back". */
+  const settle = useSettle('[data-kanban-return-cancel]');
+  const { press, lock } = useLock();
+  const empty = why.trim() === '';
+  const giveUp = () => {
+    onGiveUp();
+    void answerReturn(null);
+  };
+  return (
+    <form
+      className={styles.decisionReason}
+      {...press}
+      data-kanban-reason=""
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!empty && !saving)
+          void answerReturn(why).then((r) => {
+            if (!r.ok) {
+              lock();
+              return setError(r.message);
+            }
+            setWhy('');
+            onSent(why, r.at);
+          });
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation(); // it closes the line and not the window around it
+        giveUp();
+      }}
+    >
+      <Unmet card={card} />
+      <div className={styles.decisionRow}>
+        <CtbTextField
+          autoFocus
+          label={t('What has to be redone', 'Что переделать')}
+          labelHidden
+          placeholder={t('What has to be redone, in one line', 'Что переделать, одной строкой')}
+          value={why}
+          onChange={(v) => {
+            setWhy(v);
+            setError(null);
+          }}
+        />
+        <div className={styles.decisionButtons} {...settle}>
+          <CtbButton variant="primary" size="sm" type="submit" isDisabled={empty} isPending={saving} data-kanban-return="">
+            {t('Send back', 'Вернуть')}
+          </CtbButton>
+          <CtbButton variant="secondary" size="sm" onPress={giveUp} data-kanban-return-cancel="">
+            {t('Cancel', 'Отмена')}
+          </CtbButton>
+        </div>
+      </div>
+      {error === null ? null : (
+        <p className={styles.dialogError} role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }: DecisionBarProps) {
+  const { tenant, moveCard, acceptCode, saving, can, pulls, codeNews, lookAtNews, returning } = useKanban();
+  /** The person has thought better of sending it back: the keyboard goes on from that button, which is drawn anew. */
+  const [gaveUp, setGaveUp] = useState(false);
+  /** The board has refused and says what is new. The second half of a double press is no answer to that. */
+  const { press, lock } = useLock();
   const error = refused === null ? null : (
     <p className={styles.dialogError} role="alert" data-kanban-undecided="">
       {refused}
     </p>
   );
   if (!waitsForDecision(card, can, pulls)) return error;
+  if (returning !== null && returning.here && returning.card.id === card.id) return <Reason card={card} onGiveUp={() => setGaveUp(true)} onSent={(reason, saved) => onDecided?.('returned', backWords(tenant, { id: card.id, stage: returnStage(card) }, reason), saved)} />;
   const changed = can.lead ? changedOf(card, pulls) : [];
   const back = returnStage(card);
   // One look at a time: with two of them the button waits for both, and one press on either is the look.
-  const news = can.lead && codeNews.length > 0 ? <Look words={t('New code has come while the card was open', 'Пока карточка была открыта, пришёл новый код')} at={codeNews} onLook={lookAtNews} /> : null;
-  const answered = (work: Promise<OperationResult>) =>
-    void work.then(onAnswer);
-  const move = (to: StageId) => answered(moveCard(card.id, to, null));
+  const fresh = can.lead ? codeNews(card.id) : [];
+  const news = fresh.length > 0 ? <Look words={t('New code has come while the card was open', 'Пока карточка была открыта, пришёл новый код')} at={fresh} onLook={() => lookAtNews(card.id)} /> : null;
+  const answered = (work: Promise<OperationResult>, pressed: string, accepted = false) =>
+    void work.then((r) => {
+      onAnswer(r);
+      if (r.ok && accepted) onDecided?.('accepted', null);
+      if (r.ok) return;
+      lock();
+      // The buttons take no press while the answer is on its way, and such a one loses the focus.
+      keepFocus(`[${pressed}]`);
+    });
+  const accept_ = () => answered(moveCard(card.id, 'release', null), 'data-kanban-accept', true);
+  const sendBack = () => {
+    setGaveUp(false);
+    answered(moveCard(card.id, back, null, true), 'data-kanban-send-back');
+  };
 
   const again = changed.length > 0;
   const notAccepted = again ? null : whyNot(board, card, 'release', can);
@@ -86,23 +177,24 @@ export function DecisionBar({ card, board, story, refused, onAnswer }: DecisionB
   const why = [can.lead && unmetOf(card).length === 0 ? notAccepted : null, notReturned].filter((x) => x !== null);
   const ready = notAccepted === null && news === null;
   // A line of its own from the start: the buttons do not jump when the names come from the server.
-  const who = story === null ? '\u00a0' : whoDid(card, story.authors, can.folder);
+  // Of new code nobody has said yet who checked it.
+  const who = again ? null : story === null ? '\u00a0' : whoDid(card, story.authors, can.folder);
   const another = story !== null && waitsForAnother(card, story.authors);
   const accept: ReactNode = !can.lead ? null : again ? (
-    <CtbButton variant="primary" size="sm" isDisabled={saving || !ready} data-kanban-accept-code="" onPress={() => answered(acceptCode(card.id))}>
+    <CtbButton variant="primary" size="sm" isDisabled={saving || !ready} data-kanban-accept-code="" onPress={() => answered(acceptCode(card.id), 'data-kanban-accept-code', true)}>
       {t('Accept the new code', 'Принять новый код')}
     </CtbButton>
   ) : (
-    <CtbButton variant={notAccepted === null ? 'primary' : 'secondary'} size="sm" isDisabled={saving || !ready} data-kanban-accept="" onPress={() => move('release')}>
+    <CtbButton variant={notAccepted === null ? 'primary' : 'secondary'} size="sm" isDisabled={saving || !ready} data-kanban-accept="" onPress={accept_}>
       {t('Accept', 'Принять')}
     </CtbButton>
   );
   return (
-    <section className={styles.decision} aria-label={t('Your decision', 'Ваше решение')} data-kanban-decision={again ? 'code' : ''} data-ready={ready ? '' : undefined}>
+    <section className={styles.decision} {...press} aria-label={t('Your decision', 'Ваше решение')} data-kanban-decision={again ? 'code' : ''} data-ready={ready ? '' : undefined}>
       <div className={styles.decisionRow}>
         <div className={styles.decisionWords}>
-          {again ? (news ?? <Look words={t('The code has changed after it was accepted', 'Код изменился после приёмки')} at={changed} />) : <Unmet card={card} />}
-          {again ? null : news}
+          {again ? null : <Unmet card={card} />}
+          {news}
           {why.map((x) => (
             <p key={x} className={styles.decisionSaid}>
               {x}
@@ -117,7 +209,7 @@ export function DecisionBar({ card, board, story, refused, onAnswer }: DecisionB
         </div>
         <div className={styles.decisionButtons}>
           {accept}
-          <CtbButton variant="secondary" size="sm" isDisabled={saving || notReturned !== null} data-kanban-send-back="" onPress={() => move(back)}>
+          <CtbButton autoFocus={gaveUp} variant="secondary" size="sm" isDisabled={saving || notReturned !== null} data-kanban-send-back="" onPress={sendBack}>
             {t('Send back', 'Вернуть')}
           </CtbButton>
         </div>

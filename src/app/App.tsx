@@ -45,7 +45,7 @@ function dropCardFromUrl(): void {
   const url = new URL(window.location.href);
   if (!url.searchParams.has('card')) return;
   url.searchParams.delete('card');
-  window.history.replaceState(null, '', url);
+  window.history.replaceState(window.history.state, '', url);
 }
 
 function lastTenant(): string | null {
@@ -59,7 +59,7 @@ function lastTenant(): string | null {
 function rememberTenant(name: string): void {
   const url = new URL(window.location.href);
   url.searchParams.set('project', name);
-  window.history.replaceState(null, '', url);
+  window.history.replaceState(window.history.state, '', url);
   try {
     localStorage.setItem(LAST_TENANT_KEY, name);
   } catch {
@@ -70,7 +70,7 @@ function rememberTenant(name: string): void {
 function forgetTenant(): void {
   const url = new URL(window.location.href);
   url.searchParams.delete('project');
-  window.history.replaceState(null, '', url);
+  window.history.replaceState(window.history.state, '', url);
 }
 
 const listedNames = (data: TenantsPayload) => data.tenants.filter((x) => x.listed).map((x) => x.name);

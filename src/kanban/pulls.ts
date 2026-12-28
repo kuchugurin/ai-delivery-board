@@ -1,5 +1,5 @@
 // Words for who works on a card and for its pull requests, the same on the tile and in the window.
-import type { Held, PullRef } from '../api/client';
+import type { Held, PullRef, PullsReport } from '../api/client';
 import { agentTitle } from '../domain/agents';
 import { t } from '../i18n';
 
@@ -19,6 +19,15 @@ export function seenCode(pulls: readonly PullRef[] | undefined): Record<string, 
 }
 /** Pull requests with other code than the person has seen. */
 export const newsIn = (pulls: readonly PullRef[] | undefined, seen: Readonly<Record<string, string>>): PullRef[] => codeIn(pulls).filter(({ p, code }) => seen[p.number] !== code).map(({ p }) => p);
+
+/** The code of every open card as the person has seen it: by the card, and there by the number of the pull request. */
+export type Looked = Readonly<Record<string, Readonly<Record<string, string>>>>;
+/** Of a card that has just been opened it is what there is now. A closed one is forgotten, and one that stays open is not looked at anew. */
+export function lookedAt(was: Looked, open: readonly string[], pulls: PullsReport | null): Looked {
+  const now = pulls === null ? open.filter((id) => id in was) : open;
+  if (now.length === Object.keys(was).length && now.every((id) => id in was)) return was;
+  return Object.fromEntries(now.map((id) => [id, was[id] ?? seenCode(pulls?.cards[id]) ?? {}]));
+}
 export const holderName = (h: Held): string => (h.by === null ? t('an agent', 'агент') : agentTitle(h.by));
 
 const states = (): Record<PullRef['state'], string> => ({
@@ -29,10 +38,16 @@ const states = (): Record<PullRef['state'], string> => ({
   unknown: t('state not known', 'состояние неизвестно'),
 });
 
+/** It can still get new code and be merged. */
+export const isLive = (p: Pick<PullRef, 'state'>): boolean => p.state === 'open' || p.state === 'draft';
+
+export const checksWords = (p: Pick<PullRef, 'checks'>): string | null =>
+  p.checks === null ? null : { ok: t('checks passed', 'проверки прошли'), failed: t('checks failed', 'проверки упали'), running: t('checks are running', 'проверки идут') }[p.checks];
+
 /** "open · checks failed · changes requested". Checks of a merged one are history and are left out. Code that nobody accepted is not. */
 export function pullWords(p: PullRef): string {
-  const live = p.state === 'open' || p.state === 'draft';
-  const checks = !live || p.checks === null ? null : { ok: t('checks passed', 'проверки прошли'), failed: t('checks failed', 'проверки упали'), running: t('checks are running', 'проверки идут') }[p.checks];
+  const live = isLive(p);
+  const checks = live ? checksWords(p) : null;
   const review = !live || p.review === null ? null : { approved: t('approved', 'одобрен'), changes: t('changes requested', 'просят правки') }[p.review];
   const changed = p.changed ? t('the code has changed after it was accepted', 'код изменился после приёмки') : null;
   const aside = p.base === undefined ? null : t(`into ${p.base}, not the main branch`, `в ветку ${p.base}, не в главную`);
@@ -40,4 +55,4 @@ export function pullWords(p: PullRef): string {
 }
 
 /** Something here needs a person's eye: accepting the card now would be too early. */
-export const pullTrouble = (p: PullRef): boolean => p.changed === true || p.state === 'closed' || ((p.state === 'open' || p.state === 'draft') && (p.checks === 'failed' || p.review === 'changes'));
+export const pullTrouble = (p: PullRef): boolean => p.changed === true || p.state === 'closed' || (isLive(p) && (p.checks === 'failed' || p.review === 'changes'));

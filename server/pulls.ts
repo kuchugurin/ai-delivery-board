@@ -40,6 +40,8 @@ export interface PullRef {
   readonly base?: string;
   /** The card is accepted, and this is not the code that was accepted with it. */
   readonly changed?: true;
+  /** With `changed`: the page with what has come since the acceptance, or with all of it when nothing of this pull request was accepted. */
+  readonly changes?: string;
 }
 
 /** A pull request as GitHub gave it, with the cards it names. */

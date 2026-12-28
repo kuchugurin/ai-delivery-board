@@ -113,7 +113,7 @@ export const retied = (was: ReadonlyMap<string, string | null>, is: Board): { re
     .map(({ card, place }) => ({ card: card.id, place }));
 
 /** A line of the log about one card, as far as the questions go who did the work and what was written since. */
-export type Trace = Pick<ActivityFacts, 'at' | 'actor' | 'from' | 'to' | 'refused' | 'fields'> & { readonly agent: Pick<AgentIdentity, 'name'> | null };
+export type Trace = Pick<ActivityFacts, 'at' | 'actor' | 'action' | 'from' | 'to' | 'refused' | 'fields'> & { readonly agent: Pick<AgentIdentity, 'name'> | null };
 
 const before = (place: string | null) => place !== null && (place === 'inbox' || isWork(place));
 const worked = (e: Trace) => e.actor === 'agent' && e.refused === null && (e.from === 'build' || (before(e.from) && (e.to === 'build' || e.to === 'verify')));

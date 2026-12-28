@@ -1,19 +1,44 @@
 // Words for the chat of an agent, with a button that copies them. The board does not start agents: a human pastes the request where
 // the agent already works, and it runs there, with its own model and its own billing.
 import { useState } from 'react';
-import { CtbButton, CtbIconButton } from '../design-system';
+import { CtbButton, CtbIcon } from '../design-system';
 import { t } from '../i18n';
+import styles from './Kanban.module.css';
 
-export function useCopy(words: string) {
+export function useCopy(words: string, onCopied?: () => void) {
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
-  return { copied, copy: () => void navigator.clipboard.writeText(words).then(() => setCopied('yes'), () => setCopied('failed')) };
+  return { copied, copy: () => void navigator.clipboard.writeText(words).then(() => (setCopied('yes'), onCopied?.()), () => setCopied('failed')) };
 }
 
-/** Where the words already stand in a line of text: a small button at its end. */
-export function CopyWords({ words }: { readonly words: string }) {
-  const { copied, copy } = useCopy(words);
-  const label = copied === 'yes' ? t('Copied', 'Скопировано') : copied === 'failed' ? t('Not copied', 'Не скопировалось') : t('Copy', 'Скопировать');
-  return <CtbIconButton icon={copied === 'yes' ? 'check' : copied === 'failed' ? 'alert-triangle' : 'copy'} label={label} onPress={copy} data-kanban-copy="" />;
+interface ForChatProps {
+  /** What has been decided. */
+  readonly title: string;
+  /** Who does not know it yet, and who can tell them. */
+  readonly who: string;
+  readonly words: string;
+  readonly onCopied?: () => void;
+}
+
+/** A decision nobody but the human knows of: the board does not wake agents. The words for the chat are ready. */
+export function ForChat({ title, who, words, onCopied }: ForChatProps) {
+  const { copied, copy } = useCopy(words, onCopied);
+  return (
+    <>
+      <p className={styles.decisionSaid}>
+        <strong>{title}</strong> {who}
+      </p>
+      <p className={styles.returnedWords}>{words}</p>
+      <CtbButton variant="primary" size="sm" onPress={copy} data-kanban-copy="">
+        <CtbIcon name={copied === 'yes' ? 'check' : 'copy'} size="sm" />
+        {copied === 'yes' ? t('Copied', 'Скопировано') : t('Copy for the chat', 'Скопировать для чата')}
+      </CtbButton>
+      {copied === 'failed' ? (
+        <p className={styles.dialogError} role="alert">
+          {t('Not copied: select the words and copy them by hand.', 'Не скопировалось: выделите текст и скопируйте сами.')}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 /** The request to look at the work of another agent. Its words are seen only when they have to be copied by hand. */

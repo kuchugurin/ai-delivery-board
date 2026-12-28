@@ -25,12 +25,13 @@ There are no roles: whoever has signed in on the page is the person.
 
 ## A daily routine
 
-Begin with the button **Waiting for you** beside the tabs: it says how many cards and questions wait for your decision. Its list keeps apart what can be
-accepted now, what does not meet all its criteria yet, and the questions of agents; in a project with dates also the milestones whose cards are all accepted. A
-press on a line opens the card or the milestone. When nothing waits for you, there is no button.
+Begin with the button **Waiting for you** beside the tabs: it says how many cards and questions wait for your decision, and the tab of the browser has the
+same number. It opens a list: first the questions that stop an agent, then what can be accepted now, then what does not meet all its criteria yet; in a project
+with dates also the milestones whose cards are all accepted. What you choose opens beside the list, and you decide it there: once it is accepted, the next one
+opens by itself. When nothing waits for you, there is no button; if an agent still has to hear of what you decided, it says **Tell the agent**.
 
 1. **Questions.** A question mark on a card: an agent has come to a choice that is yours. Open the card, choose an option or write your
-   own answer, then tell the agent in the chat that you have answered. **Filter**, "Waiting for your answer", shows all such cards. What
+   own answer. The agent does not see it by itself: the board gives you the words for its chat, copy them. **Filter**, "Waiting for your answer", shows all such cards. What
    you decided stays in the card under **Decided**.
 2. **Verify column.** Open a card. "How to check" is right under the title: where to look and what you should see, and **Open the page** takes
    you there. Do it yourself; do not accept from the description. A number with a warning sign means that its pull request has

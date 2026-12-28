@@ -12,7 +12,8 @@ import type { RecordBlock } from '../src/domain/record';
 import type { AgentForecast, CardEconomics, Tokens } from '../src/domain/economics';
 import { setLangResolver } from '../src/i18n';
 import { costsInShort } from '../src/kanban/costsInShort';
-import { backIn, backWords, checkWords, deciderOf, hearsOf, isOutdated, pagesOf, personName, toldOf, unheardOf } from '../src/kanban/story';
+import { backIn } from '../src/domain/waiting';
+import { backWords, checkWords, deciderOf, hearsOf, isOutdated, pagesOf, personName, toldOf, unheardOf } from '../src/kanban/story';
 import type { Story } from '../src/kanban/story';
 import { checkedApart, checkedBy, waitsForAnother, whoDid } from '../src/kanban/whoDid';
 import { HUMAN } from './helpers';
@@ -311,7 +312,7 @@ describe('work that came back', () => {
     const card = () => board.cards.find((c) => c.id === id) as Card;
     return { board, card, id };
   }
-  const line = (more: Partial<Trace>): Trace => ({ at: LATER, actor: 'agent', agent: { name: CLAUDE }, from: 'build', to: 'build', fields: ['state'], refused: null, ...more });
+  const line = (more: Partial<Trace>): Trace => ({ at: LATER, actor: 'agent', agent: { name: CLAUDE }, action: 'update', from: 'build', to: 'build', fields: ['state'], refused: null, ...more });
   const handed = line({ at: NOW, from: 'build', to: 'verify' });
   const sent = line({ at: THEN, actor: 'human', agent: null, from: 'verify', to: 'build', fields: [] });
   const byHand = { actor: 'human', agent: null } as const;
@@ -387,6 +388,7 @@ describe('work that came back', () => {
     // Accepted, taken back, and only then sent back.
     const at = (from: Place, to: Place): StageMove => ({ at: NOW, from, to });
     expect(backIn({ history: [at('verify', 'build'), at('build', 'verify'), at('verify', 'release')] })).toBeNull();
+    expect(backIn({ history: [at('verify', 'build'), at('build', 'release')] })).toBeNull(); // on an old board
     expect(backIn({ history: [at('verify', 'release'), at('release', 'build'), at('build', 'trash'), at('trash', 'build')] })).toMatchObject({ from: 'release' });
   });
 

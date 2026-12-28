@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiHandler } from '../server/api';
 import { BoardDb } from '../server/db';
 import { Store } from '../server/store';
+import { unheardIn } from '../src/domain/waiting';
 import { REPORT, asHuman, http, signedIn } from './helpers';
 
 let root: string;
@@ -178,6 +179,31 @@ describe('hand-overs', () => {
     await human('PATCH', '/cards/K-001', { patch: { criteria: [{ text: 'An order goes through', done: false, check_by: 'other_agent' }] } });
     await human('POST', '/cards/K-001/move', { stage: 'verify' });
     expect((await as('Cursor', 'PATCH', '', { patch: { criteria: [{ text: 'An order goes through', done: true, result: '40 of 40', check_by: 'other_agent' }] } })).status).toBe(403);
+  });
+
+  it('and of what the human has decided, the log and the journal say which of it no agent has heard', async () => {
+    // As the page counts it, from the board and the log of a running server: their clocks are a moment apart.
+    const unheard = async () => {
+      const [{ data: is }, { data: log }] = [await agent('GET', '/board'), await agent('GET', '/activity')];
+      return unheardIn('shop', is.board, log.activity.entries).map((u) => [u.id, u.question]);
+    };
+    const ask = () => agent('POST', '/cards/K-001/questions', { question: 'Is a guest asked for a phone number?', options: ['Yes', 'No'] });
+    await make();
+    await handOver();
+    expect(await unheard()).toEqual([]);
+    const back = await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'Not all lists' });
+    // The answer of the board has the card as it was written: the page keeps its time with the decision.
+    expect(back.data.card.updated_at).toBe(back.data.card.history.at(-1).at);
+    await human('PATCH', '/cards/K-001', { patch: { section: 'Orders' } });
+    expect((await agent('POST', '/cards/K-001/move', { stage: 'release' })).data.error).toBeDefined(); // refused, and nothing was written
+    expect(await unheard()).toEqual([['K-001', null]]);
+    await ask();
+    expect(await unheard()).toEqual([]);
+    const answer = await human('POST', '/cards/K-001/questions/1/answer', { answer: 'No' });
+    expect(answer.data.card.updated_at).toBe(answer.data.card.questions[0].closed_at);
+    expect(await unheard()).toEqual([['K-001', 1]]);
+    await agent('POST', '/journal/ack', { ids: (await agent('GET', '/journal')).data.journal.map((j: { id: string }) => j.id) });
+    expect(await unheard()).toEqual([]);
   });
 
   it('is found by any of its words, in any case, and only in its own project', async () => {

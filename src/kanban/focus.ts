@@ -12,12 +12,15 @@ export const cardMenuOf = (card: string): string => `[data-kanban-card-menu="${C
 /** The menu of a milestone on the timeline; without one, that of the whole plan. */
 export const milestoneMenuOf = (milestone: string | null | undefined): string => `[data-timeline-menu="${CSS.escape(milestone ?? '')}"]`;
 
+/** What lies under a page or a dialog is on the page too, with the same buttons, and the keyboard cannot use it there. */
+const within = (place: string): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>(place)].find((el) => el.closest('[inert], [aria-hidden="true"]') === null);
+
 /** `places`: selectors, the best one first. The focus goes to the first of them that is on the page, and only if it has fallen. */
 export function keepFocus(...places: readonly string[]): void {
   let [left, fallen] = [WATCHED, 0];
   const look = () => {
     fallen = document.activeElement === null || document.activeElement === document.body ? fallen + 1 : 0;
-    if (fallen >= PATIENCE) places.map((place) => document.querySelector<HTMLElement>(place)).find((el) => el !== null)?.focus();
+    if (fallen >= PATIENCE) places.map(within).find((el) => el !== undefined)?.focus();
     left -= 1;
     if (left > 0) window.requestAnimationFrame(look);
   };

@@ -35,33 +35,37 @@ export function newsFor(seen: Card, board: Board): News | null {
 }
 
 /**
- * The open card as the person knows it: as they opened it, with what they have written since and what they have been told. The page reads the board again every
- * half a minute without a word, so what stands on the screen is not yet what was read.
+ * The open cards as the person knows them: as they were opened, with what the person has written since and what they have been told. The page reads the board
+ * again every half a minute without a word, so what stands on the screen is not yet what was read. Two may be open: the one that is read on the page of what
+ * waits, and another one over it, opened by its number.
  */
 export class Known {
-  #card: Card | null = null;
+  readonly #cards = new Map<string, Card>();
 
-  /** The window stands on this card; `null`: it is closed. */
-  open(id: string | null, board: Board | null): void {
-    if (id === null) this.#card = null;
-    else if (this.#card?.id !== id) this.#card = board?.cards.find((c) => c.id === id) ?? null;
+  /** These are open now. A card that is closed is forgotten: opened again, it is read as it is by then. */
+  open(ids: readonly string[], board: Board | null): void {
+    for (const id of this.#cards.keys()) if (!ids.includes(id)) this.#cards.delete(id);
+    for (const id of ids) {
+      const card = this.#cards.has(id) ? undefined : board?.cards.find((c) => c.id === id);
+      if (card !== undefined) this.#cards.set(id, card);
+    }
   }
 
   /** What a decision is made on. Work is accepted or sent back as it was read, and that may have been a while ago; any other move is about the card on the screen. */
   seen(card: Card | undefined): Card | undefined {
-    return card?.stage === 'verify' && this.#card?.id === card.id ? this.#card : card;
+    return card?.stage === 'verify' ? (this.#cards.get(card.id) ?? card) : card;
   }
 
   /** What they have just written themselves is no news to them. */
   wrote(id: string, fields: readonly string[], board: Board | null): void {
-    const now = board?.cards.find((c) => c.id === id);
-    if (now !== undefined && this.#card?.id === id) this.#card = { ...this.#card, ...Object.fromEntries(fields.map((k) => [k, now[k as keyof Card]])) };
+    const [was, now] = [this.#cards.get(id), board?.cards.find((c) => c.id === id)];
+    if (was !== undefined && now !== undefined) this.#cards.set(id, { ...was, ...Object.fromEntries(fields.map((k) => [k, now[k as keyof Card]])) });
   }
 
   /** The news about a card since it was `seen`. They are told once: after that the person knows it so. */
   tell(seen: Card, board: Board): News | null {
     const news = newsFor(seen, board);
-    if (news !== null && this.#card?.id === news.card.id) this.#card = news.card;
+    if (news !== null && this.#cards.has(news.card.id)) this.#cards.set(news.card.id, news.card);
     return news;
   }
 }

@@ -19,7 +19,8 @@ import type { TimelineChange } from '../domain/timeline';
 import { EVERYTHING } from './abilities';
 import type { Abilities } from './abilities';
 import { tally } from './digest';
-import { newsIn, pullTrouble, seenCode } from './pulls';
+import { lookedAt, newsIn, pullTrouble, seenCode } from './pulls';
+import type { Looked } from './pulls';
 import { reuse, sameFields } from './reuse';
 import { Known, insist, newsFor } from './stale';
 import { useToday } from './today';
@@ -67,6 +68,8 @@ export interface OperationResult {
   readonly message: string | null;
   /** What git did, for a commit or a push. */
   readonly said?: string;
+  /** When the board wrote it down, by the clock of the board: the time of a return or of an answer on the card. */
+  readonly at?: string;
   /** Somebody had written to the board first: this is what is there now. */
   readonly fresh?: Board;
   /** The card has something the person had not seen, and the message says what. Now they know it so. */
@@ -85,6 +88,8 @@ export interface Returning {
   readonly card: Card;
   readonly to: StageId;
   readonly before: string | null;
+  /** The reason is typed where the button was pressed, under the card. Otherwise a window asks for it. */
+  readonly here: boolean;
   /** Answers whoever asked for the move. */
   readonly settle: (result: OperationResult) => void;
 }
@@ -147,8 +152,8 @@ export interface KanbanContextValue {
   readonly createCard: (fields: CardPatch & Pick<CardFields, 'title'>) => Promise<OperationResult>;
   /** `reason` is needed when the patch sends the card back (isReturn). */
   readonly updateCard: (id: string, patch: CardPatch, reason?: string) => Promise<OperationResult>;
-  /** A return first asks the person for the reason; giving up on it is not a failure. */
-  readonly moveCard: (id: string, stage: StageId, beforeId: string | null) => Promise<OperationResult>;
+  /** A return first asks the person for the reason, in a window or `here`, where they are; giving up on it is not a failure. */
+  readonly moveCard: (id: string, stage: StageId, beforeId: string | null, here?: boolean) => Promise<OperationResult>;
   readonly returning: Returning | null;
   /** The reason, or `null` to leave the card where it is. */
   readonly answerReturn: (reason: string | null) => Promise<OperationResult>;
@@ -167,10 +172,15 @@ export interface KanbanContextValue {
   readonly restoreCard: (id: string) => Promise<OperationResult>;
   /** Answer what an agent has asked on the card. */
   readonly answerQuestion: (id: string, question: number, answer: string) => Promise<OperationResult>;
-  /** Code that came while the card was open: it is not accepted with the card until the person has looked at it. */
-  readonly codeNews: readonly PullRef[];
+  /** A card is read on the page of what waits, without its window. What it says from now on is what the person decides by. */
+  readonly readCard: (id: string | null) => void;
+  /** The page "Waiting for you" lies over the board. */
+  readonly queueOpen: boolean;
+  readonly showQueue: (on: boolean) => void;
+  /** Code that came while this card was open: it is not accepted with the card until the person has looked at it. */
+  readonly codeNews: (id: string) => readonly PullRef[];
   /** They look at it now. */
-  readonly lookAtNews: () => void;
+  readonly lookAtNews: (id: string) => void;
   /** Accept what has come into the pull request after the card was accepted. */
   readonly acceptCode: (id: string) => Promise<OperationResult>;
   /** Commit an accepted card, with the index and HEAD the window showed. */
@@ -199,6 +209,9 @@ export interface KanbanContextValue {
 }
 
 const Ctx = createContext<KanbanContextValue | null>(null);
+
+/** The boards on this page: usually one, and a second one over it while the person decides about what waits. */
+const OPEN = new Set<{ readonly tenant: string; readonly reload: () => void }>();
 
 const wordsOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -240,10 +253,12 @@ export interface KanbanProviderProps {
   readonly onOpenCard?: (project: string, id: string) => void;
   /** The limits and the budget are kept on a page of their own: go there with the time that is looked at (Asked in domain/period.ts). */
   readonly onBudget?: (asked: string) => void;
+  /** What waits is on a page of its own, with the other projects. */
+  readonly onQueue?: () => void;
   readonly children: ReactNode;
 }
 
-export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, onOpenCard, onBudget, children }: KanbanProviderProps) {
+export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, onOpenCard, onBudget, onQueue, children }: KanbanProviderProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payload, setPayload] = useState<BoardPayload | null>(null);
@@ -279,8 +294,11 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
 
+  /** What the page has shown: the version, and who holds which card. An agent takes a card without changing the board, and that is news in the log all the same. */
+  const shownNow = useRef('');
   const accept = useCallback((next: BoardPayload) => {
     version.current = next.board.version;
+    shownNow.current = JSON.stringify([next.board.version, Object.entries(next.claims).map(([id, { since }]) => `${id} ${since}`).sort()]);
     latest.current = next.board;
     setPayload((was) => (was === null ? next : reuse(was, next)));
     setStatus('ready');
@@ -344,7 +362,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   }, [costs, pullsKnown, loadActivity, loadEconomics, loadPulls]);
 
   const latestBoard = useLatest();
-  /** The board alone. `onNew`: it is not the version this page has shown. An older one counts too: git may bring back an old file. */
+  /** The board alone. `onNew`: it is not what this page has shown. An older version counts too: git may bring back an old file. */
   const loadBoard = useCallback(
     (onNew?: () => void) => {
       const started = answered.current;
@@ -353,9 +371,9 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         (next) => {
           // It was asked before a write was answered, so it may not know of that write.
           if (answered.current !== started) return;
-          const known = version.current;
+          const known = shownNow.current;
           accept(next);
-          if (next.board.version !== known) onNew?.();
+          if (shownNow.current !== known) onNew?.();
         },
         (message) => {
           setStatus((was) => (was === 'ready' ? was : 'error'));
@@ -386,8 +404,10 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       last = Date.now();
       reload();
     };
+    // Out of sight only the number on the tab is seen of a folder, and it may be a little late.
+    let missed = 0;
     const timer = window.setInterval(() => {
-      if (!inSight()) return;
+      if (!inSight() && (!folder || ++missed % 4 !== 0)) return;
       loadBoard(() => {
         loadAround();
         onChangedRef.current?.();
@@ -422,7 +442,8 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
           accept(next);
           loadAround();
           onChangedRef.current?.();
-          return next.said ? { ok: true, message: null, said: next.said } : OK;
+          for (const look of OPEN) if (look.tenant === tenant && look.reload !== reload) look.reload();
+          return { ok: true, message: null, said: next.said, at: next.card?.updated_at };
         } catch (e) {
           if (e instanceof ApiError) {
             const board = take(e);
@@ -438,8 +459,14 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       queue.current = next;
       return next;
     },
-    [accept, loadAround, loadPulls],
+    [accept, loadAround, loadPulls, reload, tenant],
   );
+  // The page of what waits has a board of its own, and under it lies the one it was opened from.
+  useEffect(() => {
+    const mine = { tenant, reload };
+    OPEN.add(mine);
+    return () => void OPEN.delete(mine);
+  }, [reload, tenant]);
 
   const collectUsage = useCallback(async () => {
     setCollecting(true);
@@ -481,13 +508,17 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);
   }, []);
-  // What the person accepts is what was on the screen when they opened the card. The list of pull requests is read again and again meanwhile.
-  const opened = dialog !== null && dialog.kind === 'edit' ? dialog.id : null;
-  const [looked, setLooked] = useState<{ readonly id: string; readonly code: Readonly<Record<string, string>> } | null>(null);
-  if (opened === null ? looked !== null : pulls !== null && looked?.id !== opened) setLooked(opened === null ? null : { id: opened, code: seenCode(pulls?.cards[opened]) ?? {} });
-  const codeNews = useMemo(() => (looked === null ? [] : newsIn(pulls?.cards[looked.id], looked.code)), [looked, pulls]);
-  const shownCode = useCallback((id: string) => (looked?.id === id ? looked.code : undefined), [looked]);
-  const lookAtNews = useCallback(() => setLooked((now) => (now === null ? null : { id: now.id, code: seenCode(pulls?.cards[now.id]) ?? {} })), [pulls]);
+  // What the person accepts is what was on the screen when they opened the card. The list of pull requests is read again and again meanwhile. Two cards may be
+  // open: the one that is read on the page of what waits, and another one over it, opened by its number.
+  const [reading, readCard] = useState<string | null>(null);
+  const inWindow = dialog !== null && dialog.kind === 'edit' ? dialog.id : null;
+  const opened = useMemo(() => [...new Set([reading, inWindow])].filter((id) => id !== null), [inWindow, reading]);
+  const [looked, setLooked] = useState<Looked>({});
+  const lookedNow = lookedAt(looked, opened, pulls);
+  if (lookedNow !== looked) setLooked(lookedNow);
+  const shownCode = useCallback((id: string) => looked[id], [looked]);
+  const codeNews = useCallback((id: string) => (looked[id] === undefined ? [] : newsIn(pulls?.cards[id], looked[id])), [looked, pulls]);
+  const lookAtNews = useCallback((id: string) => setLooked((now) => (id in now ? { ...now, [id]: seenCode(pulls?.cards[id]) ?? {} } : now)), [pulls]);
 
   const shownDialog = useRef(dialog);
   shownDialog.current = dialog;
@@ -498,6 +529,14 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
     setDialog(next);
     return true;
   }, [mayLeave]);
+
+  const [queueOpen, setQueueOpen] = useState(false);
+  const showQueue = useCallback((on: boolean) => {
+    // The window of a card would lie over the page, and what is typed in it must not be lost.
+    if (on && !openDialog(null)) return;
+    if (on && onQueue !== undefined) onQueue();
+    else setQueueOpen(on);
+  }, [onQueue, openDialog]);
 
   const board = payload?.board ?? null;
 
@@ -659,7 +698,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         if (r.ok) wrote(id, [...Object.keys(patch), ...(patch.stage === undefined ? [] : ['history'])]);
         return decided ? r : (tell(seen, r.fresh) ?? r);
       },
-      moveCard: (id, stage, beforeId) => {
+      moveCard: (id, stage, beforeId, here = false) => {
         const card = board?.cards.find((c) => c.id === id);
         const shown = shownCode(id);
         // Dragged, or moved from the menu: the code is accepted with the card, so the person looks at it first.
@@ -676,7 +715,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         }
         // Told before the reason is typed, not after it.
         const late = tell(seen, latest.current);
-        return late !== null ? Promise.resolve(late) : new Promise((settle) => setReturning({ card: seen ?? card, to: stage, before: beforeId, settle }));
+        return late !== null ? Promise.resolve(late) : new Promise((settle) => setReturning({ card: seen ?? card, to: stage, before: beforeId, here, settle }));
       },
       returning,
       answerReturn: async (reason) => {
@@ -713,6 +752,9 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         if (r.ok) wrote(id, ['questions']);
         return r;
       },
+      readCard,
+      queueOpen,
+      showQueue,
       codeNews,
       lookAtNews,
       acceptCode: (id) => {
@@ -734,7 +776,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, shownCode, status, tab, tell, tenant, today, unseenActivity, view, visibleCards, write, wrote]);
+  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, unseenActivity, view, visibleCards, write, wrote]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
