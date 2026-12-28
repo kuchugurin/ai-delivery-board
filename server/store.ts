@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import { ACCEPTED_STAGES, BOARD_FILE, PDLC_DIR, Refusal, emptyBoard, localIso, upgradeBoard, validateBoard } from '../src/domain/board.ts';
 import type { Board, Card } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
+import { hasLines } from './activity.ts';
 import { Copies } from './copies.ts';
 import { BoardDb } from './db.ts';
 import { HandOvers } from './hand-overs.ts';
@@ -26,6 +27,8 @@ export interface TenantInfo {
   readonly name: string;
   readonly has_board: boolean;
   readonly cards: number;
+  /** Somebody has worked on this board already, whatever is left on it: for the page, it is no first start any more. */
+  readonly begun: boolean;
   /** The file exists but cannot be read or did not pass the check: the board does not write over it. */
   readonly broken: boolean;
 }
@@ -91,13 +94,24 @@ export class Store {
   tenants(): TenantInfo[] {
     return this.projectNames().map((name) => {
       const path = join(this.root, name, ...BOARD_FILE.split('/'));
-      if (!existsSync(path)) return { name, has_board: false, cards: 0, broken: false };
       try {
-        return { name, has_board: true, cards: this.readFile(path).cards.length, broken: false };
+        const board = this.readFile(path);
+        return { name, has_board: existsSync(path), cards: board.cards.length, begun: this.isUsed(name, board), broken: false };
       } catch {
-        return { name, has_board: true, cards: 0, broken: true };
+        return { name, has_board: true, cards: 0, begun: true, broken: true };
       }
     });
+  }
+
+  /** A card was made here at some time, or there are dates. The log stays in the folder also when git brings a branch without the file of the board. */
+  private isUsed(name: string, board: Board): boolean {
+    return board.next_number > 1 || board.timeline !== undefined || hasLines(join(this.root, name));
+  }
+
+  /** `made`: how many cards have ever been made here. */
+  past(name: string): { readonly begun: boolean; readonly made: number } {
+    const board = this.readFile(this.boardPath(name));
+    return { begun: this.isUsed(name, board), made: board.next_number - 1 };
   }
 
   read(name: string): Board {

@@ -198,6 +198,15 @@ const pathOf = (projectDir: string) => join(projectDir, ...ACTIVITY_FILE.split('
 const textOf = (projectDir: string): string => (existsSync(pathOf(projectDir)) ? readFileSync(pathOf(projectDir), 'utf8') : '');
 const linesOf = (text: string): string[] => text.split('\n').filter((l) => l !== '');
 
+/** Something was done on this board at some time. What a rule has refused is no work, and a log that cannot be read says nothing. */
+export function hasLines(projectDir: string): boolean {
+  try {
+    return linesOf(textOf(projectDir)).some((line) => parse(line)?.refused === null);
+  } catch {
+    return false;
+  }
+}
+
 function parse(line: string): ActivityEntry | null {
   try {
     const e = JSON.parse(line) as ActivityEntry;

@@ -54,6 +54,8 @@ import type { AgentIdentity } from './activity.ts';
 import { Claims } from './claims.ts';
 import { askGitHub } from './exposure.ts';
 import type { VisibilityLookup } from './exposure.ts';
+import { Callers, DEFAULT_PORT, firstSteps, foldersOf, fromClone } from './first-steps.ts';
+import type { Started } from './first-steps.ts';
 import { error, fromBrowser, localOnly, readBody, send } from './http.ts';
 import type { Json } from './http.ts';
 import { handleMcp } from './mcp-local.ts';
@@ -100,8 +102,12 @@ export interface ApiOptions {
   readonly claims?: Claims;
   /** Pull requests of the cards. `gh` by default. */
   readonly pulls?: Pulls;
+  /** The agents that have called. */
+  readonly callers?: Callers;
+  /** By which commands: for the page that leads to the first card. */
+  readonly started?: Started;
 }
-type Services = ApiOptions & { readonly claims: Claims; readonly pulls: Pulls; readonly signIn: SignInMethods };
+type Services = ApiOptions & { readonly claims: Claims; readonly pulls: Pulls; readonly signIn: SignInMethods; readonly callers: Callers };
 
 interface Ctx {
   readonly store: Store;
@@ -112,6 +118,8 @@ interface Ctx {
   readonly actor: Actor;
   readonly agent: AgentIdentity | null;
   readonly claim: string | null;
+  /** The port of this board. */
+  readonly port: number;
 }
 /** The project is the first part of every board address. */
 const by = (ctx: Ctx): Writer => ({
@@ -238,6 +246,15 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
   ],
   ['POST', /^\/api\/usage\/collect$/, async ({ store, options }) => [200, { collected: await collectUsage(store, options.usage) }]],
   ['GET', /^\/api\/tenants$/, async ({ store, options }) => [200, tenantsPayload(store, options)]],
+  [
+    'GET',
+    /^\/api\/folders$/,
+    async ({ store, options, port }) => {
+      const started = options.started ?? fromClone(process.cwd(), store.root);
+      return [200, { folders: foldersOf(store, started, port), elsewhere: started.elsewhere }];
+    },
+  ],
+  ['GET', new RegExp(`^${T}/first-steps$`), async ({ store, options, args: [t], port }) => [200, { first_steps: firstSteps(store, options.callers, t, port) }]],
   [
     'PATCH',
     new RegExp(`^${T}$`),
@@ -482,7 +499,7 @@ function serveProjectFile(store: Store, res: ServerResponse, method: string, ten
 }
 
 export function createApiHandler(store: Store, given: ApiOptions = {}) {
-  const options: Services = { ...given, claims: given.claims ?? new Claims(), pulls: given.pulls ?? new Pulls(), signIn: given.signIn ?? new SignInMethods() };
+  const options: Services = { ...given, claims: given.claims ?? new Claims(), pulls: given.pulls ?? new Pulls(), signIn: given.signIn ?? new SignInMethods(), callers: given.callers ?? new Callers() };
   return function kanbanApi(req: IncomingMessage, res: ServerResponse, next?: () => void): void {
     const url = new URL(req.url ?? '/', 'http://local');
     const mcp = url.pathname.startsWith('/mcp/');
@@ -526,7 +543,7 @@ async function handle(store: Store, options: Services, req: IncomingMessage, res
     const actor: Actor = fromPage && signedIn ? 'human' : 'agent';
     const agent = actor === 'agent' ? agentOf(req.headers) : null;
     const claim = identity(req.headers['x-agent-claim']);
-    const [status, data] = await route[2]({ store, options, args, body: () => readBody(req), query: url.searchParams, actor, agent, claim });
+    const [status, data] = await route[2]({ store, options, args, body: () => readBody(req), query: url.searchParams, actor, agent, claim, port: req.socket.localPort ?? DEFAULT_PORT });
     send(res, status, data);
   } catch (e) {
     if (e instanceof Refusal) {

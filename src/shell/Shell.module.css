@@ -19,6 +19,11 @@
     padding-block-start: var(--component-shell-breadcrumb-tabs-gap);
   }
 
+  /* It takes the focus when the page in it is another one: for the keyboard and for those who listen, not a place to press. */
+  .workspace:focus {
+    outline: none;
+  }
+
   .brand {
     display: inline-flex;
     align-items: center;

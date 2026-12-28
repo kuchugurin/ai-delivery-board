@@ -91,6 +91,8 @@ const unsupported = (requested: unknown) => new McpError(CODE.version, 'Unsuppor
 
 /** Runs a tool as this agent. `null`: there is no such tool. */
 export type RunTool = (caller: Caller, name: string, args: Json) => Promise<ToolAnswer | null>;
+/** Somebody is talking to this project; `asked`: it uses a tool. */
+export type Heard = (name: string | null, asked: boolean) => void;
 
 interface Call {
   readonly project: string;
@@ -174,7 +176,7 @@ export function broke(res: ServerResponse, e: unknown, id?: Id): void {
  * One message of an agent and the answer to it. Who may talk to this project is checked before. `broken`: what is said when something
  * fails that nobody thought of. On the computer of its owner it is the reason itself.
  */
-export async function converse(req: IncomingMessage, res: ServerResponse, project: string, run: RunTool, broken: typeof broke = broke): Promise<void> {
+export async function converse(req: IncomingMessage, res: ServerResponse, project: string, run: RunTool, broken: typeof broke = broke, heard?: Heard): Promise<void> {
   let id: Id | undefined;
   try {
     const message = await readBody(req);
@@ -193,6 +195,7 @@ export async function converse(req: IncomingMessage, res: ServerResponse, projec
     // The version in the header alone means a newer client whose body lost it.
     const isModern = asked !== undefined || MODERN.includes(header(req, 'mcp-protocol-version') ?? '');
     const result = await (isModern ? modern(call, meta) : legacy(call, res));
+    heard?.(agentOf(req.headers).name ?? nameOf(meta[`${META}clientInfo`] ?? params.clientInfo) ?? sessionOf(header(req, 'mcp-session-id')).name, message.method === 'tools/call');
     send(res, 200, { jsonrpc: '2.0', id, result });
   } catch (e) {
     if (e instanceof McpError) fail(res, e.status, e.code, e.message, id, e.data);

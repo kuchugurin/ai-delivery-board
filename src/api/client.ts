@@ -8,6 +8,7 @@ import { askToSignIn, keepSession, sessionToken } from './session';
 import type { ActivityEntry, ActivityReport } from '../../server/activity';
 import type { BoardMeta } from '../../server/store';
 import type { ListedTenant as TenantInfo } from '../../server/project-list';
+import type { FirstSteps, Folder } from '../../server/first-steps';
 import type { CommitState, GitView } from '../../server/git';
 import type { Held } from '../../server/claims';
 import type { SinceReturn } from '../../server/activity';
@@ -18,7 +19,7 @@ import type { Book, BookWork } from '../domain/spending';
 import type { CollectReport } from '../../server/usage/collect';
 import type { SignInWays } from '../../server/sign-in';
 
-export type { ActivityEntry, ActivityReport, BoardMeta, CollectReport, CommitState, EconomicsReport, GitView, Guard, HandOver, Held, PullRef, PullsReport, SignInWays, SinceReturn, TenantInfo };
+export type { ActivityEntry, ActivityReport, BoardMeta, CollectReport, CommitState, EconomicsReport, FirstSteps, Folder, GitView, Guard, HandOver, Held, PullRef, PullsReport, SignInWays, SinceReturn, TenantInfo };
 
 export interface BoardPayload {
   readonly board: Board;
@@ -41,6 +42,13 @@ export interface TenantsPayload {
   readonly projects_root: string;
   readonly board_file: string;
   readonly tenants: TenantInfo[];
+}
+
+export interface FoldersPayload {
+  /** Those with fresh work first. */
+  readonly folders: readonly Folder[];
+  /** Starts the board on another folder with projects; `null`: this board cannot be told in a command. */
+  readonly elsewhere: string | null;
 }
 
 export class ApiError extends Error {
@@ -114,6 +122,8 @@ export const api = {
   activity: (tenant: string) => request<{ activity: ActivityReport }>('GET', `${tenantPath(tenant)}/activity`),
   tenants: () => request<TenantsPayload>('GET', '/api/tenants'),
   setListed: (tenant: string, listed: boolean) => request<TenantsPayload>('PATCH', tenantPath(tenant), { listed }),
+  folders: () => request<FoldersPayload>('GET', '/api/folders'),
+  firstSteps: (tenant: string) => request<{ readonly first_steps: FirstSteps }>('GET', `${tenantPath(tenant)}/first-steps`),
   board: (tenant: string) => request<BoardPayload>('GET', `${tenantPath(tenant)}/board`),
   createCard: (tenant: string, version: number, card: CardPatch) =>
     request<BoardPayload & { readonly card: Card }>('POST', `${tenantPath(tenant)}/cards`, { base_version: version, card }),

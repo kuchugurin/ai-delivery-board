@@ -22,14 +22,22 @@ export function CardsFileButton({ onOpen }: { readonly onOpen: (anchor: Element 
   );
 }
 
-/** On an empty board: the tasks may be in a table already. */
+/** On an empty board: the agents may not know of it yet, and the tasks may be in a table already. */
 export function BringCards() {
-  const { openShelfView } = useKanban();
+  const { openShelfView, onConnect } = useKanban();
   return (
-    <CtbButton variant="quiet" size="sm" onPress={() => openShelfView('import')} data-kanban-bring="">
-      <CtbIcon name="upload" size="sm" />
-      {t('Import from Excel', 'Загрузить из Excel')}
-    </CtbButton>
+    <>
+      {onConnect === undefined ? null : (
+        <CtbButton variant="quiet" size="sm" onPress={onConnect} data-kanban-connect="">
+          <CtbIcon name="component" size="sm" />
+          {t('Connect an agent', 'Подключить агента')}
+        </CtbButton>
+      )}
+      <CtbButton variant="quiet" size="sm" onPress={() => openShelfView('import')} data-kanban-bring="">
+        <CtbIcon name="upload" size="sm" />
+        {t('Import from Excel', 'Загрузить из Excel')}
+      </CtbButton>
+    </>
   );
 }
 

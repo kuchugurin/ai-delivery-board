@@ -6,7 +6,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const NAME = JSON.parse(readFileSync('package.json', 'utf8')).name;
 const npmCli = process.env.npm_execpath;
@@ -15,9 +15,9 @@ if (!npmCli) {
   process.exit(1);
 }
 const place = realpathSync.native(mkdtempSync(join(tmpdir(), 'board доска ')));
-const dirs = Object.fromEntries(['pack', 'user', 'app', 'elsewhere'].map((d) => [d, join(place, d)]));
+const dirs = Object.fromEntries(['pack', 'user', 'app', 'elsewhere', 'other'].map((d) => [d, join(place, d)]));
 const projects = join(place, 'my projects');
-for (const d of [...Object.values(dirs), join(projects, 'shop'), join(projects, 'blog')]) mkdirSync(d, { recursive: true });
+for (const d of [...Object.values(dirs), join(projects, 'shop'), join(projects, 'blog'), join(dirs.other, 'site')]) mkdirSync(d, { recursive: true });
 
 const env = { ...process.env, HOME: dirs.user, USERPROFILE: dirs.user };
 for (const name of Object.keys(env)) if (/^(?:KANBAN_|npm_config_|CLAUDE_CONFIG_DIR$|CODEX_HOME$|XDG_)/i.test(name)) delete env[name];
@@ -25,18 +25,19 @@ const npm = (args, cwd) => execFileSync(process.execPath, [npmCli, ...args], { c
 const cli = join(dirs.app, 'node_modules', NAME, 'bin', 'cli.mjs');
 const freePort = () => new Promise((done) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
 
-/** Runs a command to its end, whatever the end is. */
+/** Runs a command to its end, whatever the end is. A board that starts instead of answering would never end: it is stopped, and `code` is null. */
 const once = (args, cwd) => new Promise((done) => {
   const child = spawn(process.execPath, [cli, ...args], { cwd, env, windowsHide: true });
+  const timer = setTimeout(() => child.kill(), 30_000);
   let out = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (x) => (out += x));
-  child.on('exit', (code) => done({ code, out }));
+  child.on('exit', (code) => { clearTimeout(timer); done({ code, out }); });
 });
 
 /** Starts the board, waits for the sign-in code and signs in as the page does; `visit` gets a way to ask the server. */
-async function board(args, cwd, visit) {
+async function board(args, cwd, visit, more = {}) {
   const port = await freePort();
-  const child = spawn(process.execPath, [cli, ...args, '--port', String(port), '--no-open'], { cwd, env, windowsHide: true });
+  const child = spawn(process.execPath, [cli, ...args, '--port', String(port), '--no-open'], { cwd, env: { ...env, ...more }, windowsHide: true });
   let out = '';
   try {
     const code = await new Promise((done, fail) => {
@@ -67,6 +68,15 @@ async function board(args, cwd, visit) {
   }
 }
 
+/** What the page gives to run in another terminal, taken apart as a terminal does it, without `npx` and the name. */
+const connectCommand = async ({ ask, human }, project) => {
+  const { folders } = (await ask('/api/folders', { headers: human })).json();
+  const words = [...folders.find((f) => f.name === project).connect.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+  assert.deepEqual(words.slice(0, 2), ['npx', `${NAME}@latest`]);
+  return words.slice(2);
+};
+const toldIn = async ({ ask, human }, project) => (await ask(`/api/tenants/${project}/first-steps`, { headers: human })).json().first_steps.told;
+const EVERYONE = ['claude', 'codex', 'cursor', 'opencode'];
 const cardsOf = async ({ ask, human }, project) => (await ask(`/api/tenants/${project}/board`, { headers: human })).json().board.cards;
 const step = async (what, run) => { await run(); console.log(`  ok  ${what}`); };
 const install = () => npm(['install', '--offline', '--no-audit', '--no-fund', '--prefix', dirs.app, tarball], dirs.app);
@@ -100,6 +110,10 @@ try {
     assert.equal((await b.ask('//')).status, 400);
     assert.equal((await b.ask('/assets/IBM-Plex-LICENSE.txt')).status, 404, 'a licence is for the reader of the package, not a part of the page');
     assert.equal((await b.ask('/api/tenants/shop/economics', { headers: b.human })).status, 200);
+    // Another start of the board does not know where the demo is: the command has to say it.
+    const { code, out } = await once(await connectCommand(b, 'shop'), dirs.elsewhere);
+    assert.equal(code, 0, out);
+    assert.deepEqual(await toldIn(b, 'shop'), EVERYONE);
   }));
 
   await step('in the home folder it asks where the projects are', async () => {
@@ -113,10 +127,21 @@ try {
     const made = await b.ask('/api/tenants/shop/cards', { method: 'POST', headers: b.human, body: { card: { title: 'First', record: 'Text' } } });
     assert.equal(made.status, 201, made.text);
     assert.ok(existsSync(join(projects, 'shop', 'board', 'tasks.json')));
+    assert.deepEqual(await toldIn(b, 'blog'), []);
+    const connect = await connectCommand(b, 'blog');
+    assert.ok(!connect.includes('--root'), 'the board remembers its folder, and the command stays short');
+    const { code, out } = await once(connect, dirs.elsewhere);
+    assert.equal(code, 0, out);
+    assert.deepEqual(await toldIn(b, 'blog'), EVERYONE);
     const busy = await once(['--port', String(b.port), '--no-open'], projects);
     assert.equal(busy.code, 1);
     assert.match(busy.out, /already runs/);
   }));
+
+  await step('a folder that only the variable names is said in the command', () => board([], dirs.elsewhere, async (b) => {
+    const connect = await connectCommand(b, 'site');
+    assert.equal(resolve(connect[connect.indexOf('--root') + 1]), dirs.other);
+  }, { KANBAN_PROJECTS_ROOT: dirs.other }));
 
   await step('an agent is connected and sees the card', async () => {
     const { code, out } = await once(['connect', 'shop', '--write'], dirs.elsewhere);
@@ -145,6 +170,12 @@ try {
     assert.ok(existsSync(join(dirs.user, '.ai-delivery-board', 'data')), 'the database is in the home of the user');
     assert.deepEqual(readdirSync(join(dirs.app, 'node_modules', NAME)).sort(), ['CHANGELOG.md', 'LICENSE', 'README.md', 'bin', 'config', 'dist', 'dist-server', 'package.json', 'scripts'], 'nothing is written into the package');
   });
+
+  await step('a board that was started later on another folder does not lead the command astray', () => board([], dirs.elsewhere, async (b) => {
+    const root = async () => { const connect = await connectCommand(b, 'blog'); return connect.includes('--root') ? resolve(connect[connect.indexOf('--root') + 1]) : null; };
+    assert.equal(await root(), null);
+    await board([dirs.other], dirs.elsewhere, async () => assert.equal(await root(), projects));
+  }));
   console.log('The package works.');
 } finally {
   rmSync(place, { recursive: true, force: true, maxRetries: 5 });

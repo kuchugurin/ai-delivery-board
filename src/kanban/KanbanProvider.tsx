@@ -98,6 +98,7 @@ export interface KanbanContextValue {
   readonly tenant: string;
   readonly can: Abilities;
   readonly onBudget: ((asked: string) => void) | undefined;
+  readonly onConnect: (() => void) | undefined;
   readonly status: 'loading' | 'ready' | 'error';
   readonly loadError: string | null;
   readonly board: Board | null;
@@ -255,10 +256,12 @@ export interface KanbanProviderProps {
   readonly onBudget?: (asked: string) => void;
   /** What waits is on a page of its own, with the other projects. */
   readonly onQueue?: () => void;
+  /** How to tell an agent about this board is said around it. `made`: how many cards had ever been made on the board that is seen. */
+  readonly onConnect?: (made: number) => void;
   readonly children: ReactNode;
 }
 
-export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, onOpenCard, onBudget, onQueue, children }: KanbanProviderProps) {
+export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, onOpenCard, onBudget, onQueue, onConnect, children }: KanbanProviderProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payload, setPayload] = useState<BoardPayload | null>(null);
@@ -639,6 +642,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       tenant,
       can,
       onBudget,
+      onConnect: onConnect && (() => onConnect((board?.next_number ?? 1) - 1)),
       status,
       loadError,
       board,
@@ -776,7 +780,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, unseenActivity, view, visibleCards, write, wrote]);
+  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, onConnect, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, unseenActivity, view, visibleCards, write, wrote]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

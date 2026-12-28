@@ -1,7 +1,7 @@
 // The app: folders of the projects root are tenants, each with its own board in its own file. The chosen project lives in the
 // address (?project=...), so a link to a board can be opened and shared; the last choice is remembered.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CtbButton, CtbDialog, CtbEmptyState, CtbErrorState, CtbIcon, CtbIconButton, CtbLoadingState, I18nProvider, applyTheme, nextTheme } from '../design-system';
+import { CtbButton, CtbDialog, CtbErrorState, CtbIcon, CtbIconButton, CtbLoadingState, I18nProvider, applyTheme, nextTheme } from '../design-system';
 import type { ThemeName } from '../design-system';
 import { api } from '../api/client';
 import type { TenantsPayload } from '../api/client';
@@ -12,6 +12,8 @@ import { CardPanel } from '../kanban/CardPanel';
 import { KanbanWorkspace } from '../kanban/KanbanWorkspace';
 import { PRODUCT } from '../product';
 import { ContextRow } from '../shell/ContextRow';
+import { FirstSteps } from '../shell/FirstSteps';
+import { isTold } from '../shell/steps';
 import { Guide } from '../shell/Guide';
 import { LangButton } from '../shell/LangButton';
 import { ProjectListEditor } from '../shell/ProjectListEditor';
@@ -73,7 +75,24 @@ function forgetTenant(): void {
   window.history.replaceState(window.history.state, '', url);
 }
 
+/** No card has been made there, and no agent has been told of the board. */
+const isUntouched = (name: string): Promise<boolean> =>
+  api.firstSteps(name).then(
+    ({ first_steps: steps }) => !steps.begun && !isTold(steps),
+    () => false,
+  );
+
 const listedNames = (data: TenantsPayload) => data.tenants.filter((x) => x.listed).map((x) => x.name);
+
+/** What the person has done with the first steps. It outlives the page, which is built anew in another language. */
+const DONE: {
+  /** Projects whose empty board they want to see: there the steps are put aside. */
+  aside: ReadonlySet<string>;
+  /** The folder that came into the list by the first steps. When another one is taken instead and nothing has been done in it, it goes out again. */
+  chosen: string | null;
+  /** The board from which they have asked for the steps, to connect an agent, and how many cards had ever been made on it then. */
+  asked: { readonly name: string; readonly made: number } | null;
+} = { aside: new Set(), chosen: null, asked: null };
 
 export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
   const regionRef = useRef<HTMLDivElement>(null);
@@ -85,6 +104,10 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
   const [tenant, setTenant] = useState<string | null>(null);
   const [cardFromUrl, setCardFromUrl] = useState(readCardFromUrl);
   useEffect(dropCardFromUrl, []);
+  const [aside, setAside] = useState(DONE.aside);
+  useEffect(() => void (DONE.aside = aside), [aside]);
+  const [asked, setAsked] = useState(DONE.asked);
+  useEffect(() => void (DONE.asked = asked), [asked]);
 
   const loadTenants = useCallback(() => {
     api.tenants().then(
@@ -120,9 +143,15 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
     listQueue.current = run.catch(() => undefined);
     return run;
   }, []);
+  const [editing, setEditing] = useState(false);
+  const openList = useCallback(() => {
+    setEditing(true);
+    loadTenants();
+  }, [loadTenants]);
   // The open project was removed: the first of the rest opens. Only once the list is closed, because changing the project
   // rebuilds the page and the popover would vanish in the middle of an edit.
   const settleList = useCallback(() => {
+    setEditing(false);
     void listQueue.current.then(() => {
       const { data, removed } = edited.current;
       if (data === null) return;
@@ -130,12 +159,26 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
     });
   }, []);
 
+  const chooseFolder = useCallback(
+    async (name: string) => {
+      const [before, isNew] = [DONE.chosen, tenants?.tenants.find((x) => x.name === name)?.listed !== true];
+      if (isNew) await changeListed(name, true);
+      setTenant(name);
+      if (before === name) return;
+      DONE.chosen = isNew ? name : null;
+      if (before !== null && (await isUntouched(before))) await changeListed(before, false);
+    },
+    [changeListed, tenants],
+  );
+
   useEffect(() => {
     if (session === 'in') loadTenants();
   }, [loadTenants, session]);
   useEffect(() => {
     if (tenant !== null) rememberTenant(tenant);
     else if (tenants !== null) forgetTenant();
+    // The page that is built anew, in another language, has no project for a moment.
+    if (tenant !== null) setAsked((was) => (was?.name === tenant ? was : null));
     // Moved to another project: the card from the address has done its job and does not open on return.
     if (tenant !== null && cardFromUrl !== null && tenant !== cardFromUrl.project) setCardFromUrl(null);
   }, [tenant, tenants, cardFromUrl]);
@@ -144,6 +187,34 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
     setCardFromUrl({ project, card });
     setTenant(project);
   }, []);
+
+  const opened = tenants?.tenants.find((x) => x.name === tenant);
+  const isFirst = tenants !== null && (opened === undefined || (!opened.broken && (asked?.name === opened.name || (!opened.begun && !aside.has(opened.name)))));
+  /** On the way to the first card there is nothing to choose from yet. While the list is being edited it stays, whatever is left in it. */
+  const hasChoice = tenants !== null && (editing || !isFirst || tenants.tenants.some((x) => x.begun || (x.listed && x.name !== tenant)));
+
+  // The steps give way to the board and the board to the steps, and the pressed button goes with them: the keyboard, and whoever hears the page, begin anew.
+  const main = useRef<HTMLElement>(null);
+  const shown = tenants === null ? null : isFirst;
+  const before = useRef(shown);
+  useEffect(() => {
+    const was = before.current;
+    before.current = shown;
+    if (was === null || was === shown) return;
+    if (document.activeElement === null || document.activeElement === document.body) main.current?.focus({ preventScroll: true });
+  }, [shown]);
+
+  const openBoard = (name: string) => {
+    setAside(new Set(aside).add(name));
+    setAsked(null);
+  };
+  /** The card is there: the board opens. The project may have been opened by its address, past the list. */
+  const begun = () => {
+    setAsked(null);
+    if (opened?.listed === false) void changeListed(opened.name, true).catch(loadTenants);
+    else loadTenants();
+  };
+  const connect = useCallback((made: number) => setAsked(tenant === null ? null : { name: tenant, made }), [tenant]);
 
   const toggleTheme = () => {
     const next = nextTheme(theme);
@@ -161,14 +232,14 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
             <CtbIcon name="board" size="sm" />
             {PRODUCT}
           </span>
-          {tenants ? (
+          {tenants && hasChoice ? (
             <>
               <span className={styles.crumbSep} aria-hidden="true">
                 /
               </span>
               {/* A project opened by a link is shown even if it is not in the list. */}
               <TenantPicker tenants={tenants.tenants.filter((x) => x.listed || x.name === tenant)} selected={tenant} onSelect={setTenant} />
-              <ProjectListEditor tenants={tenants.tenants} root={tenants.projects_root} onOpen={loadTenants} onChange={changeListed} onClose={settleList} />
+              <ProjectListEditor tenants={tenants.tenants} root={tenants.projects_root} onOpen={openList} onChange={changeListed} onClose={settleList} />
             </>
           ) : null}
         </>
@@ -232,11 +303,18 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
         <CtbLoadingState label={t('Looking for projects…', 'Ищу проекты…')} />
       </div>
     );
-  } else if (tenant === null) {
+  } else if (isFirst) {
     body = (
-      <div className={styles.center}>
-        <CtbEmptyState title={t('Choose a project', 'Выберите проект')} description={t(`Press the pencil above and tick a folder. The board looks for projects in ${tenants.projects_root}.`, `Нажмите карандаш наверху и отметьте папку. Доска ищет проекты в ${tenants.projects_root}.`)} />
-      </div>
+      <FirstSteps
+        data={tenants}
+        project={tenant}
+        signedIn={session === 'in'}
+        onChoose={chooseFolder}
+        since={asked !== null && asked.name === tenant ? asked.made : null}
+        onEmptyBoard={openBoard}
+        onBegun={begun}
+        onGone={loadTenants}
+      />
     );
   } else {
     body = <KanbanWorkspace />;
@@ -245,9 +323,11 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
   const shell = (
     <div className={styles.shell} ref={regionRef} data-locked={session === 'locked' ? '' : undefined}>
       {header}
-      <main className={styles.workspace}>{body}</main>
+      <main ref={main} className={styles.workspace} tabIndex={-1} aria-label={isFirst ? t('First steps', 'Первые шаги') : tenant === null ? undefined : t(`Board of ${tenant}`, `Доска ${tenant}`)}>
+        {body}
+      </main>
       {/* The window layer catches no pointer itself, only its windows do: the board below keeps working. */}
-      {tenant !== null && tenants !== null ? (
+      {tenants !== null && !isFirst ? (
         <div className={styles.windows}>
           <CardPanel />
         </div>
@@ -257,7 +337,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
 
   return (
     <I18nProvider locale={locale()}>
-      {tenant === null ? (
+      {tenant === null || isFirst ? (
         shell
       ) : (
         <KanbanProvider
@@ -268,6 +348,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
           initialCard={cardFromUrl !== null && cardFromUrl.project === tenant ? cardFromUrl.card : null}
           onChanged={loadTenants}
           onOpenCard={openCard}
+          onConnect={connect}
         >
           {shell}
         </KanbanProvider>

@@ -275,8 +275,10 @@ API. Документ - договор между доской и проекта
 | Метод и путь | Тело | Ответ |
 |---|---|---|
 | `GET /api/config` | | справочники §5, части отчёта агента, путь файла |
-| `GET /api/tenants` | | все проекты: `{name, has_board, cards, broken, listed}`; `listed` - стоит ли в выпадающем списке |
+| `GET /api/tenants` | | все проекты: `{name, has_board, cards, begun, broken, listed}`; `begun` - на этой доске уже работали, даже если карточек сейчас нет: карточку когда-нибудь заводили, есть даты или в журнале действий есть строка без отказа, `listed` - стоит ли в выпадающем списке |
+| `GET /api/folders` | | `{folders: [{name, connect, git, changed, itself}], elsewhere}` - папки корня, сначала те, где работали последними. `connect` - команда, которая подключает агентов проекта к этой доске (в Windows знак `?` в ней стоит вместо одного знака, который терминал прочёл бы по-своему), `changed` - последний след работы в папке, `itself` - это код самой доски, `elsewhere` - команда, которая запускает доску на другом корне; у доски из кода `null` |
 | `PATCH /api/tenants/<проект>` | `{listed: true \| false}` | добавить в выпадающий список или убрать; доска и доступ по API не меняются. Ответ - как у `GET /api/tenants` |
+| `GET /api/tenants/<проект>/first-steps` | | `{first_steps: {begun, made, told, mine, claude_md, git, caller}}` - что нужно странице пустой доски. `made` - сколько карточек на ней когда-либо завели; `told` - в чьих настройках в этом проекте стоит адрес этой доски (`claude`, `codex`, `cursor`, `opencode`); `mine` - эти настройки спрятаны от git, они для одного человека; `claude_md`, `git` - есть ли в папке `CLAUDE.md` и лежит ли она в репозитории; `caller` - агент, который последним обращался к коннектору проекта, `{name, at, asked}`, `asked` - уже вызвал инструмент; через час молчания `null`. Живёт в памяти, не в файле |
 | `GET /api/tenants/<проект>/board` | | `{board, meta, git, claims}`; `claims` - занятые карточки: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<проект>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
 | `POST /api/tenants/<проект>/import` | `{cards: [{title, …, stage?, fixes?}]}` | 201 `{board, meta, git, claims}`; только человек, до 300 карточек, все или ни одной (см. Карточки и Excel) |

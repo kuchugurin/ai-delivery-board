@@ -12,7 +12,8 @@ npx ai-delivery-board@latest connect shop --write               # writes it
 npx ai-delivery-board@latest connect shop --remove --write      # takes it back, except the lines in .gitignore
 ```
 
-In a clone of the board the same command is `npm run connect -- shop`.
+While a project has no cards, its page gives this command ready to copy and shows when the agent has come. In a clone of the board the same
+command is `npm run connect -- shop`. It looks for `shop` in the folder that the board remembers; another one: `--root <folder>`.
 
 It edits files in place and stops before writing anything if one of them is in another encoding, has comments in JSON or
 already has a server named `kanban`.
@@ -34,7 +35,9 @@ project's cards.
 
 **Only for yourself.** Add `--local`: nothing that git tracks changes. The new files are listed in `.git/info/exclude`, a
 private twin of `.gitignore`. There is no private file that all agents read, so the connector itself tells them how to begin.
-Only for Claude Code, in a project with a `CLAUDE.md`, the text also goes to `CLAUDE.local.md`.
+Only for Claude Code, in a project with a `CLAUDE.md`, the text also goes to `CLAUDE.local.md`. If the settings file of an
+agent is in git already, the command leaves it alone and says so. For Claude Code it also names the command that connects it
+for you alone.
 
 **Disconnecting.** `--remove` takes out what the command added. The cards and logs stay in the project's `board/`, and a copy
 of them goes to `archive/<project>/<time>/` in the folder of the board, with the files that went and an `about.json`. You can

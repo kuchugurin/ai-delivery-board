@@ -8,6 +8,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Refusal } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import type { Claims } from './claims.ts';
+import type { Callers } from './first-steps.ts';
 import { localOnly } from './http.ts';
 import { CODE, broke, converse, fail } from './mcp.ts';
 import { callTool } from './mcp-tools.ts';
@@ -20,6 +21,7 @@ const ROUTE = /^\/mcp\/([^/]+)$/;
 interface Services {
   readonly claims: Claims;
   readonly pulls: Pulls;
+  readonly callers: Callers;
   readonly economicsConfig?: string;
 }
 
@@ -34,10 +36,10 @@ export async function handleMcp(store: Store, services: Services, req: IncomingM
       return fail(res, 405, CODE.request, t('Only POST is supported.', 'Поддерживается только POST.'));
     }
     const tenant = decodeURIComponent(route[1] as string);
-    store.projectDir(tenant); // no such project: 404 before anything else
-    const { claims, pulls, economicsConfig } = services;
+    const dir = store.projectDir(tenant); // no such project: 404 before anything else
+    const { claims, pulls, callers, economicsConfig } = services;
     const at = { store, tenant, claims, pulls, ...(economicsConfig === undefined ? {} : { economicsConfig }) };
-    await converse(req, res, tenant, (caller, name, args) => callTool(localDesk(at, caller), name, args));
+    await converse(req, res, tenant, (caller, name, args) => callTool(localDesk(at, caller), name, args), broke, (name, asked) => callers.note(dir, name, asked));
   } catch (e) {
     if (e instanceof Refusal) fail(res, e.status, CODE.request, e.message);
     else if (e instanceof URIError) fail(res, 400, CODE.request, t('The address cannot be decoded.', 'Адрес не декодируется.'));

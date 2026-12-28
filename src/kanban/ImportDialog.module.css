@@ -6,7 +6,7 @@
     gap: var(--space-150);
     padding: var(--space-400) var(--space-200);
     border: var(--border-width-thick) dashed var(--semantic-color-border-subtle);
-    border-radius: var(--radius-200);
+    border-radius: var(--radius-lg);
     color: var(--semantic-color-text-secondary);
     text-align: center;
   }

@@ -1,0 +1,319 @@
+/* The three steps from an empty board to the first card: one column, one sheet, and what waits for the person has the only amber and the only dark button. */
+@layer components {
+  .page {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    padding: var(--space-500);
+    overflow-y: auto;
+  }
+
+  .column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-200);
+    max-inline-size: 55rem;
+    margin-inline: auto;
+    padding-block: var(--space-300);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-200);
+    line-height: var(--font-line-height-normal);
+  }
+
+  .column h1,
+  .column h2,
+  .column p,
+  .files,
+  .files dd {
+    margin: 0;
+  }
+
+  .column h1 {
+    font-size: var(--font-size-600);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--font-line-height-tight);
+  }
+
+  /* It takes the focus when there is nothing left to do here. It is not a place to press. */
+  .column h1:focus {
+    outline: none;
+  }
+
+  .center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    padding: var(--space-500);
+  }
+
+  /* For those who hear the page: which step waits now. */
+  .unseen {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .steps {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-lg);
+    background: var(--semantic-color-surface);
+    list-style: none;
+  }
+
+  .step {
+    display: flex;
+    gap: var(--space-200);
+    padding: var(--space-300) var(--space-400);
+  }
+
+  .step + .step {
+    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-default);
+  }
+
+  .number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    box-sizing: border-box;
+    inline-size: var(--space-400);
+    block-size: var(--space-400);
+    border: var(--border-width-hair) solid var(--semantic-color-border-strong);
+    border-radius: var(--radius-pill);
+    color: var(--semantic-color-text-secondary);
+    font-weight: var(--font-weight-medium);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .step[data-state='waits'] .number {
+    border-color: var(--semantic-color-status-warning-border);
+    color: var(--semantic-color-text-primary);
+  }
+
+  .step[data-state='done'] .number {
+    border-color: var(--semantic-color-status-success-fg);
+    background: var(--semantic-color-status-success-fg);
+    color: var(--semantic-color-text-inverse);
+  }
+
+  .stepBody {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: var(--space-150);
+    min-inline-size: 0;
+  }
+
+  .stepHead {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-150);
+  }
+
+  .stepSaid {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-50) var(--space-150);
+    min-inline-size: 0;
+    min-block-size: var(--space-400);
+  }
+
+  .stepHead h2 {
+    min-inline-size: 0;
+    font-size: var(--font-size-400);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--font-line-height-snug);
+    overflow-wrap: anywhere;
+  }
+
+  .waits {
+    flex: none;
+    box-sizing: border-box;
+    padding: var(--space-25) var(--space-100);
+    border: var(--border-width-hair) solid var(--semantic-color-status-warning-border);
+    border-radius: var(--radius-md);
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+  }
+
+  .code {
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-200);
+    overflow-wrap: anywhere;
+  }
+
+  .stepHead .code {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .link,
+  .skip,
+  .unfold {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .link {
+    color: var(--semantic-color-text-secondary);
+    text-decoration: underline;
+    text-underline-offset: var(--space-25);
+  }
+
+  .end {
+    margin-inline-start: auto;
+  }
+
+  .skip {
+    color: var(--semantic-color-link);
+    font-size: var(--font-size-300);
+  }
+
+  .skip:hover {
+    text-decoration: underline;
+  }
+
+  .unfold {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-75);
+    align-self: flex-start;
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .link:hover,
+  .unfold:hover {
+    color: var(--semantic-color-text-primary);
+  }
+
+  .link:focus-visible,
+  .skip:focus-visible,
+  .unfold:focus-visible {
+    border-radius: var(--radius-sm);
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: var(--space-25);
+  }
+
+  /* Words to take along, and the button that takes them. */
+  .take {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-150);
+    padding: var(--space-75) var(--space-75) var(--space-75) var(--space-150);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-md);
+    background: var(--semantic-color-surface-secondary);
+  }
+
+  .take > :last-child {
+    flex: none;
+  }
+
+  .words {
+    max-inline-size: 28rem;
+    font-size: var(--font-size-300);
+  }
+
+  .trouble {
+    color: var(--semantic-color-status-critical-fg);
+    overflow-wrap: anywhere;
+  }
+
+  /* The board does not answer. The steps under it are what was true some time ago. */
+  .silence {
+    display: flex;
+    align-items: center;
+    gap: var(--space-100);
+    padding: var(--space-100) var(--space-150);
+    border: var(--border-width-hair) solid var(--semantic-color-status-warning-border);
+    border-radius: var(--radius-lg);
+    background: var(--semantic-color-status-warning-bg);
+    color: var(--semantic-color-status-warning-fg);
+    overflow-wrap: anywhere;
+  }
+
+  .elsewhere {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-100);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  /* With many folders the button under them stays in sight. Half a row at the end says that there are more. */
+  .folders {
+    position: relative;
+    overflow-y: auto;
+    max-block-size: calc(12.5 * var(--space-500));
+    font-size: var(--font-size-300);
+  }
+
+  .beside {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-50) var(--space-200);
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .files > div {
+    display: grid;
+    grid-template-columns: 13rem 1fr;
+    gap: var(--space-100);
+    padding-block: var(--space-50);
+    border-block-end: var(--border-width-hair) solid var(--semantic-color-border-default);
+  }
+
+  .files > div:first-child {
+    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-default);
+  }
+
+  .files dt {
+    font-family: var(--font-family-mono);
+    overflow-wrap: anywhere;
+  }
+
+  .files dd,
+  .quiet {
+    color: var(--semantic-color-text-secondary);
+  }
+
+  /* A narrow window: the button stands under the words it takes, and the number above its step. */
+  @media (max-width: 40rem) {
+    .page {
+      padding: var(--space-200) var(--space-150);
+    }
+
+    .column {
+      padding-block: 0;
+    }
+
+    .step {
+      gap: var(--space-150);
+      padding: var(--space-200) var(--space-150);
+    }
+
+    .take {
+      flex-direction: column;
+      align-items: stretch;
+      padding: var(--space-100) var(--space-150);
+    }
+
+    .files > div {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+  }
+}

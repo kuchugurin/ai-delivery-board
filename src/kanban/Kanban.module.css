@@ -327,6 +327,11 @@
     flex: 1 1 auto;
   }
 
+  /* What an empty board offers stands where "Add a card" does: at the start of the line. */
+  .columnCards > :is([data-kanban-connect], [data-kanban-bring]) {
+    justify-content: flex-start;
+  }
+
   .columnEmpty {
     margin: 0;
     padding: var(--space-50) var(--space-50) var(--space-100);

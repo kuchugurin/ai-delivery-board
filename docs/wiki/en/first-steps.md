@@ -8,13 +8,23 @@ Not installed yet? [Start](../../../README.md#start) in the README.
 2. The page asks you to sign in. Enter the code, the last one in the terminal. Until then it shows no cards.
    → the window **How to sign in** opens. Switch on your PIN, finger or face (Windows Hello, Touch ID), a password, or both, and
    you will not need the code again. The session lasts 7 days or until the board restarts; the person icon opens the settings
-3. Press the pencil next to the project picker and check your project.
-   → the project opens with an empty board
-4. Press **Add a card** at the bottom of Inbox, type a title and press Enter. A press on the card opens it; there you set:
+3. The page shows three steps. **Choose a folder**: the one with the freshest work is offered, the rest are one press away.
+   → the first step closes. Nothing in the project has changed yet
+4. **Run the command** from the page in a second terminal, in any folder. "Which files change" says what it adds to the project;
+   "Only for me" keeps all of it out of git.
+   → the page sees that it is done and goes on by itself. If an agent was left out, the page names it
+5. **Start the agent in the folder of the project** and give it the words from the page. An agent that is already running has to be started
+   again. It asks whether to trust `kanban`: allow it.
+   → the page says that the agent is connected, and when it proposes the first task, the board opens
+6. Press the card. The agent has written what it is about; change it or add what is missing:
    - **Task size**: Trivial (a typo), Small (an ordinary change), Large (big or risky; the agent hands it over with a short report);
    - **Data class**: Public, Internal, Confidential, Personal data. It decides whether the card may reach a public repository;
    - **Acceptance criteria**: what must be true for you to accept the work. Without them the card stays in Inbox.
-5. [Connect your agent](agents.md): `npx ai-delivery-board@latest connect <project>`.
+
+No agent at hand? Press **Open the empty board**, then **Add a card** at the bottom of Inbox, type a title and press Enter. **Connect an
+agent** in the empty Inbox brings the steps back, and after the first card there is [the same command](agents.md) in the terminal.
+
+The next project is under the pencil next to the project picker: tick its folder, then choose it in the picker, and the same three steps open.
 
 ## If something is wrong
 

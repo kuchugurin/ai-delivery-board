@@ -11,6 +11,7 @@ import { dirname, join, parse, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { makeDemo } from './demo.ts';
+import { DEFAULT_PORT, fromPackage } from './first-steps.ts';
 import { home, shipped } from './home.ts';
 import { createPage } from './page.ts';
 import { createBoard, version } from './start.ts';
@@ -85,8 +86,18 @@ function openBrowser(url: string): void {
   execFile(program as string, args, () => undefined); // The address is in the terminal too.
 }
 
+/** The folder with the projects, when a command in another terminal would go to another one: it goes to the last that was remembered. */
+function strayRoot(): string | null {
+  const root = process.env.KANBAN_PROJECTS_ROOT as string;
+  try {
+    return savedRoot(settingsFile()) === root ? null : root;
+  } catch {
+    return root;
+  }
+}
+
 function listen(port: number, open: boolean): void {
-  const board = createBoard();
+  const board = createBoard(undefined, fromPackage(RUN, strayRoot));
   const page = createPage(shipped('dist'));
   const server = createServer((req, res) => {
     try {
@@ -107,8 +118,11 @@ function listen(port: number, open: boolean): void {
   });
 }
 
+const settingsFile = () => home('config', 'board.json');
+
+/** The folder with the projects goes into KANBAN_PROJECTS_ROOT. */
 function chooseRoot(given?: string): void {
-  const file = home('config', 'board.json');
+  const file = settingsFile();
   const env = process.env.KANBAN_PROJECTS_ROOT;
   const { root, remember } = projectsRoot({ given, env, saved: given === undefined && env === undefined ? savedRoot(file) : undefined, cwd: process.cwd(), userHome: homedir() });
   if (remember) writeJson(file, { projects_root: root });
@@ -118,7 +132,7 @@ function chooseRoot(given?: string): void {
 async function run(argv: readonly string[]): Promise<void> {
   process.env.KANBAN_HOME ??= join(homedir(), '.ai-delivery-board');
   if (argv[0] === 'connect') {
-    if (!argv.includes('--help')) chooseRoot();
+    if (!argv.some((x) => x === '--help' || x === '--root' || x.startsWith('--root='))) chooseRoot();
     process.env.KANBAN_ARCHIVE ??= home('archive');
     process.env.KANBAN_CONNECT = `${RUN} connect`;
     process.argv.splice(2, 1);
@@ -128,7 +142,7 @@ async function run(argv: readonly string[]): Promise<void> {
   if (argv[0] === 'costs') return costs(argv.slice(1), RUN);
   let parsed;
   try {
-    parsed = parseArgs({ args: [...argv], allowPositionals: true, options: { port: { type: 'string', default: '7771' }, 'no-open': { type: 'boolean' }, version: { type: 'boolean' }, help: { type: 'boolean' } } });
+    parsed = parseArgs({ args: [...argv], allowPositionals: true, options: { port: { type: 'string', default: String(DEFAULT_PORT) }, 'no-open': { type: 'boolean' }, version: { type: 'boolean' }, help: { type: 'boolean' } } });
   } catch (e) {
     throw new Stop(`${(e as Error).message}\n\n${HELP}`);
   }

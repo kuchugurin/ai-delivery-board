@@ -9,7 +9,7 @@
     font-size: var(--font-size-200);
   }
   .form > p[data-trouble] {
-    color: var(--semantic-color-status-danger-fg);
+    color: var(--semantic-color-status-critical-fg);
   }
 
   .program {

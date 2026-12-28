@@ -19,6 +19,8 @@ export interface CtbRadioGroupItem {
    * it, e.g. a sort by due date does not tell where cards without a date go.
    */
   hint?: string;
+  /** In a list: one more value of the row, at its far end. */
+  meta?: string;
   isDisabled?: boolean;
 }
 
@@ -33,8 +35,9 @@ export interface CtbRadioGroupProps {
    * `segmented` - the options stand in one strip of joined buttons, the selected one is filled: for a few mutually
    * exclusive values that should be visible at once rather than in a list. The semantics are the same radio group:
    * arrows move between options, one choice. Always horizontal.
+   * `list` - rows from edge to edge with a line under each: for many options of one kind, each with a value at its end.
    */
-  variant?: 'radio' | 'segmented';
+  variant?: 'radio' | 'segmented' | 'list';
   /** A segmented strip as wide and as high as the fields beside it, its options of one width. */
   isFilled?: boolean;
   /** The label is not painted but remains the accessible name of the group, as in `CtbSelect`. */
@@ -99,6 +102,7 @@ export function CtbRadioGroup({
             ) : (
               <span className={styles.optionLabel}>{item.label}</span>
             )}
+            {item.meta === undefined ? null : <span className={styles.optionMeta}>{item.meta}</span>}
           </Radio>
         ))}
       </div>

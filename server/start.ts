@@ -9,6 +9,8 @@ import { createApiHandler } from './api.ts';
 import { Claims } from './claims.ts';
 import { Copies, defaultCopiesDir } from './copies.ts';
 import { BoardDb, defaultDbPath } from './db.ts';
+import { fromClone } from './first-steps.ts';
+import type { Started } from './first-steps.ts';
 import { home, shipped } from './home.ts';
 import { Sessions } from './session.ts';
 import { SignInMethods, defaultSignInPath } from './sign-in.ts';
@@ -25,15 +27,15 @@ function nameWindow(name: string): void {
 
 export const version = (): string => (JSON.parse(readFileSync(shipped('package.json'), 'utf8')) as { version: string }).version;
 
-/** `projectsRoot`: the folder with the projects. KANBAN_PROJECTS_ROOT or the folder above this one by default. */
-export function createBoard(projectsRoot: string = process.env.KANBAN_PROJECTS_ROOT ?? resolve(process.cwd(), '..')) {
+/** `projectsRoot`: the folder with the projects. KANBAN_PROJECTS_ROOT or the folder above this one by default. `started`: by which commands; by default from a clone. */
+export function createBoard(projectsRoot: string = process.env.KANBAN_PROJECTS_ROOT ?? resolve(process.cwd(), '..'), started?: Started) {
   const store = new Store(projectsRoot, new BoardDb(defaultDbPath()), new Copies(defaultCopiesDir(defaultDbPath())));
   const sessions = new Sessions({ announce: (code) => console.log(`\n  Sign-in code / код входа: ${code}\n`) });
   const signIn = new SignInMethods(defaultSignInPath(), { say: (what) => console.log(`  Sign-in settings: ${what}`) });
   // The demo and the real board run from one folder but on different roots: each keeps its own file.
   const mark = createHash('sha256').update(store.root).digest('hex').slice(0, 8);
   return {
-    handler: createApiHandler(store, { sessions, signIn, claims: new Claims(home('.cache', `claims-${mark}.json`)) }),
+    handler: createApiHandler(store, { sessions, signIn, claims: new Claims(home('.cache', `claims-${mark}.json`)), started: started ?? fromClone(process.cwd(), store.root) }),
     /** Called once the port is open: what the human needs in the terminal, and the copies of the day. */
     announce(port: number | string): void {
       nameWindow(PRODUCT);

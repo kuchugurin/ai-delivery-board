@@ -87,7 +87,7 @@ describe('the page without Vite', () => {
 });
 
 describe('the project that opens the first time', () => {
-  const tenant = (name: string, cards: number, listed = true) => ({ name, cards, listed, has_board: cards > 0, broken: false });
+  const tenant = (name: string, cards: number, listed = true) => ({ name, cards, listed, has_board: cards > 0, begun: cards > 0, broken: false });
   it('has the most cards of those in the picker', () => {
     expect(firstProject({ tenants: [tenant('billing', 2), tenant('shop', 13), tenant('hidden', 50, false)] })).toBe('shop');
   });

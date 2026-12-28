@@ -90,16 +90,16 @@ two sites above on Linux. Then open a new terminal.
    folder is remembered, so next time the same command works from anywhere
 3. **Sign in.** The page asks for the code from that terminal; until then it shows no cards
    → the page asks how you want to sign in from now on: PIN, finger or face, or a password. The code is not needed again
-4. **Choose a project**: the pencil next to the project picker. Then add the first card at the bottom of Inbox
-   → the project now has a file `board/tasks.json`
-5. **Connect the agent** that works in this project. In a second terminal, in any folder:
+4. **Connect your first project.** The page leads you in three steps: choose the folder of the project, run the command that the page gives
+   you in a second terminal, say the first words to your agent. The command tells Claude Code, Codex, Cursor and opencode about the board:
 
    ```sh
    npx ai-delivery-board@latest connect <project>            # shows what will change
    npx ai-delivery-board@latest connect <project> --write    # writes it
    ```
 
-   → start the agent in the project again and ask it: "What is on the board?"
+   → the agent proposes the first task, and the board opens with it. The cards are in the project, in `board/tasks.json`. More projects:
+   the pencil next to the project picker
 
 **Start the board yourself, in your own terminal.** An agent that starts it sees the sign-in code.
 

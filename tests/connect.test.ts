@@ -295,6 +295,18 @@ describe('--local: only for the one who runs it', () => {
     const { code, out } = await connect('shop', '--local', '--write');
     expect([code, out.includes('opencode is skipped'), existsSync(path('.mcp.json')), read('opencode.json')]).toEqual([0, true, true, '{}\n']);
     expect((await connect('shop', '--local', '--for', 'opencode', '--write')).code).toBe(1);
+    expect(out).not.toContain('claude mcp add');
+  });
+
+  it('Claude Code left out this way gets its own command, in the language of the page that sends the person here', { timeout: SLOW }, async () => {
+    put({ '.mcp.json': '{}\n' });
+    git('add', '.mcp.json');
+    const said = async (...more: string[]) => (await connect('shop', '--local', ...more)).out.split('\n').filter((line) => line.includes('claude'));
+    expect(await said()).toEqual([
+      '.mcp.json is in git, so a change to it would not stay with you: claude is skipped.',
+      'To connect Claude Code for you alone, run this in the folder of the project: claude mcp add --transport http kanban http://127.0.0.1:7771/mcp/shop',
+    ]);
+    expect((await said('--lang', 'ru'))[1]).toBe('Чтобы подключить Claude Code только для себя, выполните в папке проекта: claude mcp add --transport http kanban http://127.0.0.1:7771/mcp/shop');
   });
 
   it('a config that git tracks is left alone', { timeout: SLOW }, async () => {

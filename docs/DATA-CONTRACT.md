@@ -270,8 +270,10 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | Method and path | Body | Answer |
 |---|---|---|
 | `GET /api/config` | | reference lists, parts of a report, file paths |
-| `GET /api/tenants` | | all projects: `{name, has_board, cards, broken, listed}` |
+| `GET /api/tenants` | | all projects: `{name, has_board, cards, begun, broken, listed}`; `begun`: somebody has worked on this board, also when there is no card on it now: a card was made at some time, there are dates, or the activity log has a line that was not refused |
+| `GET /api/folders` | | `{folders: [{name, connect, git, changed, itself}], elsewhere}`: the folders of the root, those with fresh work first. `connect` is the command that connects the agents of a project to this board (on Windows `?` in it stands for one sign that a terminal would read in its own way), `changed` is the last sign of work in the folder, `itself`: it is the code of this board, `elsewhere` is the command that starts the board on another root, `null` in a clone |
 | `PATCH /api/tenants/<project>` | `{listed: true \| false}` | show the project in the picker or hide it; access does not change |
+| `GET /api/tenants/<project>/first-steps` | | `{first_steps: {begun, made, told, mine, claude_md, git, caller}}`: what the page of an empty board needs. `made`: how many cards have ever been made on it; `told`: in whose settings in this project the address of this board stands (`claude`, `codex`, `cursor`, `opencode`); `mine`: these settings are kept out of git, for one person; `claude_md`, `git`: whether the folder has a `CLAUDE.md` and is in a repository; `caller`: the agent that called the connector of this project last, `{name, at, asked}`, `asked` once it has used a tool, `null` after an hour of silence. Kept in memory, not in a file |
 | `GET /api/tenants/<project>/board` | | `{board, meta, git, claims}`; `claims` are the held cards: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<project>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
 | `POST /api/tenants/<project>/import` | `{cards: [{title, …, stage?, fixes?}]}` | 201 `{board, meta, git, claims}`; human only, up to 300 cards, all of them or none (see Cards and Excel) |

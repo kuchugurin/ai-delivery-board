@@ -32,7 +32,8 @@ const USAGE = `Usage: ${RUN} <project> [options]
   --no-text          only the config, no text about the board
   --remove           take back what this command added; a copy and the board's data go to archive/
   --write            apply. Without it the command only shows what would change
-  --port <n>         port of the board. Default: 7771`;
+  --port <n>         port of the board. Default: 7771
+  --root <folder>    where the projects are, if the board was started on another folder than the one it remembers`;
 
 const START = '<!-- kanban:start -->';
 const END = '<!-- kanban:end -->';
@@ -84,6 +85,7 @@ try {
       remove: { type: 'boolean', default: false },
       write: { type: 'boolean', default: false },
       port: { type: 'string', default: '7771' },
+      root: { type: 'string' },
       help: { type: 'boolean', default: false },
     },
   });
@@ -97,15 +99,44 @@ if (o.help) {
 }
 const everyone = o.for === 'all';
 const agents = everyone ? AGENTS : o.for.split(',').map((s) => s.trim());
-const project = positionals[0];
-const root = resolve(process.env.KANBAN_PROJECTS_ROOT ?? '..');
+/**
+ * The page writes ? for what a terminal of Windows would read in its own way ($, %, ! and the like, and a dash at the beginning; server/first-steps.ts). No
+ * folder there can have a ? in its name. Which of them may be meant?
+ */
+const SIGNS = '$%!`^\u201c\u201d\u201e';
+const meantBy = (said, names) => {
+  if (names.includes(said) || !said.includes('?') || process.platform !== 'win32') return names.filter((n) => n === said);
+  const pattern = said.replace(/[.*+^${}()|[\]\\]/g, '\\$&').replace(/^\?/, `[-${SIGNS}]`).replaceAll('?', `[${SIGNS}]`);
+  return names.filter((n) => new RegExp(`^${pattern}$`, 'u').test(n));
+};
+const foldersIn = (path) => readdirSync(path, { withFileTypes: true }).filter((e) => !e.isFile()).map((e) => e.name);
+const orStop = (said, names, where) => {
+  const found = meantBy(said, names);
+  if (found.length > 1) stop(`"${said}" may be ${found.map((n) => `"${n}"`).join(' or ')} in ${where}. Rename one of them.`);
+  return found[0];
+};
+const meantIn = (place, said) => {
+  let names = [];
+  try {
+    names = foldersIn(place);
+  } catch {
+    // It may not be looked into. That there is no such folder is said below.
+  }
+  return orStop(said, names, place) ?? said;
+};
+/** The same in the path of the folder with the projects, part by part. With a slash at the end: without it D: is not the root of the disk. */
+const placeOf = (path) => (process.platform === 'win32' ? path.split('/').reduce((at, part) => `${at}/${part.includes('?') ? meantIn(`${at}/`, part) : part}`) : path);
+const root = resolve(placeOf(o.root ?? process.env.KANBAN_PROJECTS_ROOT ?? '..'));
 if (positionals.length !== 1) stop(USAGE);
+if (!existsSync(root)) stop(`There is no folder ${root}.\n\n${USAGE}`);
 if (agents.some((a) => !AGENTS.includes(a))) stop(`Unknown agent in --for ${o.for}.\n\n${USAGE}`);
 if (!(o.lang in TEXT)) stop(`--lang is en or ru.\n\n${USAGE}`);
 if (!/^\d{2,5}$/.test(o.port)) stop(`--port is a number.\n\n${USAGE}`);
 // The same rule as in the server: a project is a folder of the root by its own name, never a path.
-const names = readdirSync(root, { withFileTypes: true }).filter((e) => !e.name.startsWith('.') && !e.isFile()).map((e) => e.name);
-if (!names.includes(project)) stop(`There is no project "${project}" in ${root}. Folders there: ${names.join(', ')}.`);
+const names = foldersIn(root).filter((n) => !n.startsWith('.'));
+const [said] = positionals;
+const project = orStop(said, names, root);
+if (project === undefined) stop(`There is no project "${said}" in ${root}. Folders there: ${names.join(', ')}.`);
 
 const dir = join(root, project);
 const url = `http://127.0.0.1:${o.port}/mcp/${encodeURIComponent(project)}`;
@@ -380,11 +411,16 @@ const CONFIGS = {
   cursor: ['.cursor/mcp.json', (file) => json(file, { url })],
   opencode: ['opencode.json', (file) => json(file, { type: 'remote', url }, 'mcp')],
 };
+// The page in Russian sends the person here for these words.
+const ru = o.lang === 'ru';
 for (const agent of agents) {
   const [file, edit] = CONFIGS[agent];
   // Nobody asked for this agent by name, so one shared config must not stop the private connection of the others.
-  if (o.local && !o.remove && everyone && tracked(file)) notes.push(`${file} is in git, so a change to it would not stay with you: ${agent} is skipped.`);
-  else changes.push(edit(file));
+  if (o.local && !o.remove && everyone && tracked(file)) {
+    notes.push(ru ? `${file} лежит в git, и правка в нём не осталась бы только у вас: ${agent} пропущен.` : `${file} is in git, so a change to it would not stay with you: ${agent} is skipped.`);
+    // It can keep such settings with the person, for this folder only.
+    if (agent === 'claude') notes.push(`${ru ? 'Чтобы подключить Claude Code только для себя, выполните в папке проекта' : 'To connect Claude Code for you alone, run this in the folder of the project'}: claude mcp add --transport http kanban ${url}`);
+  } else changes.push(edit(file));
 }
 if (!o['no-text']) {
   const has = (file) => existsSync(join(dir, file));
