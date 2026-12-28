@@ -153,6 +153,22 @@ export const cardOf = (form: FormState, blank: FormState, board: Pick<Board, 'ca
   ...(form.milestone === '' && joined(board, form.fixes) !== '' ? { milestone: null } : {}),
 });
 
+/** The criteria that are not what they were, by their numbers. One more or one less moves the numbers, and then it is just the criteria. */
+function criteriaNews(was: readonly Criterion[], is: readonly Criterion[]): string {
+  if (was.length !== is.length) return fieldName('criteria');
+  const n = is.flatMap((c, i) => (JSON.stringify(c) === JSON.stringify(was[i]) ? [] : [i + 1]));
+  return n.length === 1 ? t(`Criterion ${n[0]}`, `Критерий ${n[0]}`) : t(`Criteria ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`, `Критерии ${n.slice(0, -1).join(', ')} и ${n.at(-1)}`);
+}
+
+/** What a card says now and did not say in `was`, by the names of its fields. What the board writes by itself, such as the time of the last change, is no news. */
+export function newsOf(was: Card, is: Card): string[] {
+  const keys = changed(formOf(was), formOf(is));
+  // Away and back again: the stage is the one it was, and yet the work was handed over once more.
+  if (!keys.includes('stage') && is.history.length !== was.history.length) keys.push('stage');
+  const names = keys.map((key) => (key === 'criteria' ? criteriaNews(was.criteria, is.criteria) : fieldName(key)));
+  return JSON.stringify(was.questions ?? []) === JSON.stringify(is.questions ?? []) ? names : [...names, t('Question of an agent', 'Вопрос агента')];
+}
+
 /** A field by the name it has in the form. */
 export const fieldName = (key: FormKey): string =>
   ({

@@ -219,6 +219,8 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
   const { moveCard, updateCard, shelveCard, freeCard, openDialog, openTimeline, claims, pulls, saving, economics, economicsError, can } = useKanban();
   const mine = mayChange(can, card);
   const [error, setError] = useState<string | null>(null);
+  /** The answer to a decision stands by its buttons, which are above the facts. */
+  const [undecided, setUndecided] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const accepted = ACCEPTED_STAGES.includes(card.stage);
   // Cards accepted before 0.10.0: an agent could only claim that these words were said, and whoever said them sees the claim here.
@@ -243,7 +245,12 @@ function CardView({ card, board, meta, git, trashing, onTrashClose, refused }: C
       <header className={styles.viewHead}>
         <h2 className={styles.viewTitle}>{card.title}</h2>
         <QuestionBlock card={card} />
-        <DecisionBar card={card} board={board} onAnswer={report} />
+        <DecisionBar card={card} board={board} onAnswer={(r) => setUndecided(r.ok ? null : r.message)} />
+        {undecided ? (
+          <p className={styles.dialogError} role="alert" data-kanban-undecided="">
+            {undecided}
+          </p>
+        ) : null}
 
         {/* The facts, in the order of the form: where the work is and what is next, then the short ones in pairs, then its links. */}
         <table className={`${styles.grid} ${styles.sheet}`} aria-label={t('Card', 'Карточка')}>

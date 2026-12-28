@@ -6,6 +6,7 @@
 //
 // WRITES GO ONE BY ONE. Each carries the file version it was made on. A second write sent before the first answer would
 // carry the old version and get 409, so the queue sends the next one after the answer, with the version it brought.
+// What agents write to other cards meanwhile does not stand in the way of a person (stale.ts).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -20,6 +21,7 @@ import type { Abilities } from './abilities';
 import { tally } from './digest';
 import { newsIn, pullTrouble, seenCode } from './pulls';
 import { reuse, sameFields } from './reuse';
+import { Known, insist, newsFor } from './stale';
 import { useToday } from './today';
 import { EMPTY_FILTER, matchesFilter, readView } from './view';
 import type { KanbanFilter, KanbanView } from './view';
@@ -67,6 +69,8 @@ export interface OperationResult {
   readonly said?: string;
   /** Somebody had written to the board first: this is what is there now. */
   readonly fresh?: Board;
+  /** The card has something the person had not seen, and the message says what. Now they know it so. */
+  readonly news?: Card;
 }
 
 const OK: OperationResult = { ok: true, message: null };
@@ -267,6 +271,8 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const [seenActivity, setSeenActivity] = useState<number | null>(null);
 
   const version = useRef(0);
+  /** The last board that came, a moment before the page shows it. */
+  const latest = useRef<Board | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   /** Writes answered so far. A read that started before one of them brings back what it has just changed. */
   const answered = useRef(0);
@@ -275,6 +281,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
 
   const accept = useCallback((next: BoardPayload) => {
     version.current = next.board.version;
+    latest.current = next.board;
     setPayload((was) => (was === null ? next : reuse(was, next)));
     setStatus('ready');
     setLoadError(null);
@@ -397,12 +404,20 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
     };
   }, [folder, loadAround, loadBoard, loadPulls, pullsKnown, reload, signedIn]);
 
+  /** `again`: the board has a newer version; whether what was sent still holds on it. */
   const write = useCallback(
-    (send: (v: number) => Promise<BoardPayload>, isNews: (e: ApiError) => boolean = isStale): Promise<OperationResult> => {
+    (send: (v: number) => Promise<BoardPayload>, again?: (fresh: Board) => boolean, isNews: (e: ApiError) => boolean = isStale): Promise<OperationResult> => {
+      const take = ({ payload: { board, meta, git, claims, zone } }: ApiError): Board | undefined => {
+        if (board && meta && git && claims) accept({ board, meta, git, claims, zone });
+        return board;
+      };
       const run = async (): Promise<OperationResult> => {
         setSaving(true);
         try {
-          const next = await send(version.current);
+          const next = await insist(() => send(version.current), (e) => {
+            const fresh = take(e);
+            return fresh !== undefined && again?.(fresh) === true;
+          });
           answered.current += 1;
           accept(next);
           loadAround();
@@ -410,8 +425,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
           return next.said ? { ok: true, message: null, said: next.said } : OK;
         } catch (e) {
           if (e instanceof ApiError) {
-            const { board, meta, git, claims, zone } = e.payload;
-            if (board && meta && git && claims) accept({ board, meta, git, claims, zone });
+            const board = take(e);
             if (e.code === 'code_changed') loadPulls(); // the person looks at what they had not seen
             return { ok: false, message: e.message, fresh: isNews(e) ? board : undefined };
           }
@@ -486,6 +500,34 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   }, [mayLeave]);
 
   const board = payload?.board ?? null;
+
+  const [known] = useState(() => new Known());
+  useEffect(() => known.open(opened, board), [board, known, opened]);
+  const wrote = useCallback((id: string, fields: readonly string[]) => known.wrote(id, fields, latest.current), [known]);
+  /** On this computer: the refusal for a person who has not seen something on this card yet. */
+  const tell = useCallback(
+    (seen: Card | undefined, now: Board | null | undefined): OperationResult | null => {
+      const news = folder && seen !== undefined && now ? known.tell(seen, now) : null;
+      return news === null ? null : { ok: false, message: news.words, fresh: now ?? undefined, news: news.card };
+    },
+    [folder, known],
+  );
+  /**
+   * A decision about one card: `seen` is what it is made on. It holds while nothing is new on that card, whatever agents have written to the others. A server
+   * compares card by card itself, so there the page adds nothing.
+   */
+  const decide = useCallback(
+    async (seen: Card | undefined, send: (v: number) => Promise<BoardPayload>): Promise<OperationResult> => {
+      if (!folder || seen === undefined) return write(send);
+      const holds = (now: Board | null) => now === null || newsFor(seen, now) === null;
+      const late = () => Promise.reject(new Error(t('The card has changed meanwhile. Look at it and try again.', 'Карточку тем временем изменили. Посмотрите и повторите.')));
+      // Asked before every try, the first one too: while it waited for its turn, the page may have read the board again.
+      const r = await write((v) => (holds(latest.current) ? send(v) : late()), holds);
+      return r.ok ? r : (tell(seen, latest.current) ?? r);
+    },
+    [folder, tell, write],
+  );
+
   const openCardRef = useCallback(
     (id: string) => {
       if (board === null) return;
@@ -550,6 +592,10 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   );
 
   const value = useMemo<KanbanContextValue>(() => {
+    const shelved = (id: string): Card | undefined => (board === null ? undefined : [...board.archive, ...board.trash].find((c) => c.id === id));
+    /** The card it is put before may have gone to another stage meanwhile. Then it goes to the end: the decision is about the stage. */
+    const beside = (before: string | null, stage: StageId): string | null =>
+      folder && before !== null && latest.current?.cards.find((c) => c.id === before)?.stage !== stage ? null : before;
     return {
       tenant,
       can,
@@ -593,18 +639,25 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
           made = answer.card;
           milestone = milestoneOf(answer.board, answer.card.milestone)?.title;
           return answer;
-        });
+        }, () => folder);
         // A card that the filter hides looks as if it had not been added, and gets added once more.
         if (made !== undefined && !matchesFilter(made, filter, { held: false, pullTrouble: false, milestone })) setNotice(t(`${made.id} is added to Inbox, but the filter hides it.`, `${made.id} добавлена в Inbox, но её скрывает отбор.`));
         return r;
       },
       updateCard: async (id, patch, reason) => {
         const [seen, shown] = [board?.cards.find((c) => c.id === id), shownCode(id)];
-        const send = () => write((v) => api.updateCard(tenant, v, id, patch, reason, shown));
-        const r = await send();
-        // An agent has written to the board meanwhile. If not to these fields, the person need not press the button again.
-        const now = r.fresh?.cards.find((c) => c.id === id);
-        return seen !== undefined && now !== undefined && sameFields(seen, now, patch) ? send() : r;
+        const send = (v: number) => api.updateCard(tenant, v, id, patch, reason, shown);
+        // Accepted or sent back in the form: the same decision as by the buttons.
+        const decided = folder && seen?.stage === 'verify' && patch.stage !== undefined;
+        const r = decided
+          ? await decide(known.seen(seen), send)
+          : await write(send, (fresh) => {
+              // An agent has written to the card meanwhile. If not to these fields, the person need not press the button again.
+              const now = fresh.cards.find((c) => c.id === id);
+              return seen !== undefined && now !== undefined && sameFields(seen, now, patch);
+            });
+        if (r.ok) wrote(id, [...Object.keys(patch), ...(patch.stage === undefined ? [] : ['history'])]);
+        return decided ? r : (tell(seen, r.fresh) ?? r);
       },
       moveCard: (id, stage, beforeId) => {
         const card = board?.cards.find((c) => c.id === id);
@@ -614,23 +667,32 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
           openCardRef(id);
           return Promise.resolve({ ok: false, message: t(`${id} has a pull request: look at the code and accept it here.`, `У ${id} есть pull request: посмотрите код и примите здесь.`) });
         }
-        if (card === undefined || !isReturn(card.stage, stage)) return write((v) => api.moveCard(tenant, v, id, stage, beforeId, undefined, shown));
-        return new Promise((settle) => setReturning({ card, to: stage, before: beforeId, settle }));
+        const seen = known.seen(card);
+        if (card === undefined || !isReturn(card.stage, stage)) {
+          return decide(seen, (v) => api.moveCard(tenant, v, id, stage, beside(beforeId, stage), undefined, shown)).then((r) => {
+            if (r.ok) wrote(id, ['stage', 'history']);
+            return r;
+          });
+        }
+        // Told before the reason is typed, not after it.
+        const late = tell(seen, latest.current);
+        return late !== null ? Promise.resolve(late) : new Promise((settle) => setReturning({ card: seen ?? card, to: stage, before: beforeId, settle }));
       },
       returning,
       answerReturn: async (reason) => {
         if (returning === null) return OK;
         const { card, to, before, settle } = returning;
-        const r = reason === null ? OK : await write((v) => api.moveCard(tenant, v, card.id, to, before, reason));
+        const r = reason === null ? OK : await decide(card, (v) => api.moveCard(tenant, v, card.id, to, beside(before, to), reason));
         // Refused: the window stays open with the message and what was typed.
         if (r.ok) {
+          if (reason !== null) wrote(card.id, ['stage', 'history']);
           setReturning(null);
           settle(r);
-        }
+        } else if (r.news !== undefined) setReturning({ ...returning, card: r.news });
         return r;
       },
-      deleteCard: (id) => write((v) => api.deleteCard(tenant, v, id)),
-      setWip: (stage, limit) => write((v) => api.setWip(tenant, v, stage, limit)),
+      deleteCard: (id) => decide(shelved(id), (v) => api.deleteCard(tenant, v, id)),
+      setWip: (stage, limit) => write((v) => api.setWip(tenant, v, stage, limit), (fresh) => folder && fresh.wip[stage] === board?.wip[stage]),
       changeTimeline: async (change, shown) => {
         let milestone: Milestone | undefined;
         const r = await write(async (v) => {
@@ -639,14 +701,18 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
           const answer = await api.timeline(tenant, folder || change.do === 'shift' ? null : (shown ?? v), change);
           milestone = answer.milestone ?? undefined;
           return answer;
-        }, (e) => isStale(e) || isGone(e));
+        }, undefined, (e) => isStale(e) || isGone(e));
         return { ...r, milestone };
       },
       openTimeline,
       askedMilestone,
-      shelveCard: (id, shelf, reason) => write((v) => api.shelveCard(tenant, v, id, shelf, reason)),
-      restoreCard: (id) => write((v) => api.restoreCard(tenant, v, id)),
-      answerQuestion: (id, question, answer) => write(() => api.answerQuestion(tenant, id, question, answer)),
+      shelveCard: (id, shelf, reason) => decide(board?.cards.find((c) => c.id === id), (v) => api.shelveCard(tenant, v, id, shelf, reason)),
+      restoreCard: (id) => decide(shelved(id), (v) => api.restoreCard(tenant, v, id)),
+      answerQuestion: async (id, question, answer) => {
+        const r = await write(() => api.answerQuestion(tenant, id, question, answer));
+        if (r.ok) wrote(id, ['questions']);
+        return r;
+      },
       codeNews,
       lookAtNews,
       acceptCode: (id) => {
@@ -668,7 +734,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, askedMilestone, board, can, codeNews, collectUsage, collecting, dialog, dismissNotice, economics, economicsError, filter, folder, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, shownCode, status, tab, tenant, today, unseenActivity, view, visibleCards, write]);
+  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, payload, projects, pulls, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, shownCode, status, tab, tell, tenant, today, unseenActivity, view, visibleCards, write, wrote]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
