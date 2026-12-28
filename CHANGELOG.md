@@ -9,11 +9,11 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
-## Unreleased
+## 0.13.0
 
 **What is new**
 
-- **The timeline answers whether you are in time, and if not, what would help.** Every milestone has one word: `8 days to spare`, `just in time`, `8 days short`. The forecast lies on
+- **The timeline answers whether you are in time, and if not, what would help.** ([The guide](docs/wiki/en/timeline.md)) Every milestone has one word: `8 days to spare`, `just in time`, `8 days short`. The forecast lies on
   the scale under the date. Under a milestone that is short of time there are steps, and each says at once what it would give.
 - **Everything is moved by hand.** A milestone is set by a press on a day, a card is dragged higher, lower and into another milestone, the days of a card are drawn with the mouse. The
   menu of the right button says what each item does. There is undo (Ctrl+Z), zoom by Ctrl and the wheel, full screen (F) and a window with the legend.
@@ -24,8 +24,28 @@ again. Boards of an older schema are upgraded when they are read.
   it, and any milestone can be left out.
 - The tab Timeline is there for whoever leads the project before the first milestone too. No dates needed - do not open it.
 - Agents see the days you have planned for a card and do not change them.
+- **A board without cards says where to begin.** Three steps stand on the page: the folder of the project, the command that tells your agents about the board, the first
+  words to an agent. The page sees that the command has been run and says when the agent has come. With the first card the steps are gone.
+- **What waits for you is decided in one place.** "Waiting for you" is now a page: the list on the left, the card or the question on the right, with everything you need to
+  accept it, send it back or answer. After you accept a card the next one opens by itself. The number of what waits is on the tab of the browser too.
+- **You accept a card without scrolling through it.** "How to check" is right under the title, with a button that opens the page; then the criteria with what the check
+  showed, then what the agent decided by itself. Accept and Send back stay at the bottom of the window. Stage, size, date and spend are in a table below.
+- **Ready words for the chat of the agent.** The board does not wake agents. When you have sent a card back or answered a question, it gives you a line to copy: which card,
+  and what to redo. **Ask another agent** does the same for a check by somebody who has not done the work.
+- **A plan with dates comes from Excel.** The empty table has a second sheet: what will be ready and by what day. You see every milestone and every card before anything is
+  added, a mistake is named by its row and column, and a milestone that is on the board already keeps its date. The export puts the milestones into the file too.
+  When the plan changes, bring it again: only what is new is added, and a milestone is known even when its number is another one now. A table of another program is read as
+  well, where a task is called `Summary` or `Task name`. When more than one sheet would do, you choose it at the top of the window, and what was not read is named.
+- **The hand-over record is now called the agent's report**, and it begins with what the agent decided by itself.
+- **What you accepted is not lost when a criterion changes.** A criterion that you change or take out after the card was accepted stays on it as it was, with its result.
+- **For programs.** `hand-overs` also says who did the work and what has been written since the last return; `GET /api/folders`
+  and `GET /api/tenants/<project>/first-steps` are new; `connect` takes `--root <folder>`; `import` takes `milestones`; a card may have `former_criteria`. All of it is in the
+  [contract](docs/DATA-CONTRACT.md).
 
-More: [What will be ready, and when](docs/wiki/en/timeline.md).
+**What is fixed**
+
+- **Your decision goes through while agents write to other cards.** Before, any change on the board could refuse it. When this very card has changed since you opened it,
+  the board says what is different, and you accept after that.
 
 ## 0.12.0
 
