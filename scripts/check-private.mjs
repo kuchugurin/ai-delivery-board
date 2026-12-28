@@ -23,6 +23,7 @@ const OWN = '.private/patterns.txt';
  * because the line itself here would be one more place with the word. `LICENSE` names the owner's site; both
  * READMEs tell a newcomer the address of this repository and name the author by the same site; so do the Excel templates. The
  * Russian README also links the author's article there. `package.json` names the repository: npm builds the links of its page from it.
+ * `Guide.tsx` leads from the board to the full guide, which is only in this repository.
  */
 const PUBLISHED = new Set([
   '259892c76ace262ca267c22772134b3aa288c3b4658ddae648289eb0f225509d',
@@ -40,6 +41,7 @@ const PUBLISHED = new Set([
   'efc321768622cacf26db4e2556a2a64947e6591dbf6da7c59ad1017f33ea5827',
   '321c522eeacc70b6d776bcfc9d3fea71b451c5cc3e1d0364e55b51e9068ecc2b',
   '46f5f5207b7a635ddb5a520f437fe5c36a6b7a211e172341215d22422690f120',
+  '43a2b6fe7389cc5116c466ebb3dba97cdd056f3f9b22430545ca25f0ffb5fefa',
 ]);
 const published = (file, line) => PUBLISHED.has(createHash('sha256').update(`${file}\n${line.trimEnd()}`).digest('hex'));
 
