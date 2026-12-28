@@ -78,6 +78,15 @@ describe('the form of a card that an agent changes meanwhile', () => {
     expect(newsOf(fresh, card)).toEqual([]);
   });
 
+  it('a pinned criterion that is put into other words stays pinned, and keeps the test that has shown it', () => {
+    const { board, card } = returned();
+    const was = formOf(updateCard(board, card.id, { criteria: [{ text: 'it loads', done: true, result: '3 of 3', test: 'loads', pin: true }] }, NOW, HUMAN));
+    const said = updateCard(board, card.id, patchOf({ ...was, criteria: [{ ...was.criteria[0]!, text: 'it loads at once' }] }, was), NOW, HUMAN).criteria;
+    expect(said).toMatchObject([{ text: 'it loads at once', done: true, result: '3 of 3', test: 'loads', pin: true }]);
+    // Another mark is another answer: neither the words nor the test of the last one stay with it.
+    expect(marked(was.criteria[0]!, was.criteria[0], 'failed')).toEqual({ text: 'it loads', done: false, failed: true, checked_by: null, pin: true });
+  });
+
   it('empty rows are no change, and a row filled in is', () => {
     const { opened } = world();
     const was = formOf(opened);

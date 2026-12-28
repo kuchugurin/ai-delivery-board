@@ -8,7 +8,7 @@ const TITLES: Readonly<Record<WaitsFor, readonly [en: string, ru: string]>> = {
   question: ['Questions to you', 'Вопросы к вам'],
   ready: ['Can be accepted', 'Можно принять'],
   check: ['For you to check', 'Проверяете вы'],
-  unmet: ['Not all criteria are met', 'Выполнены не все критерии'],
+  unmet: ['Not everything holds', 'Выполнено не всё'],
   code: ['The code has changed after it was accepted', 'Код изменился после приёмки'],
   milestone: ['Milestones', 'Контрольные точки'],
 };
@@ -24,6 +24,8 @@ export function wordOf({ waits, met }: Pick<WaitingLine, 'waits' | 'met'>): stri
   if (waits === 'check') return t('for you to check', 'проверить вам');
   if (waits === 'code') return t('new code', 'новый код');
   if (waits === 'milestone') return t('is that all?', 'это всё?');
+  // Its own criteria are all met: it breaks what was accepted before.
+  if (waits === 'unmet' && met !== null && met[0] === met[1]) return t('breaks earlier work', 'ломает прежнее');
   return met === null ? '' : t(`${met[0]} of ${met[1]}`, `${met[0]} из ${met[1]}`);
 }
 

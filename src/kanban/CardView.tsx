@@ -1,5 +1,5 @@
-// A card as it is read, in the order a decision is made: what waits for an answer, how to check the work, the criteria with what was got, what was sent
-// back before, the report of the agent with its own decisions first. The facts and the money are below, the description is the last. The order is the same
+// A card as it is read, in the order a decision is made: what waits for an answer, how to check the work, the criteria with what was got, what was
+// accepted before and has to hold, what was sent back before, the report of the agent with its own decisions first. The facts and the money are below, the description is the last. The order is the same
 // in every stage: nobody has to look for anything anew after the card has moved.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -24,6 +24,7 @@ import type { OperationResult } from './KanbanProvider';
 import { QuestionBlock } from './QuestionBlock';
 import type { Answered } from './QuestionBlock';
 import { MissingText, Points, RecordBlocks } from './RecordView';
+import { RequirementsBlock } from './RequirementsBlock';
 import { ReturnedBlock } from './ReturnedBlock';
 import { Sheet } from './Sheet';
 import { deciderOf, unheardOf } from './story';
@@ -93,6 +94,8 @@ function Description({ open: usual, children }: { readonly open: boolean; readon
 }
 
 export interface CardViewProps {
+  /** On the page "Waiting for you", and not in its own window over the board. */
+  readonly apart?: boolean;
   readonly card: Card;
   readonly board: Board;
   readonly meta: BoardMeta | null;
@@ -109,7 +112,7 @@ export interface CardViewProps {
   readonly onAnswered?: (what: Answered) => void;
 }
 
-export function CardView({ card, board, meta, git, story, trashing, onTrashClose, news, onAnswer, onAnswered }: CardViewProps) {
+export function CardView({ apart = false, card, board, meta, git, story, trashing, onTrashClose, news, onAnswer, onAnswered }: CardViewProps) {
   const { shelveCard, claims, pulls, saving, tenant, can } = useKanban();
   const [reason, setReason] = useState('');
   const accepted = ACCEPTED_STAGES.includes(card.stage);
@@ -154,7 +157,8 @@ export function CardView({ card, board, meta, git, story, trashing, onTrashClose
       {back === null ? null : <ReturnedBlock key={back.at} card={card} project={tenant} reason={back.reason} story={story} />}
       {again ? <ChangedCode card={card} changed={changed} story={story} /> : null}
       <HowToCheck card={card} />
-      <CriteriaBlock card={card} authors={authors} former={again} onAnswer={onAnswer} />
+      <CriteriaBlock apart={apart} card={card} board={board} authors={authors} former={again} onAnswer={onAnswer} />
+      <RequirementsBlock card={card} board={board} authors={authors} former={again} />
       <Returns card={card} story={story} told={back !== null} />
       <HandOverBlock card={card} story={story} former={again} />
       <CardFacts card={card} board={board} meta={meta} story={story} work={work} again={again} onAnswer={onAnswer} />

@@ -5,6 +5,7 @@
 - move a card into Release and Retro, or back out of them: [who accepts work](agents.md#who-accepts-work);
 - archive, delete, change WIP limits;
 - lower a data class, make the task size smaller, change who accepts the work;
+- pin what has to hold in later tasks too, change it or drop it: [what was accepted goes on holding](#what-was-accepted-goes-on-holding);
 - set milestones and move their dates, pause or cancel a project: [what will be ready, and when](timeline.md);
 - commit and push from the board.
 
@@ -16,6 +17,7 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
 |---|---|
 | How many cards at once in Plan and Build | the pencil in the header of the column, for each project |
 | Who checks a criterion | **Who checks** in the table of the card window |
+| What every later task has to keep | the pin beside a criterion when you accept the work; then the tab **Requirements** |
 | What the agent's report has to say | it depends on the task size and the data class: the pencil in the card window |
 
 The rest is always on, for you too: only you accept, a card without a criterion stays in Inbox, Release is entered only from Verify, with
@@ -26,7 +28,7 @@ There are no roles: whoever has signed in on the page is the person.
 ## A daily routine
 
 Begin with the button **Waiting for you** beside the tabs: it says how many cards and questions wait for your decision, and the tab of the browser has the
-same number. It opens a list: first the questions that stop an agent, then what can be accepted now, then what does not meet all its criteria yet; in a project
+same number. It opens a list: first the questions that stop an agent, then what can be accepted now, then what does not hold yet; in a project
 with dates also the milestones whose cards are all accepted. What you choose opens beside the list, and you decide it there: once it is accepted, the next one
 opens by itself. When nothing waits for you, there is no button; if an agent still has to hear of what you decided, it says **Tell the agent**.
 
@@ -42,6 +44,7 @@ opens by itself. When nothing waits for you, there is no button; if an agent sti
    says who did the work and who checked it. If that is one and the same agent, **Ask another agent** copies the words for the chat of the
    other. Check the criteria and press **Accept** in the same line. While something is not met the button is locked, and what is
    missing stands beside it. **The agent has changed the checks** names earlier tests and rules it has touched: ask why, or look at the difference.
+   **Broken, though accepted before** means that the work spoils what you had pinned.
 5. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
 6. **Not accepted?** Press **Send back**: the card goes to where it was handed over from, usually Build. The board asks what has to be
@@ -51,6 +54,22 @@ opens by itself. When nothing waits for you, there is no button; if an agent sti
    repeat, an agent misunderstands the process or is trying to get around it. The "i" next to a refusal says whether the rule can be
    changed and where. **Full log** says who changed what, and when. A
    warning about a broken chain means that the log was edited outside the board.
+
+## What was accepted goes on holding
+
+New work can break what you accepted a month ago, and nobody will tell you. So when you accept, press the pin beside a criterion that has to stay true: "The price in
+the email is the price on the site". From then on every agent that works in the same section of the board gets it with its card and says before the hand-over whether it
+still holds. Pin what would hurt if it broke, not everything: each pin is one more check in every task. Up to 30 hold at once in one section.
+
+In the card you see **What was accepted before holds**, right under the criteria. What holds is folded into one line.
+
+- **Broken**: **Accept** is locked. Send the work back. If it is the business that has changed, press **Change** or **Drop** beside it and say why in one line: the reason
+  and the former words stay on the tab **Requirements**. Moving the card to another section does not help: what it has broken goes with it.
+- **Not checked**: the agent says why. You can accept, but it stays to be seen, on the card and on the tab.
+
+The tab **Requirements** comes with the first pin. For each one it says whether it holds, what showed it and on which card. **test order-mail** can be run again; **by the
+word of the agent** cannot, so ask for a test where it matters. The board does not run tests itself. If you take back the card a requirement was accepted with, the tab
+says **K-012 is in work again** until somebody shows that it holds.
 
 ## Find your way on a large board
 

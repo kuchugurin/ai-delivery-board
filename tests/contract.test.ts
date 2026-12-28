@@ -6,6 +6,7 @@ import Ajv2020 from 'ajv/dist/2020';
 import { describe, expect, it } from 'vitest';
 import { CAUSES, LIMITS, createCard, emptyBoard, moveCard, shelveCard, updateCard, upgradeBoard, validateBoard } from '../src/domain/board';
 import type { Board } from '../src/domain/board';
+import { REQUIREMENT_ACTS, turnRequirement } from '../src/domain/requirements';
 import { TIMELINE_ACTS, changeTimeline } from '../src/domain/timeline';
 import type { TimelineChange } from '../src/domain/timeline';
 import { AGENT, HUMAN } from './helpers';
@@ -63,11 +64,15 @@ describe('docs/board.schema.json', () => {
   });
 });
 
+const read = (path: string) => readFileSync(resolve(__dirname, '..', path), 'utf8').replace(/\r\n/g, '\n');
+const CONTRACTS = ['docs/DATA-CONTRACT.md', 'docs/ru/DATA-CONTRACT.md'];
+/** One section of the contract, from its heading to the next one. */
+const sectionOf = (file: string, n: number) => (read(file).split(new RegExp(`^## ${n}\\. `, 'm'))[1] ?? '').split(/^## /m)[0];
+const refusalsIn = (file: string) => new Set([...read(file).matchAll(/new Refusal\(\s*'([a-z_]+)'/g)].map((m) => m[1]));
+const refusalTable = (file: string) => read(file).split('\n').filter((l) => /^\| [45]\d\d \|/.test(l)).join('\n');
+
 describe('the timeline in the contract', () => {
-  const read = (path: string) => readFileSync(resolve(__dirname, '..', path), 'utf8').replace(/\r\n/g, '\n');
-  /** The section of the contract, from its heading to the end of the file: it is the last one. */
-  const said = (file: string) => read(file).split(/^## 13\. /m)[1] ?? '';
-  const CONTRACTS = ['docs/DATA-CONTRACT.md', 'docs/ru/DATA-CONTRACT.md'];
+  const said = (file: string) => sectionOf(file, 13);
   const DAY = '2027-02-01T12:00:00+03:00';
   const act = (b: Board, change: TimelineChange) => changeTimeline(b, change, DAY, HUMAN);
 
@@ -135,10 +140,10 @@ describe('the timeline in the contract', () => {
     const text = said(file);
     for (const x of TIMELINE_ACTS) expect(text, x).toMatch(new RegExp(`^\\| \`${x}\` \\|`, 'm'));
     for (const { id } of CAUSES) expect(text, id).toMatch(new RegExp(`^\\| \`${id}\` \\|`, 'm'));
-    const codes = [...read('src/domain/timeline.ts').matchAll(/new Refusal\(\s*'([a-z_]+)'/g)].map((m) => m[1]);
-    expect(codes.length).toBeGreaterThan(20);
-    const table = read(file).split('\n').filter((l) => /^\| [45]\d\d \|/.test(l)).join('\n');
-    for (const code of new Set(codes)) {
+    const codes = refusalsIn('src/domain/timeline.ts');
+    expect(codes.size).toBeGreaterThan(20);
+    const table = refusalTable(file);
+    for (const code of codes) {
       expect(text, code).toContain(`\`${code}\``);
       if (!code.startsWith('invalid_')) expect(table, code).toContain(`\`${code}\``);
     }
@@ -159,5 +164,73 @@ describe('the timeline in the contract', () => {
     const bare = (lines: TimelineChange[]) => JSON.stringify(lines, (k, v) => (k === 'title' || k === 'reason' ? '' : v));
     expect(bare(examples[1])).toBe(bare(examples[0]));
     expect(new Set(examples[0].map((x) => x.do)).size).toBeGreaterThan(5);
+  });
+});
+
+describe('pinned requirements in the contract', () => {
+  /** Every field of them filled in, by the commands themselves. */
+  function filled(): Board {
+    const b = emptyBoard();
+    const codex = { ...AGENT, name: 'Codex', own_decisions: [] };
+    createCard(b, { title: 'First', section: 'Orders', criteria: ['An order goes through', 'It is fast'] }, NOW);
+    updateCard(b, 'K-001', { criteria: [{ text: 'An order goes through', done: true, result: '20 of 20', test: 'guest-order' }, { text: 'It is fast', done: true, result: '0.2 s' }] }, NOW, codex);
+    moveCard(b, 'K-001', 'verify', null, NOW, codex);
+    updateCard(b, 'K-001', { criteria: [{ text: 'An order goes through', done: true, pin: true }, { text: 'It is fast', done: true, pin: true }] }, NOW, HUMAN);
+    expect(validate(JSON.parse(JSON.stringify(b)))).toBe(true);
+    moveCard(b, 'K-001', 'release', null, NOW, { ...HUMAN, notAnother: () => null });
+    createCard(b, { title: 'Second', section: 'Orders', criteria: ['Codes work'] }, NOW);
+    updateCard(b, 'K-002', { criteria: [{ text: 'Codes work', done: true, result: '3 of 3' }], requirements: [{ id: 'R-1', state: 'broken', result: '18 of 20', test: 'guest-order' }, { id: 'R-2', state: 'unchecked', result: 'No test shop' }] }, NOW, codex);
+    moveCard(b, 'K-002', 'verify', null, NOW, codex);
+    moveCard(b, 'K-002', 'build', null, NOW, { ...HUMAN, reason: 'Look at the orders' });
+    turnRequirement(b, 'R-1', { do: 'change', text: 'An order of up to 50 goods goes through', reason: 'Large ones go by phone', card: 'K-002' }, NOW, HUMAN);
+    turnRequirement(b, 'R-2', { do: 'drop', reason: 'Nobody asks for it' }, NOW, HUMAN);
+    for (const x of [b.requirements!.list[0], b.requirements!.list[0].changes![0], b.requirements!.list[1].dropped!]) x.by = 'Anna'; // as a board with several people writes it
+    return b;
+  }
+
+  it('they pass the schema with every field filled in', () => {
+    const file = JSON.parse(JSON.stringify(filled()));
+    expect(validateBoard(file)).toEqual([]);
+    validate(file);
+    expect(validate.errors ?? []).toEqual([]);
+    const all = JSON.stringify([file.requirements, file.cards]);
+    for (const field of ['proof', 'other', 'changes', 'was', 'dropped', 'by', 'card', 'test', 'before_return', 'state', 'checked_by']) expect(all, field).toContain(`"${field}":`);
+  });
+
+  it('the schema catches what the board catches in them', () => {
+    const broken = JSON.parse(JSON.stringify(filled()));
+    broken.requirements.list[0].id = 'first';
+    delete broken.requirements.list[0].changes[0].was;
+    delete broken.requirements.list[1].dropped.reason;
+    broken.cards.find((c: { id: string }) => c.id === 'K-002').requirements[0].state = 'fine';
+    expect(validateBoard(broken).join('; ')).toMatch(/requirements must be a list.*requirements\.list\[0\].*requirements\.list\[1\]/);
+    validate(broken);
+    const paths = (validate.errors ?? []).map((e) => e.instancePath);
+    for (const path of ['/requirements/list/0/id', '/requirements/list/0/changes/0', '/requirements/list/1/dropped']) expect(paths).toContain(path);
+    expect(paths.some((p) => /^\/cards\/\d\/requirements\/0\/state$/.test(p))).toBe(true);
+  });
+
+  it('has the same limits as the code', () => {
+    const { requirements, requirement, requirementChange, requirementAnswer } = schema.$defs;
+    expect([requirements.properties.list.maxItems, requirement.properties.text.maxLength, requirementChange.properties.reason.maxLength, requirementAnswer.properties.result.maxLength, requirementAnswer.properties.test.maxLength]).toEqual([
+      LIMITS.requirementsKept,
+      LIMITS.criterion,
+      LIMITS.reason,
+      LIMITS.result,
+      LIMITS.test,
+    ]);
+    for (const file of CONTRACTS) for (const n of [LIMITS.requirementsKept, LIMITS.requirements, LIMITS.criterion, LIMITS.reason, LIMITS.result]) expect(sectionOf(file, 14), `${file}: ${n}`).toMatch(new RegExp(` ${n}[ .,|]`));
+  });
+
+  it.each(CONTRACTS)('%s names every act and every refusal', (file) => {
+    const text = sectionOf(file, 14);
+    for (const x of REQUIREMENT_ACTS) expect(text, x).toMatch(new RegExp(`^\\| \`${x}\` \\|`, 'm'));
+    const codes = refusalsIn('src/domain/requirements.ts');
+    expect(codes.size).toBeGreaterThan(7);
+    for (const code of codes) {
+      expect(text, code).toContain(`\`${code}\``);
+      expect(refusalTable(file), code).toContain(`\`${code}\``);
+    }
+    for (const code of ['requirements_unanswered', 'requirement_broken', 'no_such_requirement', 'too_many_requirements']) expect(refusalTable(file), code).toContain(`\`${code}\``);
   });
 });

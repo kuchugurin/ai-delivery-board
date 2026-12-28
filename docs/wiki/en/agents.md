@@ -142,6 +142,9 @@ set apart in the card form.
   It does not take the card, and a person may check instead.
 - **A person**: only you.
 
+If you have [pinned](human.md#what-was-accepted-goes-on-holding) something in the section of the card, the agent gets it as `must_hold` when it takes the card, and
+before Verify it says of each whether it holds, is broken or is not checked and why. When a test showed it, it names the test.
+
 An agent can ask for a stricter check itself, but cannot make one milder. Agents name themselves, so the board cannot prove that the
 second one is another. This guards against haste and mistakes, not against intent. Accepting the card is still up to you.
 
@@ -155,6 +158,7 @@ second one is another. This guards against haste and mistakes, not against inten
 | `criteria_required` | Propose criteria and add them |
 | `result_required` | Say in `results` what came out of the check |
 | `criteria_unanswered` | Say in `results` what came out on the criteria named in the message, or why they are not checked. After a return check them again |
+| `requirements_unanswered` | Check what was accepted before, `must_hold` in `get_card`, and say in `requirements` what came out: holds, broken, or unchecked with the reason |
 | `other_agent_required` | Leave the criterion open: another agent or a human checks it |
 | `report_required` | Hand the card over with the parts named in the message: two or three sentences each |
 | `wip_limit` | Finish something first, or ask the human what to put off |

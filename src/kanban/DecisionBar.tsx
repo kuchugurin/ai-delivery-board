@@ -6,6 +6,7 @@
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CtbButton, CtbTextField } from '../design-system';
+import { brokenBy, mustHold } from '../domain/board';
 import type { Board, Card } from '../domain/board';
 import { t } from '../i18n';
 import { whyNot } from './abilities';
@@ -20,6 +21,7 @@ import { backWords, checkWords } from './story';
 import type { Story } from './story';
 import { nameOf, touchedLine } from './touched';
 import type { TouchedHere, TouchedLine } from './touched';
+import { TurnForm } from './TurnForm';
 import { useTyped } from './typed';
 import { changedOf, returnStage, unmetOf } from './waiting';
 import { waitsForAnother, whoDid } from './whoDid';
@@ -55,6 +57,26 @@ function Old({ card }: { readonly card: Card }) {
       {rest.length > 0 ? <span className={styles.factNote}>{t(`and ${rest.length} more`, `и ещё ${rest.length}`)}</span> : null}
     </p>
   );
+}
+
+/** What was accepted before in this section: what the work breaks holds it, and what nobody has checked is only told. */
+function Before({ board, card, only }: { readonly board: Board; readonly card: Card; readonly only?: 'broken' }) {
+  const all = mustHold(board, card);
+  return (['broken', 'unchecked'] as const)
+    .filter((state) => only === undefined || state === only)
+    .map((state) => {
+      const [first, ...rest] = all.filter((x) => x.state === state);
+      if (first === undefined) return null;
+      const { text } = first.requirement;
+      return (
+        <p key={state} className={styles.decisionSaid} data-unmet="" data-trouble={state === 'broken' ? '' : undefined} data-kanban-before={state} title={text}>
+          <span>
+            <strong>{state === 'broken' ? t('Broken, though accepted before', 'Сломано прежнее') : t('Accepted before, not checked', 'Прежнее не проверено')}:</strong> {text}
+          </span>
+          {rest.length > 0 ? <span className={styles.factNote}>{t(`and ${rest.length} more`, `и ещё ${rest.length}`)}</span> : null}
+        </p>
+      );
+    });
 }
 
 /** So many names fit into a line and are still read. */
@@ -120,7 +142,7 @@ interface DecisionBarProps {
 }
 
 /** What has to be redone, in one line: it stays in the history of the card, and the agent reads it. */
-function Reason({ card, onSent, onGiveUp }: { readonly card: Card; readonly onSent: (reason: string, saved?: string) => void; readonly onGiveUp: () => void }) {
+function Reason({ card, board, onSent, onGiveUp }: { readonly card: Card; readonly board: Board; readonly onSent: (reason: string, saved?: string) => void; readonly onGiveUp: () => void }) {
   const { tenant, answerReturn, saving } = useKanban();
   // Of this hand-over: thought better of it and pressed again, the words are there.
   const [why, setWhy] = useTyped(`${tenant}/${card.id}/${card.history.at(-1)?.at ?? ''}`);
@@ -157,6 +179,7 @@ function Reason({ card, onSent, onGiveUp }: { readonly card: Card; readonly onSe
       }}
     >
       <Unmet card={card} />
+      <Before board={board} card={card} only="broken" />
       <div className={styles.decisionRow}>
         <CtbTextField
           autoFocus
@@ -188,7 +211,7 @@ function Reason({ card, onSent, onGiveUp }: { readonly card: Card; readonly onSe
 }
 
 export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }: DecisionBarProps) {
-  const { tenant, moveCard, acceptCode, saving, can, git, pulls, codeNews, lookAtNews, returning } = useKanban();
+  const { tenant, moveCard, acceptCode, saving, can, git, pulls, codeNews, lookAtNews, returning, turning } = useKanban();
   /** The person has thought better of sending it back: the keyboard goes on from that button, which is drawn anew. */
   const [gaveUp, setGaveUp] = useState(false);
   /** The board has refused and says what is new. The second half of a double press is no answer to that. */
@@ -199,7 +222,22 @@ export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }
     </p>
   );
   if (!waitsForDecision(card, can, pulls)) return error;
-  if (returning !== null && returning.here && returning.card.id === card.id) return <Reason card={card} onGiveUp={() => setGaveUp(true)} onSent={(reason, saved) => onDecided?.('returned', backWords(tenant, { id: card.id, stage: returnStage(card) }, reason), saved)} />;
+  if (returning !== null && returning.here && returning.card.id === card.id) return <Reason card={card} board={board} onGiveUp={() => setGaveUp(true)} onSent={(reason, saved) => onDecided?.('returned', backWords(tenant, { id: card.id, stage: returnStage(card) }, reason), saved)} />;
+  const turned = turning !== null && turning.card === card.id ? board.requirements?.list.find((r) => r.id === turning.id && r.dropped === undefined) : undefined;
+  if (turning !== null && turned !== undefined) {
+    return (
+      <TurnForm
+        key={`${turning.id}:${turning.do}`}
+        requirement={turned}
+        turning={turning}
+        onDone={() => {
+          // "Accept" comes in the place of "Change".
+          lock();
+          keepFocus('[data-kanban-accept]:not([disabled])', '[data-kanban-send-back]');
+        }}
+      />
+    );
+  }
   const changed = can.lead ? changedOf(card, pulls) : [];
   const back = returnStage(card);
   // One look at a time: with two of them the button waits for both, and one press on either is the look.
@@ -224,7 +262,7 @@ export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }
   const notAccepted = again ? null : whyNot(board, card, 'release', can);
   const notReturned = whyNot(board, card, back, can);
   // A criterion that is not met is named by its own words; here only what those words do not explain, such as a full stage.
-  const why = [can.lead && unmetOf(card).length === 0 ? notAccepted : null, notReturned].filter((x) => x !== null);
+  const why = [can.lead && unmetOf(card).length === 0 && (again || brokenBy(board, card).length === 0) ? notAccepted : null, notReturned].filter((x) => x !== null);
   const ready = notAccepted === null && news === null;
   // A line of its own from the start: the buttons do not jump when the names come from the server.
   // Of new code nobody has said yet who checked it.
@@ -246,6 +284,7 @@ export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }
         <div className={styles.decisionWords}>
           {again ? null : <Unmet card={card} />}
           {again ? null : <Old card={card} />}
+          {again ? null : <Before board={board} card={card} />}
           {checks === null ? null : <Checks line={checks} />}
           {news}
           {why.map((x) => (

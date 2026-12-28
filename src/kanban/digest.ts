@@ -149,6 +149,13 @@ export function refusalWords(code: string, actions: readonly string[] = []): str
     other_agent_required: t('another agent has to check this criterion', 'этот критерий проверяет другой агент'),
     result_required: t('it was not said what the check gave', 'не сказано, что дала проверка'),
     criteria_unanswered: t('it was not said what came out on every criterion', 'не сказано, что вышло по каждому критерию'),
+    requirements_unanswered: t('it was not said whether what was accepted before still holds', 'не сказано, держится ли принятое раньше'),
+    requirement_broken: t('the work breaks what was accepted before', 'работа ломает принятое раньше'),
+    requirement_changed: t('the requirement had been changed meanwhile', 'требование тем временем изменили'),
+    requirement_not_found: t('there is no such requirement', 'такого требования нет'),
+    no_such_requirement: t('the card does not answer for this requirement', 'карточка за это требование не отвечает'),
+    same_requirement: t('the section already has such a requirement', 'такое требование в разделе уже есть'),
+    text_required: t('it was not said what has to hold now', 'не сказано, что должно держаться теперь'),
     own_decisions_required: t('it was not said what the agent decided by itself', 'не сказано, что агент решил сам'),
     reason_required: t('no reason was given', 'не названа причина'),
     answer_required: t('there was no answer in it', 'в ответе ничего не было'),
@@ -203,6 +210,12 @@ function humanRule(action: string, dated: boolean): RuleHint {
         'Always on: milestones, their dates and a pause of the project are set by you, on this page. An agent only puts cards into a milestone.',
         'Не отключается: точки, их даты и паузу проекта ставите вы, на этой странице. Агент только добавляет карточки в точку.',
       ),
+    };
+  }
+  if (action.startsWith('requirement')) {
+    return {
+      term: t('What was accepted', 'Принятые требования'),
+      text: t('Always on: a requirement is changed or dropped by you, on the tab "Requirements".', 'Не отключается: изменить или снять требование можете вы, на вкладке "Требования".'),
     };
   }
   switch (action) {
@@ -278,6 +291,13 @@ export function ruleHints(code: string, actions: readonly string[], dated = fals
       text: t(
         'Always on: an agent hands the card over when it has said what came out on every criterion, and after a return it checks them again.',
         'Не отключается: агент сдаёт карточку, когда сказал, что вышло по каждому критерию, а после возврата проверяет их заново.',
+      ),
+    },
+    requirements_unanswered: {
+      term: t('What was accepted before', 'Принятое раньше'),
+      text: t(
+        'Always on while something is pinned in the section: an agent says of each requirement whether it still holds. You can drop one on the tab "Requirements".',
+        'Не отключается, пока в разделе что-то закреплено: агент говорит о каждом требовании, держится ли оно. Снять требование можете вы, на вкладке "Требования".',
       ),
     },
     own_decisions_required: {

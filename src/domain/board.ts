@@ -85,6 +85,12 @@ export const LIMITS = {
   /** What was got on a criterion: "40 of 40". The rest belongs to the record and the documents. */
   result: 300,
   criteria: 50,
+  /** The name of a check that can be run again. */
+  test: 100,
+  /** Pinned requirements that hold at once in one section: whoever works there answers for each of them, every time. */
+  requirements: 30,
+  /** All that a project keeps, those that were dropped too. */
+  requirementsKept: 1000,
   /** Cards that come from a file at once. */
   imported: 300,
   owner: 100,
@@ -147,6 +153,77 @@ export interface Criterion {
   checked_by?: string | null;
   /** The mark was given before the card was sent back, and nobody has looked since. Set by the board, gone with the next answer. */
   before_return?: true;
+  /** The name of a check that gave the result and can be run again. Without it there is only the word of whoever checked. */
+  test?: string;
+  /** A human wants it to hold in later work too. When the card is accepted, the mark becomes a requirement (Requirement) and is gone from here. */
+  pin?: true;
+}
+
+/** What is said of a pinned requirement in later work. */
+export const STANDS = ['holds', 'broken', 'unchecked'] as const;
+export type Stands = (typeof STANDS)[number];
+
+/** What showed that a requirement holds. A test can be run again and the word of an agent cannot, so the two are told apart. */
+export interface Proof {
+  /** What was got: "12 of 12". */
+  result?: string;
+  test?: string;
+  /** Who said so: the name of an agent, empty if it gave none; `null` is a human. */
+  checked_by?: string | null;
+  /** That agent had not done the work itself. Set by the board when the work is accepted. */
+  other?: true;
+}
+
+/** What was said about one pinned requirement in the work of a card. It stays with the card in the words of that day. */
+export interface RequirementAnswer extends Proof {
+  /** Of the requirement: R-1. */
+  id: string;
+  /** Its words then. An answer to other words is no answer. */
+  text: string;
+  state: Stands;
+  /** Said before the card was sent back, and not since. */
+  before_return?: true;
+}
+
+/** A human has changed the words of a requirement or dropped it: the business wants something else now. */
+export interface RequirementChange {
+  at: string;
+  reason: string;
+  /** The card that has brought it up. */
+  card?: string;
+  /** Who did it, on a board that several people work on. */
+  by?: string;
+}
+
+/**
+ * A criterion that has to hold after its card is accepted too: a human has pinned it. Whoever works in the same section later says whether it does. Where it
+ * was shown last is not kept here but found on the accepted cards (requirements.ts), so work that is taken back takes its proof along.
+ */
+export interface Requirement {
+  /** R-1, R-2: never reused. */
+  id: string;
+  text: string;
+  /** The section of the board it holds in. */
+  section: string;
+  /** The card it was accepted with. */
+  card: string;
+  at: string;
+  /** Who pinned it, on a board that several people work on. */
+  by?: string;
+  /** What had shown it on that card. */
+  proof: Proof;
+  /** How its words have changed, the oldest first. `was`: the words before. */
+  changes?: (RequirementChange & { was: string })[];
+  /** It is not wanted any more. */
+  dropped?: RequirementChange;
+}
+
+/** What was accepted once and has to go on holding. A board where nothing was ever pinned has none of it. */
+export interface Requirements {
+  /** The number of the next one. */
+  next: number;
+  /** In the order they were pinned. */
+  list: Requirement[];
 }
 
 /** A criterion of an accepted card as it was before a human changed or removed it. */
@@ -258,6 +335,8 @@ export interface Card {
    * trace. Only the board writes it (see updateCard). Optional.
    */
   former_criteria?: FormerCriterion[];
+  /** What was said here about the pinned requirements of its section. When the card is accepted it is written down for the last time. Optional. */
+  requirements?: RequirementAnswer[];
   /** What the work was expected to take when it started. Only the board writes it, once (see firstForecast). */
   forecast?: SavedForecast;
   created_at: string;
@@ -410,6 +489,8 @@ export interface Board {
   journal: JournalEntry[];
   /** Absent until the first milestone or pause (see timeline.ts). */
   timeline?: Timeline;
+  /** Absent until the first criterion is pinned (see requirements.ts). */
+  requirements?: Requirements;
 }
 
 /** Card fields set by a human or an agent. */
@@ -436,8 +517,20 @@ export interface CriterionPatch {
   failed?: boolean;
   result?: string;
   check_by?: CheckerId | null;
+  test?: string;
+  pin?: boolean;
 }
-export type CardPatch = Partial<Omit<CardFields, 'criteria'>> & { criteria?: readonly CriterionPatch[]; stage?: StageId };
+/** What is said of one requirement. The others keep their answers. */
+export interface RequirementPatch {
+  id: string;
+  state: Stands;
+  /** What was got; for one that is not checked, why. */
+  result: string;
+  test?: string;
+  /** The words it was checked by: when a human has changed them meanwhile, the answer is refused. */
+  text?: string;
+}
+export type CardPatch = Partial<Omit<CardFields, 'criteria'>> & { criteria?: readonly CriterionPatch[]; requirements?: readonly RequirementPatch[]; stage?: StageId };
 export type CardInput = Partial<CardFields> & { stage?: StageId; source?: CardSource | null };
 /** See importCards. */
 export type ImportedCard = Omit<CardInput, 'fixes'> & { fixes?: string | number };
@@ -475,8 +568,11 @@ export interface Gate {
   readonly onHandOver?: (report: Report) => void;
   /** What the agent calls itself. */
   readonly name?: string | null;
-  /** Why the agent is not another one than those who did the work on this card; `null`: it is. Asked only when a criterion wants to know. */
-  readonly notAnother?: () => NotAnother | null;
+  /**
+   * Why the agent is not another one than those who did the work on this card; `null`: it is. Asked only when a criterion wants to know, and when work is
+   * accepted, about those who have checked it. `name`: the agent in question, otherwise the one that writes.
+   */
+  readonly notAnother?: (name?: string) => NotAnother | null;
   /** What the card is expected to take. Asked once, when it enters Build for the first time. */
   readonly forecast?: (board: Board, card: Card) => SavedForecast | null;
 }
@@ -539,6 +635,7 @@ export const stamp = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5
 
 const CARD_ID_RE = /^K-\d{3,}$/;
 export const MILESTONE_ID_RE = /^M-[1-9]\d{0,8}$/;
+export const REQUIREMENT_ID_RE = /^R-[1-9]\d{0,8}$/;
 const JOURNAL_ID_RE = /^J-\d+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
@@ -594,7 +691,22 @@ const isCriterion = (x: unknown): boolean =>
   (x.result === undefined || typeof x.result === 'string') &&
   (x.check_by === undefined || oneOf(CHECKERS, x.check_by)) &&
   (x.checked_by === undefined || x.checked_by === null || typeof x.checked_by === 'string') &&
-  (x.before_return === undefined || x.before_return === true);
+  [x.before_return, x.pin].every((v) => v === undefined || v === true) &&
+  (x.test === undefined || typeof x.test === 'string');
+
+const isProof = (x: unknown): boolean =>
+  isObj(x) && [x.result, x.test].every((v) => v === undefined || typeof v === 'string') && (x.checked_by === undefined || x.checked_by === null || typeof x.checked_by === 'string') && (x.other === undefined || x.other === true);
+const isAnswer = (x: unknown): boolean =>
+  isProof(x) && isObj(x) && typeof x.id === 'string' && REQUIREMENT_ID_RE.test(x.id) && typeof x.text === 'string' && STANDS.includes(x.state as Stands) && (x.before_return === undefined || x.before_return === true);
+const isChange = (x: unknown): boolean => isObj(x) && [x.at, x.reason].every((v) => typeof v === 'string') && [x.card, x.by].every((v) => v === undefined || typeof v === 'string');
+const isRequirement = (x: unknown): boolean =>
+  isObj(x) &&
+  [x.id, x.text, x.section, x.card, x.at].every((v) => typeof v === 'string') &&
+  REQUIREMENT_ID_RE.test(x.id as string) &&
+  (x.by === undefined || typeof x.by === 'string') &&
+  isProof(x.proof) &&
+  (x.changes === undefined || (Array.isArray(x.changes) && x.changes.every((c) => isChange(c) && typeof (c as { was?: unknown }).was === 'string'))) &&
+  (x.dropped === undefined || isChange(x.dropped));
 
 const isQuestion = (x: unknown): boolean => {
   if (!isObj(x) || !isInt(x.id) || x.id < 1 || ![x.text, x.at, x.asked_by].every((v) => typeof v === 'string')) return false;
@@ -629,7 +741,7 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (!oneOf(TRACKS, c.track)) p.push(`${at}.track must be one of ${TRACKS.map((t) => t.id).join(', ')}`);
   if (!oneOf(DATA_CLASSES, c.data_class)) p.push(`${at}.data_class must be one of ${DATA_CLASSES.map((d) => d.id).join(', ')}`);
   if (!Array.isArray(c.criteria) || !c.criteria.every(isCriterion)) {
-    p.push(`${at}.criteria must be a list of {text, done} with optional failed: true, result, check_by, checked_by and before_return: true`);
+    p.push(`${at}.criteria must be a list of {text, done} with optional failed: true, result, check_by, checked_by, before_return: true, test and pin: true`);
   }
   for (const key of ['ok_owner', 'docs', 'state', 'next', 'section', 'record', 'created_at', 'updated_at'] as const) {
     if (typeof c[key] !== 'string') p.push(`${at}.${key} must be a string`);
@@ -654,6 +766,9 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   }
   if (c.former_criteria !== undefined && !(Array.isArray(c.former_criteria) && c.former_criteria.every(isFormer))) {
     p.push(`${at}.former_criteria must be a list of {text, at} with optional strings result and by, as the board wrote it, or absent`);
+  }
+  if (c.requirements !== undefined && !(Array.isArray(c.requirements) && c.requirements.every(isAnswer))) {
+    p.push(`${at}.requirements must be a list of {id: R-1, text, state} with optional result, test, checked_by, other: true and before_return: true, or absent`);
   }
   if (c.forecast !== undefined && !isForecast(c.forecast)) {
     p.push(`${at}.forecast must be {at, basis, track, cards, tokens, usd} as the board wrote it, or absent`);
@@ -711,6 +826,25 @@ function timelineProblems(line: unknown, p: string[]): void {
   });
   if (!line.pauses.every(isPause)) p.push('timeline.pauses must be a list of {at, from, reason} with an optional to that is not before from');
   if (line.cancelled !== undefined && !isEnding(line.cancelled)) p.push('timeline.cancelled must be {at, reason}, or absent');
+}
+
+/** The pinned requirements of the file. One that names a card lost in a merge stays: it still has to hold. */
+function requirementProblems(sent: unknown, p: string[]): void {
+  if (sent === undefined) return;
+  if (!isObj(sent) || !isInt(sent.next) || !Array.isArray(sent.list)) {
+    p.push('requirements must be {next, list}, or absent');
+    return;
+  }
+  const { next } = sent;
+  const ids = new Set<string>();
+  sent.list.forEach((r: unknown, i: number) => {
+    const at = `requirements.list[${i}]`;
+    if (!isRequirement(r)) return void p.push(`${at} must be {id: R-1, text, section, card, at, proof} with optional by, changes and dropped`);
+    const { id } = r as Requirement;
+    if (ids.has(id)) p.push(`${at}.id ${id} is there twice`);
+    if (Number(id.slice(2)) >= next) p.push(`${at}.id ${id} is not below requirements.next`);
+    ids.add(id);
+  });
 }
 
 /** Structural problems of the file (schema 3). An empty list means it can be read and written. */
@@ -774,13 +908,14 @@ export function validateBoard(raw: unknown): string[] {
     });
   }
   timelineProblems(raw.timeline, p);
+  requirementProblems(raw.requirements, p);
   return p.length > 20 ? [...p.slice(0, 20), '…'] : p;
 }
 
 // ---------------------------------------------------------------------------------------------- card fields
 
 const squash = (s: string) => s.split(/\s+/).filter(Boolean).join(' ');
-const FIELD_KEYS = new Set(['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'record', 'source', 'estimate_tokens', 'pull_requests', 'fixes', 'milestone']);
+const FIELD_KEYS = new Set(['title', 'track', 'data_class', 'criteria', 'ok_owner', 'date', 'stage', 'state', 'next', 'section', 'record', 'source', 'estimate_tokens', 'pull_requests', 'fixes', 'milestone', 'requirements']);
 
 export function line(data: Record<string, unknown>, key: string, max: number, label: string): string {
   const v = data[key];
@@ -811,6 +946,7 @@ function cleanFields(data: unknown, partial: boolean): SentFields {
     out.data_class = data.data_class;
   }
   if ('criteria' in data) out.criteria = cleanCriteria(data.criteria);
+  if ('requirements' in data) out.requirements = cleanAnswers(data.requirements);
   if ('ok_owner' in data) out.ok_owner = line(data, 'ok_owner', LIMITS.owner, t('Who accepts', 'Кто принимает'));
   if ('state' in data) out.state = line(data, 'state', LIMITS.line, t('State', 'Состояние'));
   if ('next' in data) out.next = line(data, 'next', LIMITS.line, t('Next', 'Что дальше'));
@@ -890,13 +1026,41 @@ function cleanCriteria(raw: unknown): SentCriterion[] {
       result: c.result === undefined ? undefined : c.result === null ? '' : line(c, 'result', LIMITS.result, t('Result', 'Результат')),
       check_by: c.check_by as CheckerId | null | undefined,
       before_return: c.before_return === true,
+      test: c.test === undefined ? undefined : c.test === null ? '' : line(c, 'test', LIMITS.test, t('The name of the test', 'Название теста')),
+      pin: c.pin === undefined ? undefined : c.pin === true,
     });
   }
   if (out.length > LIMITS.criteria) throw new Refusal('too_many_criteria', t(`No more than ${LIMITS.criteria} criteria per card.`, `Не больше ${LIMITS.criteria} критериев на карточку.`));
   return out;
 }
 
-type SentFields = Omit<CardInput, 'criteria'> & { criteria?: SentCriterion[] };
+/** What is said about the requirements, each of them once. What was got is asked for of every one: for one that is not checked it is the reason. */
+function cleanAnswers(raw: unknown): SentAnswer[] {
+  if (!Array.isArray(raw) || !raw.every(isObj)) throw new Refusal('invalid_requirements', t('requirements is a list of {id, state, result, test, text}.', 'requirements - список {id, state, result, test, text}.'));
+  const out = raw.map((x): SentAnswer => {
+    const id = String(x.id ?? '').slice(0, 20);
+    if (!STANDS.includes(x.state as Stands)) throw new Refusal('invalid_requirements', t(`Say for ${id} whether it holds: state is ${STANDS.join(', ')}.`, `Скажите про ${id}, держится ли: state - ${STANDS.join(', ')}.`));
+    const result = x.result === undefined || x.result === null ? '' : line(x, 'result', LIMITS.result, t('Result', 'Результат'));
+    if (!/[\p{L}\p{N}]/u.test(result)) {
+      throw new Refusal('result_required', x.state === 'unchecked' ? t(`Say in one line why ${id} is not checked.`, `Скажите одной строкой, почему ${id} не проверено.`) : t(`Say in one line what you got when you checked ${id}: for example "40 of 40".`, `Скажите одной строкой, что получили, когда проверяли ${id}: например "40 из 40".`));
+    }
+    const test = x.test === undefined || x.test === null || x.state === 'unchecked' ? '' : line(x, 'test', LIMITS.test, t('The name of the test', 'Название теста'));
+    return { id, state: x.state as Stands, result, test, text: typeof x.text === 'string' ? x.text : null, before_return: x.before_return === true };
+  });
+  if (new Set(out.map((x) => x.id)).size !== out.length) throw new Refusal('invalid_requirements', t('Say one thing about each requirement.', 'О каждом требовании скажите что-то одно.'));
+  return out;
+}
+
+interface SentAnswer {
+  readonly id: string;
+  readonly state: Stands;
+  readonly result: string;
+  readonly test: string;
+  /** The words it was checked by. `null`: the writer has not said. */
+  readonly text: string | null;
+  readonly before_return: boolean;
+}
+type SentFields = Omit<CardInput, 'criteria'> & { criteria?: SentCriterion[]; requirements?: SentAnswer[] };
 interface SentCriterion {
   readonly text: string;
   readonly done: boolean;
@@ -905,6 +1069,8 @@ interface SentCriterion {
   readonly check_by: CheckerId | null | undefined;
   /** Sent back the way it was read: whoever repeats the whole card has not looked again. */
   readonly before_return: boolean;
+  readonly test: string | undefined;
+  readonly pin: boolean | undefined;
 }
 
 const strictness = (by: CheckerId | null | undefined) => CHECKERS.findIndex((c) => c.id === by);
@@ -950,6 +1116,8 @@ function settleCriteria(was: readonly Criterion[], sent: readonly SentCriterion[
     if (gate.actor !== 'human' && old !== undefined && c.check_by !== undefined && strictness(c.check_by) < strictness(old.check_by)) {
       throw humanOnly('Only a person lets somebody less strict check a criterion.', 'Смягчить, кто проверяет критерий, может только человек.');
     }
+    const pin = c.pin ?? old?.pin === true;
+    if (gate.actor !== 'human' && pin !== (old?.pin === true)) throw humanOnly('What has to hold in later work is pinned by a person.', 'Что должно держаться и дальше, закрепляет человек.');
     const by = (c.check_by === undefined ? old?.check_by : c.check_by) ?? undefined;
     // A stricter checker has not looked yet: the mark somebody else gave before does not count for it.
     if (c.done && old?.done === true && old.checked_by !== null && strictness(by) > strictness(old.check_by)) {
@@ -965,7 +1133,8 @@ function settleCriteria(was: readonly Criterion[], sent: readonly SentCriterion[
     const result = c.result ?? (marked ? '' : (old?.result ?? ''));
     // After a return the same "40 of 40" is news: it was got from the work as it is now.
     const again = old?.before_return === true && c.result !== undefined && !c.before_return;
-    const said = marked || again || result !== (old?.result ?? '');
+    // The name of a test is a part of the answer: nobody puts it to the mark of somebody else.
+    const said = marked || again || result !== (old?.result ?? '') || (c.test !== undefined && c.test !== (old?.test ?? '') && (c.done || failed));
     // Anyone may say that it does not hold or why it is not checked. That it holds, only whoever may check it.
     if (said && c.done && gate.actor !== 'human') {
       const refusal = checkRefusal(by, c.text, gate);
@@ -977,6 +1146,8 @@ function settleCriteria(was: readonly Criterion[], sent: readonly SentCriterion[
       );
     }
     const checkedBy = said ? (gate.actor === 'human' ? null : (gate.name ?? '')) : old?.checked_by;
+    // The test belongs to the result it gave: a new answer without one is a word.
+    const test = c.test ?? (said ? '' : (old?.test ?? ''));
     return {
       text: c.text,
       done: c.done,
@@ -985,8 +1156,146 @@ function settleCriteria(was: readonly Criterion[], sent: readonly SentCriterion[
       ...(by === undefined ? {} : { check_by: by }),
       ...(checkedBy === undefined || (!c.done && !failed && result === '') ? {} : { checked_by: checkedBy }),
       ...(old?.before_return === true && !said ? { before_return: true as const } : {}),
+      ...(test === '' || (!c.done && !failed) ? {} : { test }),
+      ...(pin ? { pin: true as const } : {}),
     };
   });
+}
+
+// ---------------------------------------------------------------------------------------------- pinned requirements
+
+/** The requirements that hold in a section now, the oldest first. */
+export const requirementsIn = (board: Pick<Board, 'requirements'>, section: string): Requirement[] => (board.requirements?.list ?? []).filter((r) => r.dropped === undefined && r.section === section);
+
+/** The words it was pinned with. */
+export const firstWords = (r: Requirement): string => r.changes?.[0]?.was ?? r.text;
+/** The requirement this criterion has become; `undefined`: it is not pinned, or not any more. */
+export const pinnedAs = (board: Pick<Board, 'requirements'>, card: Pick<Card, 'id' | 'section'>, criterion: Pick<Criterion, 'text'>): Requirement | undefined =>
+  (board.requirements?.list ?? []).find((r) => r.dropped === undefined && (r.card === card.id ? firstWords(r) === criterion.text || r.text === criterion.text : r.section === card.section && r.text === criterion.text));
+
+/** One requirement, and what is said of it in the work of a card. */
+export interface MustHold {
+  readonly requirement: Requirement;
+  /** `null`: nobody has said anything about it as it stands now. */
+  readonly answer: RequirementAnswer | null;
+  readonly state: Stands;
+}
+/**
+ * What the work on this card has to answer for: everything that is pinned in its section, except what it says itself in its own criteria. What it has broken
+ * goes with it into any other section, and so nobody gets it accepted by moving a card. When a human has changed the words, the answer to the former ones
+ * does not count.
+ */
+export const mustHold = (board: Pick<Board, 'requirements'>, card: Pick<Card, 'id' | 'section' | 'criteria' | 'requirements'>): MustHold[] =>
+  (board.requirements?.list ?? [])
+    .filter((r) => r.dropped === undefined && (r.section === card.section || card.requirements?.some((a) => a.state === 'broken' && a.id === r.id && a.text === r.text)))
+    .filter((r) => !card.criteria.some((c) => c.text === r.text))
+    .map((requirement) => {
+      const answer = card.requirements?.find((a) => a.id === requirement.id && a.text === requirement.text) ?? null;
+      // What was said before the card was sent back is about other work.
+      return { requirement, answer, state: answer === null || answer.before_return ? 'unchecked' : answer.state };
+    });
+/** What was accepted before and does not hold in this work. */
+export const brokenBy = (board: Pick<Board, 'requirements'>, card: Pick<Card, 'id' | 'section' | 'criteria' | 'requirements'>): MustHold[] => mustHold(board, card).filter((x) => x.state === 'broken');
+
+/** What a card says of the requirements after these answers. An answer takes the place of the former one. */
+function settleAnswers(board: Board, card: Card, sent: readonly SentAnswer[], gate: Gate): RequirementAnswer[] {
+  if (isAccepted(card.stage)) throw new Refusal('card_accepted', t(`${card.id} is accepted: what was said there of the requirements stays as it is.`, `${card.id} принята: сказанное в ней о требованиях остаётся как есть.`));
+  const asked = mustHold(board, card);
+  const said = sent.map(({ id, state, result, test, text, before_return }): RequirementAnswer => {
+    const it = asked.find((x) => x.requirement.id === id);
+    if (it === undefined) {
+      const ids = asked.map((x) => x.requirement.id).join(', ');
+      throw new Refusal('no_such_requirement', ids === '' ? t(`${card.id} has no pinned requirements to answer for.`, `У ${card.id} нет закреплённых требований, о которых нужно отвечать.`) : t(`${card.id} does not answer for ${id}. It answers for: ${ids}.`, `${card.id} не отвечает за ${id}. Она отвечает за: ${ids}.`));
+    }
+    if (text !== null && text !== it.requirement.text) {
+      throw new Refusal('requirement_changed', t(`${id} has been changed meanwhile. It says now: "${it.requirement.text}". Check that.`, `${id} тем временем изменили. Теперь оно звучит так: "${it.requirement.text}". Проверьте это.`), 409);
+    }
+    // Sent back as it was read, together with the mark that it is an old one: nobody has looked anew.
+    const old = it.answer;
+    if (before_return && old?.before_return && old.state === state && old.result === result && (old.test ?? '') === test) return old;
+    return { id, text: it.requirement.text, state, result, ...(test === '' ? {} : { test }), checked_by: gate.actor === 'human' ? null : (gate.name ?? '') };
+  });
+  const kept = (card.requirements ?? []).filter((a) => !said.some((x) => x.id === a.id));
+  return [...kept, ...said];
+}
+
+/** Whoever checked it is another agent than those who did the work. What is not known is not another. */
+const byAnother = (checkedBy: string | null | undefined, gate: Gate): boolean => typeof checkedBy === 'string' && checkedBy !== '' && gate.notAnother?.(checkedBy) === null;
+const proofOf = ({ result, test, checked_by }: Proof, gate: Gate): Proof => ({
+  ...(result === undefined ? {} : { result }),
+  ...(test === undefined ? {} : { test }),
+  ...(checked_by === undefined ? {} : { checked_by }),
+  ...(byAnother(checked_by, gate) ? { other: true as const } : {}),
+});
+
+const tooManyThere = () =>
+  new Refusal(
+    'too_many_requirements',
+    t(
+      `Up to ${LIMITS.requirements} requirements hold in one section: every new task there answers for each of them. Drop one that is not needed.`,
+      `В одном разделе держится до ${LIMITS.requirements} требований: за каждое отвечает каждая новая задача. Снимите ненужное.`,
+    ),
+  );
+
+/** Where a card belongs, there belongs what was accepted with it: a human who moves the card takes its requirements along. */
+function takeAlong(board: Board, card: Card, section: string): void {
+  const mine = (board.requirements?.list ?? []).filter((r) => r.card === card.id && r.section === card.section);
+  const there = requirementsIn(board, section);
+  const holding = mine.filter((r) => r.dropped === undefined);
+  const twice = holding.find((r) => there.some((x) => x.text === r.text));
+  if (twice) {
+    throw new Refusal('same_requirement', t(`${card.id} takes its requirements along, and that section already has this one: "${twice.text}". Drop one of the two first.`, `${card.id} переносит с собой свои требования, а в том разделе уже есть такое: "${twice.text}". Сначала снимите одно из двух.`));
+  }
+  if (holding.length > 0 && there.length + holding.length > LIMITS.requirements) throw tooManyThere();
+  for (const r of mine) r.section = section;
+}
+
+/** The pinned criteria of accepted work become requirements. What is one already is not taken twice. */
+function pinAll(board: Board, card: Card, now: string, gate: Gate): void {
+  if (!card.criteria.some((c) => c.pin)) return;
+  const all: Requirements = board.requirements ?? { next: 1, list: [] };
+  for (const c of card.criteria.filter((x) => x.pin)) {
+    if (pinnedAs(board, card, c) !== undefined) continue;
+    if (requirementsIn(board, card.section).length >= LIMITS.requirements) throw tooManyThere();
+    if (all.list.length >= LIMITS.requirementsKept) {
+      throw new Refusal(
+        'too_many_requirements',
+        t(
+          `This project has had ${LIMITS.requirementsKept} requirements, the dropped ones among them, and cannot take one more. Take the pin off.`,
+          `В этом проекте уже было ${LIMITS.requirementsKept} требований, считая снятые, и ещё одно не поместится. Снимите булавку.`,
+        ),
+      );
+    }
+    // A test that ran before the card was sent back has shown nothing of the work as it is now: what is left is the word of whoever gave the mark.
+    const { test: _test, ...word } = c;
+    all.list.push({ id: `R-${all.next}`, text: c.text, section: card.section, card: card.id, at: now, proof: c.before_return ? proofOf(word, { actor: gate.actor }) : proofOf(c, gate) });
+    all.next += 1;
+    board.requirements = all;
+  }
+  card.criteria = card.criteria.map(({ pin: _pin, ...c }) => c);
+}
+
+/**
+ * The work is accepted. What it said of the requirements is written down as it stands: also that something was not checked, and what was broken until a human
+ * changed or dropped the requirement. Nothing changes it later.
+ */
+function writeDown(board: Board, card: Card, gate: Gate): void {
+  const asked = mustHold(board, card);
+  const setAside = (card.requirements ?? []).filter((a) => a.state === 'broken' && !asked.some((x) => x.answer === a));
+  const said = asked.map(({ requirement: { id, text }, answer }): RequirementAnswer => {
+    if (answer === null) return { id, text, state: 'unchecked' };
+    const { result: _r, test: _t, checked_by: _c, other: _o, ...rest } = answer;
+    return { ...rest, ...proofOf(answer, gate) };
+  });
+  if (setAside.length + said.length > 0) card.requirements = [...setAside, ...said];
+  else delete card.requirements;
+}
+
+/** The card stands as it was accepted: what it leaves behind for later work. */
+function leaveBehind(board: Board, card: Card, from: StageId, now: string, gate: Gate): void {
+  if (!isAccepted(card.stage)) return;
+  if (!isAccepted(from)) writeDown(board, card, gate);
+  pinAll(board, card, now, gate);
 }
 
 const trashNeedsReason = () => new Refusal('reason_required', t('The trash needs a one-line reason: why this is not being done.', 'В корзину - с причиной одной строкой: почему не делаем.'));
@@ -1039,6 +1348,10 @@ const beforeReturn = (criteria: readonly Criterion[]): Criterion[] => criteria.m
  */
 export const metCount = (card: Pick<Card, 'criteria' | 'stage'>): number =>
   card.criteria.filter((c) => c.done && !(c.before_return === true && stageIndex(card.stage) < stageIndex('verify'))).length;
+
+const answersBeforeReturn = (card: Card): void => {
+  if (card.requirements !== undefined) card.requirements = card.requirements.map((a) => ({ ...a, before_return: true }));
+};
 
 /** Handed over for a check: into Verify from a stage before it. */
 export const isHandOver = (from: Place, to: Place): boolean => to === 'verify' && STAGE_IDS.includes(from as StageId) && stageIndex(from as StageId) < stageIndex('verify');
@@ -1102,8 +1415,22 @@ function everyCriterionAnswered(card: Pick<Card, 'criteria'>, rest: readonly str
   );
 }
 
-/** What is asked of an agent, and only at a hand-over: a word on every criterion, the report, then what it decided by itself. */
-function handOver(card: Pick<Card, 'track' | 'data_class' | 'criteria'>, from: StageId, to: StageId, gate: Gate): string[] | null {
+/** What was accepted before in this section has to be looked at again, or nobody learns that new work has broken it. */
+function everyRequirementAnswered(silent: readonly MustHold[], rest: readonly string[]): void {
+  if (silent.length === 0) return;
+  const listed = silent.map(({ requirement: { id, text } }) => `${id} "${text.length > NAMED ? `${text.slice(0, NAMED - 1)}…` : text}"`).join(', ');
+  const also = rest.join(', ');
+  throw new Refusal(
+    'requirements_unanswered',
+    t(
+      `This was accepted before and has to go on holding: ${listed}. Check each on the work as it is now and say in requirements what came out: holds, broken, or unchecked with the reason.${also === '' ? '' : ` The move to Verify also needs ${also}.`}`,
+      `Это уже принято раньше и должно держаться: ${listed}. Проверьте каждое на работе, какая она сейчас, и скажите в requirements, что вышло: holds (держится), broken (сломано) или unchecked (не проверено) с причиной.${also === '' ? '' : ` Для переноса в Verify ещё нужно: ${also}.`}`,
+    ),
+  );
+}
+
+/** What is asked of an agent, and only at a hand-over: a word on every criterion and every pinned requirement, the report, then what it decided by itself. */
+function handOver(board: Board, card: Pick<Card, 'id' | 'section' | 'track' | 'data_class' | 'criteria' | 'requirements'>, from: StageId, to: StageId, gate: Gate): string[] | null {
   if (gate.actor === 'human' || !isHandOver(from, to)) return null;
   const said = Object.fromEntries(
     REPORT_PARTS.map((part) => {
@@ -1114,7 +1441,9 @@ function handOver(card: Pick<Card, 'track' | 'data_class' | 'criteria'>, from: S
   const missing = reportAsked(card).filter((part) => said[part] === null);
   // Everything that is missing at once: every refusal costs the agent another turn.
   const lacks = [...missing, ...(gate.own_decisions === undefined || gate.own_decisions === null ? ['own_decisions'] : [])];
-  everyCriterionAnswered(card, lacks);
+  const silent = mustHold(board, card).filter(({ answer }) => answer === null || answer.before_return === true);
+  everyCriterionAnswered(card, [...(silent.length === 0 ? [] : [`requirements (${silent.map((x) => x.requirement.id).join(', ')})`]), ...lacks]);
+  everyRequirementAnswered(silent, lacks);
   if (missing.length > 0) {
     const names = lacks.join(', ');
     throw new Refusal(
@@ -1152,7 +1481,7 @@ export const acceptedAt = (card: Pick<Card, 'history'>): string | null => accept
 /** What an agent quoted when it accepted the card, which it could do until 0.10.0; `null` when a human accepted it. */
 export const acceptedOnWord = (card: Pick<Card, 'history'>): string | null => [...card.history].reverse().find((h) => h.from === 'verify' && h.to === 'release')?.word ?? null;
 
-export type MovingCard = Pick<Card, 'id' | 'stage' | 'criteria' | 'track' | 'data_class' | 'milestone'>;
+export type MovingCard = Pick<Card, 'id' | 'stage' | 'criteria' | 'track' | 'data_class' | 'milestone' | 'section' | 'requirements'>;
 
 export const milestoneOf = (board: Pick<Board, 'timeline'>, id: string | null | undefined): Milestone | undefined => (id ? board.timeline?.milestones.find((m) => m.id === id) : undefined);
 /** Whether cards can still come to this milestone: it is there, not reached and not cancelled. */
@@ -1245,6 +1574,17 @@ export function moveRefusal(board: Board, card: MovingCard, stage: StageId, gate
       ),
     );
   }
+  const broken = stage === 'release' && card.stage === 'verify' ? brokenBy(board, card) : [];
+  if (broken.length > 0) {
+    const listed = broken.map((x) => `"${x.requirement.text}"`).join(', ');
+    return new Refusal(
+      'requirement_broken',
+      t(
+        `This work breaks what was accepted before: ${listed}. Send it back. If the business wants something else now, change the requirement or drop it.`,
+        `Эта работа ломает принятое раньше: ${listed}. Верните её. Если изменился сам бизнес, измените требование или снимите его.`,
+      ),
+    );
+  }
   return wipRefusal(board, stage);
 }
 
@@ -1277,6 +1617,12 @@ function agentEditRefusal(board: Board, card: Card, fields: Partial<CardFields>)
     return humanOnly(
       `${card.id} is a part of ${card.milestone}. Only a person takes a card out of a milestone or moves it to another one.`,
       `${card.id} входит в ${card.milestone}. Убрать карточку из контрольной точки или перенести в другую может только человек.`,
+    );
+  }
+  if (fields.section !== undefined && fields.section !== card.section && buildStarted(card) && requirementsIn(board, card.section).length > 0) {
+    return humanOnly(
+      `Work has started, and its section "${card.section}" has pinned requirements. Only a person moves the card to another section.`,
+      `Работа уже началась, а в разделе "${card.section}" есть закреплённые требования. Перенести карточку в другой раздел может только человек.`,
     );
   }
   if (fields.criteria !== undefined && buildStarted(card)) {
@@ -1406,6 +1752,7 @@ export function createCard(board: Board, data: unknown, now: string, gate: Gate 
   // A repair belongs where the broken thing belongs, unless said otherwise.
   const repaired = fields.fixes ? [...board.cards, ...board.archive].find((c) => c.id === fields.fixes)?.milestone : undefined;
   const milestone = fields.milestone === undefined ? (goesOn(milestoneOf(board, repaired)) ? repaired : undefined) : fields.milestone;
+  if (fields.requirements !== undefined) throw new Refusal('unknown_field', t('A new card has nothing to say of the requirements yet.', 'Новой карточке ещё нечего сказать о требованиях.'), 400);
   if (fields.stage !== undefined && fields.stage !== 'inbox') {
     throw new Refusal('create_in_inbox', t('A new card starts in Inbox.', 'Новая карточка заводится в Inbox.'));
   }
@@ -1476,7 +1823,7 @@ function formerOf(card: Card, is: readonly Criterion[], at: string): FormerCrite
 
 export function updateCard(board: Board, id: string, patch: unknown, now: string, gate: Gate = AGENT_GATE): Card {
   const card = findCard(board, id);
-  const { stage = card.stage, source, criteria, ...rest } = cleanFields(patch, true);
+  const { stage = card.stage, source, criteria, requirements, ...rest } = cleanFields(patch, true);
   checkSection(board, rest.section);
   if (rest.fixes !== card.fixes) checkFixes(board, rest.fixes, card.id);
   if (rest.milestone !== card.milestone) checkMilestone(board, rest.milestone);
@@ -1488,7 +1835,8 @@ export function updateCard(board: Board, id: string, patch: unknown, now: string
     if (refusal) throw refusal;
   }
   if (criteria !== undefined) fields.criteria = settleCriteria(card.criteria, criteria, gate);
-  const candidate = { ...card, ...fields };
+  const candidate: Card = { ...card, ...fields };
+  if (requirements !== undefined) candidate.requirements = settleAnswers(board, candidate, requirements, gate);
   if (stage !== card.stage) {
     const refusal = moveRefusal(board, candidate, stage, gate, now.slice(0, 10));
     if (refusal) throw refusal;
@@ -1501,17 +1849,22 @@ export function updateCard(board: Board, id: string, patch: unknown, now: string
   }
   const from = card.stage;
   const why = returnReason(from, stage, gate);
-  const own = handOver(candidate, from, stage, gate);
+  const own = handOver(board, candidate, from, stage, gate);
   const former = formerOf(card, candidate.criteria, now);
-  Object.assign(card, fields, { updated_at: now });
+  if (gate.actor === 'human' && candidate.section !== card.section) takeAlong(board, card, candidate.section);
+  Object.assign(card, fields, requirements === undefined ? {} : { requirements: candidate.requirements }, { updated_at: now });
   if (former.length > 0) card.former_criteria = [...(card.former_criteria ?? []), ...former];
   if (stage !== from) {
-    if (isReturn(from, stage)) card.criteria = beforeReturn(card.criteria);
+    if (isReturn(from, stage)) {
+      card.criteria = beforeReturn(card.criteria);
+      answersBeforeReturn(card);
+    }
     firstForecast(board, card, stage, gate);
     place(board, card, stage, null);
     card.history.push({ at: now, from, to: stage, ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}) });
     journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to: stage, before: null, reason: why || null }, card);
   }
+  leaveBehind(board, card, from, now, gate);
   return card;
 }
 
@@ -1530,15 +1883,19 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
   if (refusal) throw refusal;
   const from = card.stage;
   const why = returnReason(from, to, gate);
-  const own = handOver(card, from, to, gate);
+  const own = handOver(board, card, from, to, gate);
   const was = orderKey(board);
   firstForecast(board, card, to, gate);
   place(board, card, to, before as string | null);
   if (orderKey(board) === was) return card; // an empty move leaves neither history nor a journal line
-  if (isReturn(from, to)) card.criteria = beforeReturn(card.criteria);
+  if (isReturn(from, to)) {
+    card.criteria = beforeReturn(card.criteria);
+    answersBeforeReturn(card);
+  }
   if (from !== to) card.history.push({ at: now, from, to, ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}) });
   card.updated_at = now;
   journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to, before: before as string | null, reason: why || null }, card);
+  leaveBehind(board, card, from, now, gate);
   return card;
 }
 

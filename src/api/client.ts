@@ -1,6 +1,7 @@
 // The board API client, the only way to the network in the app. The answer is either data or an `ApiError` with a sentence
 // for the screen and, when a write is refused, the fresh board from the file. Writes carry the session of the signed-in human.
 import type { Board, Card, CardPatch, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
+import type { RequirementTurn } from '../domain/requirements';
 import type { ImportedMilestone, PlannedCard, TimelineChange } from '../domain/timeline';
 import { lang, t } from '../i18n';
 import type { DeviceAnswer, NewDevice } from './device';
@@ -157,6 +158,8 @@ export const api = {
     request<BoardPayload>('DELETE', `${cardPath(tenant, id)}?base_version=${version}`),
   setWip: (tenant: string, version: number, stage: WipStage, limit: number) =>
     request<BoardPayload>('PATCH', `${tenantPath(tenant)}/wip`, { base_version: version, stage, limit }),
+  /** Change the words of a pinned requirement or drop it. */
+  requirement: (tenant: string, version: number, id: string, turn: RequirementTurn) => request<BoardPayload>('POST', `${tenantPath(tenant)}/requirements/${encodeURIComponent(id)}`, { base_version: version, ...turn }),
   /** `version`: `null` for a date that moves, because it says itself what it was on the screen. */
   timeline: (tenant: string, version: number | null, change: TimelineChange) =>
     request<BoardPayload & { readonly milestone: Milestone | null }>('POST', `${tenantPath(tenant)}/timeline`, version === null ? change : { base_version: version, ...change }),

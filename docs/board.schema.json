@@ -23,7 +23,8 @@
     "archive": { "type": "array", "items": { "$ref": "#/$defs/shelvedCard" }, "description": "Accepted work taken off the board. Newest first." },
     "trash": { "type": "array", "items": { "$ref": "#/$defs/trashedCard" }, "description": "Not being done, with a reason. Newest first." },
     "journal": { "type": "array", "items": { "$ref": "#/$defs/journalEntry" }, "description": "Moves and answers made by a human, newest first. The agent acknowledges the lines it has used, and they go." },
-    "timeline": { "$ref": "#/$defs/timeline", "description": "Optional. What has to be ready and by what day, and when the project stands still (§13). Absent until the first milestone, pause or cancellation of the project." }
+    "timeline": { "$ref": "#/$defs/timeline", "description": "Optional. What has to be ready and by what day, and when the project stands still (§13). Absent until the first milestone, pause or cancellation of the project." },
+    "requirements": { "$ref": "#/$defs/requirements", "description": "Optional. What was accepted once and has to go on holding (§14). Absent until a human pins the first criterion." }
   },
   "$defs": {
     "wipLimit": { "type": "integer", "minimum": 1, "maximum": 99 },
@@ -32,6 +33,7 @@
     "place": { "anyOf": [{ "$ref": "#/$defs/stage" }, { "$ref": "#/$defs/shelf" }] },
     "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "cardId": { "type": "string", "pattern": "^K-\\d{3,}$" },
+    "requirementId": { "type": "string", "pattern": "^R-[1-9]\\d{0,8}$" },
     "milestoneId": { "type": "string", "pattern": "^M-[1-9]\\d{0,8}$" },
     "line": { "type": "string", "maxLength": 500, "pattern": "^[^\\n\\r]*$" },
     "card": {
@@ -58,7 +60,9 @@
               "result": { "type": "string", "maxLength": 300, "description": "Optional. What was got, in one line, such as 40 of 40; for a criterion that is not checked, why." },
               "check_by": { "enum": ["other_agent", "human"], "description": "Optional. Who has to check it: an agent other than the author of the work, or a human." },
               "checked_by": { "type": ["string", "null"], "description": "Optional, set by the board. The name of the agent that gave the mark, empty if it gave none; null is a human." },
-              "before_return": { "const": true, "description": "Optional, set by the board. The mark was given before the card was sent back, and nobody has looked since." }
+              "before_return": { "const": true, "description": "Optional, set by the board. The mark was given before the card was sent back, and nobody has looked since." },
+              "test": { "type": "string", "maxLength": 100, "description": "Optional. The name of a check that gave the result and can be run again." },
+              "pin": { "const": true, "description": "Optional. A human wants it to hold in later work too. When the card is accepted, it becomes a requirement of the board and this mark goes (§14)." }
             },
             "not": { "required": ["failed"], "properties": { "done": { "const": true } } }
           },
@@ -122,6 +126,11 @@
           "type": "array",
           "items": { "$ref": "#/$defs/formerCriterion" },
           "description": "Optional. Criteria that a human has changed or removed once the card had been accepted, the oldest first. Only the board writes it."
+        },
+        "requirements": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/requirementAnswer" },
+          "description": "Optional. What was said in this work of the pinned requirements of its section (§14). Nothing changes it once the card is accepted."
         },
         "forecast": { "$ref": "#/$defs/forecast", "description": "Optional. What the work was expected to take when the card entered Build for the first time. Only the board writes it, once (§12)." },
         "created_at": { "type": "string" },
@@ -219,6 +228,66 @@
         "before": { "type": ["string", "null"] },
         "reason": { "type": ["string", "null"] },
         "text": { "type": "string", "description": "The same line in words: \"20.10.2026 14:03 - K-002 (…): Plan → Build\"." }
+      }
+    },
+    "requirements": {
+      "type": "object",
+      "required": ["next", "list"],
+      "properties": {
+        "next": { "type": "integer", "minimum": 1, "description": "The number of the next requirement. Numbers are not reused." },
+        "list": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/requirement" }, "description": "In the order they were pinned, those that were dropped too. Up to 30 of them hold at once in one section." }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "required": ["id", "text", "section", "card", "at", "proof"],
+      "properties": {
+        "id": { "$ref": "#/$defs/requirementId" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 300, "description": "What has to hold, as it stands now." },
+        "section": { "type": "string", "maxLength": 120, "description": "The section of the board it holds in." },
+        "card": { "$ref": "#/$defs/cardId", "description": "The card it was accepted with." },
+        "at": { "type": "string" },
+        "by": { "type": "string", "description": "Optional. Who pinned it. Only a board with several people says it." },
+        "proof": {
+          "type": "object",
+          "properties": {
+            "result": { "type": "string", "maxLength": 300 },
+            "test": { "type": "string", "maxLength": 100 },
+            "checked_by": { "type": ["string", "null"] },
+            "other": { "const": true }
+          },
+          "description": "What had shown it on that card; the fields are those of an answer."
+        },
+        "changes": {
+          "type": "array",
+          "items": { "allOf": [{ "$ref": "#/$defs/requirementChange" }], "required": ["was"], "properties": { "was": { "type": "string", "maxLength": 300, "description": "The words before." } } },
+          "description": "Optional. How a human has changed its words, the oldest first."
+        },
+        "dropped": { "$ref": "#/$defs/requirementChange", "description": "Optional. A human does not want it any more." }
+      }
+    },
+    "requirementChange": {
+      "type": "object",
+      "required": ["at", "reason"],
+      "properties": {
+        "at": { "type": "string" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 200, "description": "What has changed, in the words of the human." },
+        "card": { "$ref": "#/$defs/cardId", "description": "Optional. The card that has brought it up." },
+        "by": { "type": "string", "description": "Optional. Who did it. Only a board with several people says it." }
+      }
+    },
+    "requirementAnswer": {
+      "type": "object",
+      "required": ["id", "text", "state"],
+      "properties": {
+        "id": { "$ref": "#/$defs/requirementId" },
+        "text": { "type": "string", "maxLength": 300, "description": "The words of the requirement then. An answer to other words does not count." },
+        "state": { "enum": ["holds", "broken", "unchecked"] },
+        "result": { "type": "string", "maxLength": 300, "description": "What was got; for one that is not checked, why. Absent when nobody has said anything before the card was accepted." },
+        "test": { "type": "string", "maxLength": 100, "description": "Optional. The name of a check that can be run again. Without it there is only the word of whoever checked." },
+        "checked_by": { "type": ["string", "null"], "description": "Optional, set by the board. The name of the agent, empty if it gave none; null is a human." },
+        "other": { "const": true, "description": "Optional, set by the board when the card is accepted. That agent had not done the work itself." },
+        "before_return": { "const": true, "description": "Optional, set by the board. Said before the card was sent back, and not since." }
       }
     },
     "timeline": {

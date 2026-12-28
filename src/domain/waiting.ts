@@ -1,7 +1,7 @@
 // What waits for a person: work to accept or send back, code that came after the acceptance, questions of agents, and milestones that lack only a word. The
 // page makes the list from the board it shows; a server gathers it from the tables of all the projects of the person. What waits, for whom, what a line
 // says and which comes first is decided here, so that both say the same.
-import { ACCEPTED_STAGES, acceptedAt, criteriaDone, decisionsOf, isAccepted, isHandOver, isReturn, openQuestions } from './board.ts';
+import { ACCEPTED_STAGES, acceptedAt, brokenBy, criteriaDone, decisionsOf, isAccepted, isHandOver, isReturn, openQuestions } from './board.ts';
 import type { Board, Card, Milestone, Place, Question, StageId, StageMove } from './board.ts';
 import { inOrder, partsOf, standingOf } from './timeline.ts';
 
@@ -33,8 +33,12 @@ export interface WaitingLine {
 /** One line of the list and no other: a card may wait with its work and with two questions at once. */
 export const lineKey = ({ project, id, question }: Pick<WaitingLine, 'project' | 'id' | 'question'>): string => `${project}/${id}${question === null ? '' : `/${question}`}`;
 
-/** What work in Verify waits for: one word; what only a person can check; or there is something that does not hold, or that nobody has looked at. */
-export function handedOver(card: Pick<Card, 'criteria'>): 'ready' | 'check' | 'unmet' {
+/**
+ * What work in Verify waits for: one word; what only a person can check; or there is something that does not hold, or that nobody has looked at. `broken`: it
+ * breaks what was accepted before (brokenBy).
+ */
+export function handedOver(card: Pick<Card, 'criteria'>, broken = false): 'ready' | 'check' | 'unmet' {
+  if (broken) return 'unmet';
   if (criteriaDone(card)) return 'ready';
   const rest = card.criteria.filter((c) => !c.done);
   return rest.length > 0 && rest.every((c) => c.check_by === 'human' && !c.failed) ? 'check' : 'unmet';
@@ -59,7 +63,7 @@ export const mostUrgent = (lines: readonly WaitingLine[], few: number): WaitingL
 export interface Waiting {
   /** In Verify, with every criterion met: one press from being accepted. */
   readonly ready: readonly Card[];
-  /** In Verify, with something not met or not checked. */
+  /** In Verify, with something not met or not checked, or with something broken that was accepted before. */
   readonly unmet: readonly Card[];
   /** Accepted, and the pull request has other code since. */
   readonly changed: readonly Card[];
@@ -87,7 +91,8 @@ export function whatWaits(board: Board, can: Decides, changed: (card: Card) => b
   const parts = partsOf(board);
   // Nobody asks for anything of a cancelled project.
   const milestones = accepts && !timeline?.cancelled ? inOrder(timeline?.milestones ?? []).filter((m) => standingOf(m, parts.get(m.id)) === 'accepted') : [];
-  return { ready: verify.filter(criteriaDone), unmet: verify.filter((c) => !criteriaDone(c)), changed: other, questions, milestones, total: verify.length + other.length + questions.length + milestones.length };
+  const isReady = (c: Card) => criteriaDone(c) && brokenBy(board, c).length === 0;
+  return { ready: verify.filter(isReady), unmet: verify.filter((c) => !isReady(c)), changed: other, questions, milestones, total: verify.length + other.length + questions.length + milestones.length };
 }
 
 /** Since the last move into the stage, or since the card was created. */
@@ -114,7 +119,7 @@ export function linesOf(project: string, board: Board, can: Decides, changed: (c
   const nothing = { project, since: null, agent: null, yours: true, person: null, met: null, question: null };
   return inOrderOfWaiting([
     ...waits.questions.map(({ card, question: q }): WaitingLine => ({ ...nothing, waits: 'question', id: card.id, title: q.text, since: q.at, agent: q.asked_by, question: q.id })),
-    ...[...waits.ready, ...waits.unmet].map((c): WaitingLine => ({ ...nothing, waits: handedOver(c), id: c.id, title: c.title, since: inStageSince(c), agent: handedBy(c.id, log), met: [c.criteria.filter((x) => x.done).length, c.criteria.length] })),
+    ...[...waits.ready, ...waits.unmet].map((c): WaitingLine => ({ ...nothing, waits: handedOver(c, brokenBy(board, c).length > 0), id: c.id, title: c.title, since: inStageSince(c), agent: handedBy(c.id, log), met: [c.criteria.filter((x) => x.done).length, c.criteria.length] })),
     ...waits.changed.map((c): WaitingLine => ({ ...nothing, waits: 'code', id: c.id, title: c.title })),
     ...waits.milestones.map((m): WaitingLine => ({ ...nothing, waits: 'milestone', id: m.id, title: m.title })),
   ]);

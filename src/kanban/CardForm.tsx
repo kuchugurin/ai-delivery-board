@@ -79,12 +79,12 @@ export function CardForm({ card, fields: known, board, onDone, onCancel }: CardF
   /* Where the card can go WITH WHAT IS IN THE FORM NOW: the same rule as on the server. */
   const stageItems = useMemo(() => {
     if (card === null) return [];
-    const probe = { id: card.id, stage: card.stage, criteria: cleanCriteria(form.criteria), track: form.track, data_class: form.data_class };
+    const probe = { id: card.id, stage: card.stage, criteria: cleanCriteria(form.criteria), track: form.track, data_class: form.data_class, section: form.section, requirements: card.requirements };
     return STAGES.map((s) => {
       const refusal = s.id === card.stage ? null : whyNot(board, probe, s.id, can);
       return { id: s.id, label: refusal ? `${s.title} - ${t('closed', 'закрыто')}` : s.title, isDisabled: refusal !== null, hint: refusal ?? s.hint };
     });
-  }, [board, can, card, form.criteria, form.data_class, form.track]);
+  }, [board, can, card, form.criteria, form.data_class, form.section, form.track]);
 
   const cancel = () => {
     if (dirty && !confirmCancel) {

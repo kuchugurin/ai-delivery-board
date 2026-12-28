@@ -15,6 +15,7 @@ import type { ActivityReport, BoardMeta, BoardPayload, EconomicsReport, GitView,
 import { t } from '../i18n';
 import { ACCEPTED_STAGES, isReturn, milestoneOf } from '../domain/board';
 import type { Board, Card, CardFields, CardPatch, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
+import type { RequirementAct, RequirementTurn } from '../domain/requirements';
 import type { ImportedMilestone, PlannedCard, TimelineChange } from '../domain/timeline';
 import { EVERYTHING } from './abilities';
 import type { Abilities } from './abilities';
@@ -27,7 +28,13 @@ import { useToday } from './today';
 import { EMPTY_FILTER, matchesFilter, readView } from './view';
 import type { KanbanFilter, KanbanView } from './view';
 
-export type KanbanTab = 'board' | 'register' | 'timeline' | 'economics' | 'activity';
+/** A requirement that is about to be changed or dropped. `card`: from the window of this card; `null`: on the tab. */
+export interface Turning {
+  readonly id: string;
+  readonly do: RequirementAct;
+  readonly card: string | null;
+}
+export type KanbanTab = 'board' | 'register' | 'timeline' | 'requirements' | 'economics' | 'activity';
 
 /**
  * The open card window: a new card or one from the board. One at a time. `start` opens it at once on the form or on the
@@ -165,6 +172,10 @@ export interface KanbanContextValue {
    * decides by, where it is not the one on the page.
    */
   readonly changeTimeline: (change: TimelineChange, shown?: number) => Promise<OperationResult & { readonly milestone?: Milestone }>;
+  /** Change the words of a pinned requirement or drop it (requirements.ts). The words the person had before their eyes go along. */
+  readonly turnRequirement: (id: string, turn: RequirementTurn) => Promise<OperationResult>;
+  readonly turning: Turning | null;
+  readonly askTurn: (turning: Turning | null) => void;
   /** Show the timeline, and one of its milestones when it is named. A project without milestones gets its empty timeline, to begin one. */
   readonly openTimeline: (milestone?: string) => void;
   /** The milestone of a project on the scale of all of them; `here`: what to do first when it is this one. `null`: there is no other project to look at. */
@@ -284,6 +295,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const [view, setViewRaw] = useState<KanbanView>(() => readView(stored(VIEW_KEY)));
   const [dialog, setDialog] = useState<KanbanDialog>(null);
   const [returning, setReturning] = useState<Returning | null>(null);
+  const [turning, setTurning] = useState<Turning | null>(null);
   const [shelfView, setShelfView] = useState<KanbanShelfView>(null);
   const [shelfQuery, setShelfQuery] = useState('');
   const [economics, setEconomics] = useState<EconomicsReport | null>(null);
@@ -765,6 +777,10 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         }, undefined, (e) => isStale(e) || isGone(e));
         return { ...r, milestone };
       },
+      // The board refuses it by itself when the words have become others meanwhile.
+      turnRequirement: (id, turn) => write((v) => api.requirement(tenant, v, id, turn), (fresh) => folder && fresh.requirements?.list.some((r) => r.id === id && r.dropped === undefined && r.text === turn.was) === true),
+      turning,
+      askTurn: setTurning,
       openTimeline,
       openTimelineOf,
       askedMilestone,
@@ -799,7 +815,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, onConnect, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, openTimelineOf, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, unseenActivity, view, visibleCards, write, wrote]);
+  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, onConnect, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, openTimelineOf, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, turning, unseenActivity, view, visibleCards, write, wrote]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

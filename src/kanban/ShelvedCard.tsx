@@ -1,7 +1,7 @@
 // A card in the archive or the trash, as it is read: how it got there (why, who and when, by which stages) and what is in it.
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
-import { ACCEPTED_STAGES, acceptedAt, decisionsOf, hasCriteria, stageTitle } from '../domain/board';
+import { ACCEPTED_STAGES, acceptedAt, decisionsOf, hasCriteria, isAccepted, stageTitle } from '../domain/board';
 import type { Board, ShelfId, ShelvedCard as Shelved } from '../domain/board';
 import { formatTokens, totalTokens } from '../domain/economics';
 import { cardsNamedIn } from '../domain/mentions';
@@ -12,6 +12,7 @@ import { dataClassTitle, formatDate, trackTitle } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import { Decisions, FormerCriteria } from './QuestionBlock';
 import { Inline, MissingText, Points, RecordView } from './RecordView';
+import { RequirementsBlock } from './RequirementsBlock';
 import { deciderOf, personName, useStory } from './story';
 import { agentName } from './whoDid';
 import styles from './Kanban.module.css';
@@ -122,6 +123,9 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
           <RecordView text={card.criteria.map((c) => `- [${c.done ? 'x' : ' '}] ${c.text.replace(/\s*\n\s*/g, ' ')}`).join('\n')} />
         </section>
       ) : null}
+
+      {/* Of work that was not accepted there is nothing to say: what it broke never came in. */}
+      {isAccepted(card.stage) ? <RequirementsBlock key={`held-${card.id}`} card={card} board={board} authors={[]} former={false} /> : null}
 
       <HandOverBlock key={`hand-over-${card.id}`} card={card} story={story} />
 

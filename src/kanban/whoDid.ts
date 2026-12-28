@@ -13,7 +13,7 @@ const marked = (c: Criterion): boolean => c.done || c.failed === true;
 /** The agent that did the work gave this mark. Without a name nobody can say so. Another name is said as it is: "claude-reviewer" chose it to be told apart. */
 const itself = (by: string | null | undefined, authors: readonly string[]): boolean => typeof by === 'string' && by !== '' && authors.some((a) => agentTitle(a) === agentTitle(by));
 /** The program that did the work, whatever it calls itself here: for the rules it is not another agent. */
-const sameProgram = (by: string | null | undefined, authors: readonly string[]): boolean => typeof by === 'string' && by !== '' && authors.some((a) => productOf(a) === productOf(by));
+export const sameProgram = (by: string | null | undefined, authors: readonly string[]): boolean => typeof by === 'string' && by !== '' && authors.some((a) => productOf(a) === productOf(by));
 
 /** Those who gave the marks, each of them once and people last. `null`: a card from before this was kept. */
 function checkersOf(card: Pick<Card, 'criteria'>): (string | null)[] | null {

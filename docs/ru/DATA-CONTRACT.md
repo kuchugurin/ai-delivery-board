@@ -89,6 +89,7 @@ API. Документ - договор между доской и проекта
 | `trash` | `ShelvedCard[]` | "не делаем" с причиной; новые первыми |
 | `journal` | `JournalEntry[]` | сдвиги и ответы рукой человека; новые первыми |
 | `timeline` | `{next_milestone, milestones, pauses, cancelled?}`, необязательное | что должно быть готово и к какому дню и когда проект стоит (§13); поля нет до первой точки, паузы или отмены проекта |
+| `requirements` | `{next, list}`, необязательное | что приняли однажды и что должно держаться дальше (§14); поля нет, пока человек не закрепил первый критерий |
 
 ## 4. Карточка
 
@@ -98,7 +99,7 @@ API. Документ - договор между доской и проекта
 | `title` | строка 1-200 | название |
 | `track` | `trivial \| small \| full` | размер задачи: сколько процесса ей нужно. На странице так и называется, а `full` показан как Large; у поля и значения остались прежние имена |
 | `data_class` | `public \| internal \| confidential \| personal` | класс данных |
-| `criteria` | `{text, done, failed?, result?, check_by?, checked_by?, before_return?}[]`, до 50 | критерии приёмки. `done` - проверен и выполнен. `failed: true` - проверен и не выполнен; нет ни того, ни другого - не проверен. `result` - что получилось, одна строка до 300 знаков. `check_by` - `other_agent` или `human` (правило 13). `checked_by` - кто поставил отметку, пишет доска; `null` - человек, пустая строка - агент без имени. `before_return: true` - отметка поставлена до возврата карточки, и с тех пор никто не смотрел; пишет доска (правило 12) |
+| `criteria` | `{text, done, failed?, result?, check_by?, checked_by?, before_return?, test?, pin?}[]`, до 50 | критерии приёмки. `done` - проверен и выполнен. `failed: true` - проверен и не выполнен; нет ни того, ни другого - не проверен. `result` - что получилось, одна строка до 300 знаков. `check_by` - `other_agent` или `human` (правило 13). `checked_by` - кто поставил отметку, пишет доска; `null` - человек, пустая строка - агент без имени. `before_return: true` - отметка поставлена до возврата карточки, и с тех пор никто не смотрел; пишет доска (правило 12). `test` - название проверки, которая дала результат и которую можно запустить ещё раз, до 100 знаков. `pin: true` - человек хочет, чтобы это держалось и в следующих задачах (правило 17) |
 | `docs` | строка | `docs/pdlc/<id>/` |
 | `ok_owner` | строка до 100 | кто принимает работу |
 | `date` | `ГГГГ-ММ-ДД` | дата карточки |
@@ -116,6 +117,7 @@ API. Документ - договор между доской и проекта
 | `planned` | `{from, to}`, необязательное | дни вперёд, которые наметил для неё человек, первый и последний; пишут их только сроки (§13) |
 | `questions` | `Question[]`, до 50, необязательное | что агенты спросили у человека об этой карточке, старые первыми (правило 14) |
 | `former_criteria` | `{text, result?, at, by?}[]`, необязательное | критерии, которые человек изменил или убрал после того, как карточку приняли; старые первыми (правило 6). `at` - когда, `by` - кто, если на доске несколько человек. Пишет только доска |
+| `requirements` | `RequirementAnswer[]`, необязательное | что в этой работе сказали о закреплённых требованиях её раздела (правило 17, §14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, необязательное | чего ждали от задачи, когда карточка впервые вошла в Build. Доска пишет его один раз, прислать его нельзя (§12) |
 | `created_at`, `updated_at` | местное время ISO | |
 | `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release (мог до 0.10.0); `reason` - почему карточку вернули (правило 12); `own_decisions` - что агент решил без человека (правило 15) |
@@ -242,6 +244,15 @@ API. Документ - договор между доской и проекта
 
     Это закрытая дверь, а не замок: агент, который уже начал, узнает о паузе только из следующего `start` или из отказа. В ответах на его правки
     и на сдачу карточки о ней не сказано.
+17. **Принятое держится и дальше.** **Человек** закрепляет критерий (`pin: true`). Когда карточку принимают, он становится требованием её
+    раздела; на уже принятой работе - сразу. Агент, который переводит в Verify другую карточку этого раздела, уже сказал о каждом требовании, держится ли
+    оно, а после возврата говорит заново. Иначе 422 `requirements_unanswered`, и в отказе они названы. Человека об этом не спрашивают.
+
+    Работа, которая ломает требование, в Release не входит: 422 `requirement_broken`. Дальше два пути: вернуть её, или человек меняет либо снимает
+    требование, с причиной. Непроверенное приёмку не держит, но остаётся на виду. Когда работа началась, агент не уносит карточку из раздела, в котором есть
+    требования: 403 `human_only`.
+
+    Без `test` есть только слова того, кто проверял, и доска показывает, что из двух перед вами. Сама она тестов не запускает.
 
 Файл, перенесённый из другой доски, может стоять с нарушением правил 1-2: правила действуют на переходы,
 а не на перенос. Доска покажет "Нет критериев" и превышение лимита, а дальше карточки пойдут уже по правилам.
@@ -303,6 +314,7 @@ API. Документ - договор между доской и проекта
 | `DELETE …/cards/<id>` | | только человек |
 | `PATCH /api/tenants/<проект>/wip` | `{stage: "plan" \| "build", limit}` | только человек |
 | `POST /api/tenants/<проект>/timeline` | `{do, …поля этого действия}` | `{board, meta, git, claims, milestone}`; только человек (§13) |
+| `POST /api/tenants/<проект>/requirements/<R-1>` | `{do: "change" \| "drop", text?, reason, was?, card?}` | `{board, meta, git, claims}`; только человек (§14) |
 | `POST …/cards/<id>/questions` | `{question, options, advice?}` | 201 `{…, card}`; только агенты (правило 14) |
 | `POST …/cards/<id>/questions/<n>/answer` | `{answer}` | `{…, card}`; от агента это цитата |
 | `POST …/cards/<id>/questions/<n>/withdraw` | `{reason}` | `{…, card}`; только агенты |
@@ -333,10 +345,10 @@ API. Документ - договор между доской и проекта
 | 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_list`, `invalid_subscription`, `invalid_day` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
 | 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `other_agent_required` |
-| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found` |
-| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed` |
+| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found`, `requirement_not_found` |
+| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed`, `requirement_changed` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `criteria_unanswered`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `criteria_unanswered`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `requirements_unanswered`, `requirement_broken`, `no_such_requirement`, `text_required`, `nothing_to_change`, `same_requirement`, `too_many_requirements`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_db`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 
@@ -482,6 +494,7 @@ GitHub не ответил, остаётся последнее известно
 - Изменение сроков - это `timeline_` и имя действия: `timeline_add`, `timeline_shift`. Карточки в такой строке нет; `milestone` говорит, о какой точке
   речь, а `fields` - имена того, что прислали. Названий, дат и причин в журнале нет. На карточку, которую так добавили в точку или убрали из неё, сразу следом
   приходится своя строка: `update`, номер в `card`, `fields: ["milestone"]` и та же `milestone`.
+- `requirement_change` и `requirement_drop` называют закреплённое требование в `requirement`; карточки в них нет.
 - Файл - это одна строка, `import`; `fields` говорят, что он принёс: `cards`, `milestones`. На эти карточки и точки своих строк нет.
 - Не записываются запросы, которые до правил не дошли (400, 401, 404, прочие 409, чужой `Host` или `Origin`), и отказы в проекте,
   где доски ещё нет.
@@ -812,3 +825,67 @@ GitHub не ответил, остаётся последнее известно
 - **Не успеваем** - это дата, которая прошла, или та, к которой не успеть и вдвое быстрее. Красного нет, когда приняты все карточки точки и пока проект отменён или стоит на
   паузе без последнего дня.
 - **Чего не знает.** Насколько карточка велика. И тех карточек, которых ещё никто не написал: каждая новая отодвигает день.
+
+## 14. Закреплённые требования
+
+Приёмка говорит, что работа была верной в тот день. Закреплённое требование говорит, что это должно остаться верным: тот, кто позже работает в том же
+разделе, проверяет его заново, и о поломке не узнают от клиента.
+
+### В файле
+
+`requirements` - это `{next, list}`: номер следующего и `Requirement[]`, до 1000, в том порядке, в каком их закрепили. В одном разделе одновременно держится до 30.
+
+| Поле `Requirement` | Тип | Смысл |
+|---|---|---|
+| `id` | `R-1` | не повторяется |
+| `text` | строка до 300 | что должно держаться, как это звучит теперь |
+| `section` | строка | раздел, в котором оно держится. Когда человек переносит принятую карточку в другой раздел, оно идёт следом; 422 `same_requirement` или `too_many_requirements`, если такие слова там уже есть или раздел полон |
+| `card`, `at`, `by?` | | с какой карточкой его приняли, когда и кто закрепил, если на доске несколько человек |
+| `proof` | `{result?, test?, checked_by?, other?}` | чем это было показано на той карточке. От отметки, поставленной до возврата, остаётся только слово того, кто её поставил: тест не называется |
+| `changes` | `{at, reason, was, card?, by?}[]`, необязательное | как человек менял слова, старые первыми; `was` - слова до этого |
+| `dropped` | `{at, reason, card?, by?}`, необязательное | человеку это больше не нужно. Из списка оно не уходит |
+
+`RequirementAnswer` на карточке - `{id, text, state, result?, test?, checked_by?, other?, before_return?}`:
+
+- `state`: `holds` (держится), `broken` (сломано) или `unchecked` (не проверено).
+- `text`: слова требования в день ответа. Если человек их с тех пор изменил, ответ не считается, и требование не проверено.
+- `result`: что получилось, одна строка до 300 знаков; у непроверенного - почему. Спрашивается всегда.
+- `test`: название проверки, которую можно запустить ещё раз.
+- `checked_by`: кто это сказал, пишет доска; `null` - человек.
+- `other: true`: этот агент работу не делал. Доска выясняет это, когда карточку принимают.
+- `before_return: true`: сказано до возврата карточки, и с тех пор не повторено. Считается, что не проверено.
+
+Карточка отвечает за каждое требование своего раздела, которое не снято, кроме тех, что стоят теми же словами среди её собственных критериев. Сломанное идёт за ней и в
+любой другой раздел: переносом карточки приёмку не обойти. Правка передаёт `requirements: [{id, state, result, test?, text?}]`; кого она не назвала, те сохраняют ответы.
+`text` - слова, по которым проверяли: если человек их тем временем изменил, 409 `requirement_changed`. Когда карточку принимают, ответы записываются в последний раз:
+чего никто не сказал - как `unchecked` без `result`, а что было сломано, пока человек не изменил или не снял требование, - как было. Карточка, которую вернули, отвечает
+заново.
+
+### Команда
+
+`POST /api/tenants/<проект>/requirements/<R-1>`. **Только человек**: агент получает 403 `human_only`.
+
+| `do` | Поля | Что делает |
+|---|---|---|
+| `change` | `text`, `reason` | дальше требование звучит иначе. Оно не проверено, пока следующая работа не скажет, что оно держится |
+| `drop` | `reason` | о нём больше никого не спрашивают |
+
+`reason` - одна строка до 200 знаков, иначе 422 `reason_required`. `was`, необязательное, - слова, которые человек видел перед собой: если они уже другие или требование
+сняли, 409 `requirement_changed`. `card`, необязательное, - карточка, из-за которой это понадобилось; если такой нет, 404 `card_not_found`. Неизвестный номер - 404
+`requirement_not_found`. Ещё 422: `text_required`, `nothing_to_change` на те же слова, `same_requirement`, если такие слова в разделе уже есть. Негодное тело - 400
+`invalid_body` или `unknown_field`.
+
+### Где оно сейчас
+
+Страница находит это на принятых карточках, в том числе в архиве; в файле этого нет. Требование **держится** по последней принятой карточке, которая так сказала в
+ответе или в собственном критерии с теми же словами, либо по той, на которой его закрепили. Оно **не проверено в K-019**, если карточка, принятая позже, его не
+проверила, и **изменено, не проверено**, если человек изменил слова, а принятая работа их ещё не проверяла. Работа, которую вернули, забирает свою проверку с собой: если
+это та самая карточка, с которой требование приняли, и никто другой его не показал, **K-012 снова в работе**.
+
+### Что узнаёт агент
+
+- В `start` появляется ещё одна строка в `how_to_work`, когда в проекте есть требования.
+- `get_card` даёт `must_hold`: `[{id, text, shown, answer?}]` - за что карточка отвечает, чем это было показано в последний раз и что о нём сказали здесь. То же приходит с
+  `take_card` и с переносом в Plan или Build. О принятой работе `requirements` говорит, что она ответила.
+- `update_card` принимает `requirements: [{id, state, got, test}]`, где `test` может быть `""`, и `tests: [{n, test}]` для собственных критериев карточки. Для того и
+  другого нужен `rev`, а он меняется и вместе со словами `must_hold`: агент отвечает за те слова, которые прочитал.

@@ -59,6 +59,9 @@ const verbs = (): Record<string, string> => ({
   timeline_cancel_project: t('cancelled the project', 'отмена проекта'),
   timeline_restore_project: t('brought the project back', 'возврат проекта'),
   timeline: t('changed the timeline', 'правка сроков'),
+  requirement_change: t('changed a requirement', 'новые слова требования'),
+  requirement_drop: t('dropped a requirement', 'снятие требования'),
+  requirement: t('changed a requirement', 'правка требования'),
 });
 const place = (p: string) => placeTitle(p as Place);
 
@@ -264,7 +267,7 @@ function Log({ entries, titles, searched, intact }: { readonly entries: readonly
     who: e.actor === 'agent' ? (e.agent?.name ?? t('Agent, unnamed', 'Агент без имени')) : e.person === undefined ? t('A person', 'Человек') : personName(e),
     model: e.agent?.model ?? dash,
     // Nobody but the log and agents calls a milestone by its number.
-    card: e.card ?? (e.milestone ? <span title={titles.get(e.milestone)}>{e.milestone}</span> : dash),
+    card: e.card ?? (e.milestone ? <span title={titles.get(e.milestone)}>{e.milestone}</span> : (e.requirement ?? dash)),
     what: <span title={what(e)}>{what(e)}</span>,
     outcome: e.refused === null ? t('Done', 'Сделано') : <span className={trust.refusedCell}>{t('Refused', 'Отказ')}: {refusalWords(e.refused, [e.action])}</span>,
   }));

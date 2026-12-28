@@ -87,6 +87,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `trash` | `ShelvedCard[]` | not being done, with a reason, newest first |
 | `journal` | `JournalEntry[]` | moves and answers made by a human, newest first |
 | `timeline` | `{next_milestone, milestones, pauses, cancelled?}`, optional | what has to be ready and by what day, and when the project stands still (section 13); absent until the first milestone, pause or cancellation of the project |
+| `requirements` | `{next, list}`, optional | what was accepted once and has to go on holding (section 14); absent until a human pins the first criterion |
 
 ## 4. Card
 
@@ -96,7 +97,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `title` | string 1-200 | title |
 | `track` | `trivial \| small \| full` | task size: how much process the card needs. On the page it is called Task size, and `full` is shown as Large; the field and the value keep their first names |
 | `data_class` | `public \| internal \| confidential \| personal` | data class |
-| `criteria` | `{text, done, failed?, result?, check_by?, checked_by?, before_return?}[]`, up to 50 | acceptance criteria. `done`: checked, and it holds. `failed: true`: checked, and it does not; without either it has not been checked. `result`: what was got, one line up to 300 characters. `check_by`: `other_agent` or `human` (rule 13). `checked_by`: who gave the mark, set by the board; `null` is a human, an empty string an agent without a name. `before_return: true`: the mark was given before the card was sent back, and nobody has looked since; set by the board (rule 12) |
+| `criteria` | `{text, done, failed?, result?, check_by?, checked_by?, before_return?, test?, pin?}[]`, up to 50 | acceptance criteria. `done`: checked, and it holds. `failed: true`: checked, and it does not; without either it has not been checked. `result`: what was got, one line up to 300 characters. `check_by`: `other_agent` or `human` (rule 13). `checked_by`: who gave the mark, set by the board; `null` is a human, an empty string an agent without a name. `before_return: true`: the mark was given before the card was sent back, and nobody has looked since; set by the board (rule 12). `test`: the name of a check that gave the result and can be run again, up to 100 characters. `pin: true`: a human wants it to hold in later work too (rule 17) |
 | `docs` | string | `docs/pdlc/<id>/` |
 | `ok_owner` | string up to 100 | who accepts the work |
 | `date` | `YYYY-MM-DD` | card date |
@@ -114,6 +115,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `planned` | `{from, to}`, optional | the days ahead a human has planned for it, the first and the last one included; only the timeline writes it (section 13) |
 | `questions` | `Question[]`, up to 50, optional | what agents have asked the human about this card, the oldest first (rule 14) |
 | `former_criteria` | `{text, result?, at, by?}[]`, optional | criteria that a human has changed or removed once the card had been accepted, the oldest first (rule 6). `at` is when; `by` is who, on a board of several people. Only the board writes it |
+| `requirements` | `RequirementAnswer[]`, optional | what was said in this work of the pinned requirements of its section (rule 17, section 14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, optional | what the work was expected to take when the card entered Build for the first time. The board writes it once; nobody sends it (section 12) |
 | `created_at`, `updated_at` | local ISO time | |
 | `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by an agent that moved the card to Release, which it could do until 0.10.0; `reason` is why the card was sent back (rule 12); `own_decisions` is what the agent decided without the human (rule 15) |
@@ -238,6 +240,15 @@ The board checks these on every write through the API. "A human" is someone sign
 
     This is a closed door, not a lock: an agent that has begun learns of a pause only from its next `start` or from a refusal. The answers to its
     edits and to handing a card over do not mention it.
+17. **What was accepted goes on holding.** **A human** pins a criterion (`pin: true`). When its card is accepted, it becomes a requirement of the
+    section the card is in; on accepted work it becomes one at once. An agent that moves another card of this section into Verify has said of every
+    requirement whether it still holds, and after a return says it again. Otherwise 422 `requirements_unanswered`, which names them. A human is not asked.
+
+    Work that breaks a requirement does not enter Release: 422 `requirement_broken`. The way on is to send it back, or for a human to change the
+    requirement or drop it, with a reason. What is not checked does not stop the acceptance, but stays visible. Once work has begun, an agent does not take
+    its card out of a section that has requirements: 403 `human_only`.
+
+    Without a `test` there is only the word of whoever checked, and the board shows which of the two it is. It does not run tests itself.
 
 An imported file may break rules 1-2: the rules apply to moves, not to what is already there.
 
@@ -303,6 +314,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `DELETE …/cards/<id>` | | human only |
 | `PATCH /api/tenants/<project>/wip` | `{stage: "plan" \| "build", limit}` | human only |
 | `POST /api/tenants/<project>/timeline` | `{do, …fields of this act}` | `{board, meta, git, claims, milestone}`; human only (section 13) |
+| `POST /api/tenants/<project>/requirements/<R-1>` | `{do: "change" \| "drop", text?, reason, was?, card?}` | `{board, meta, git, claims}`; human only (section 14) |
 | `GET /api/tenants/<project>/journal` | | `{journal}` |
 | `POST /api/tenants/<project>/journal/ack` | `{ids: ["J-1", …]}` | `{journal, acknowledged}` |
 | `GET /api/tenants/<project>/activity` | | `{activity: {entries, total, broken_at, shelved}}`: the last 500 entries, and who last sent each card to the archive or the trash. Entries that only say which cards one act put into a milestone or took out of it are counted apart: up to 500 more |
@@ -328,10 +340,10 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_list`, `invalid_subscription`, `invalid_day` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
 | 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `other_agent_required` |
-| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found` |
-| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed` |
+| 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found`, `requirement_not_found` |
+| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed`, `requirement_changed` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `criteria_unanswered`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `criteria_unanswered`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `requirements_unanswered`, `requirement_broken`, `no_such_requirement`, `text_required`, `nothing_to_change`, `same_requirement`, `too_many_requirements`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_db`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 
@@ -470,6 +482,7 @@ Every write to the board, every refusal at a gate (403, 422) and every attempt o
 - A change of the timeline is `timeline_` and the name of the act: `timeline_add`, `timeline_shift`. There is no card in it; `milestone` says which one it was
   about, and `fields` are the names of what was sent. Titles, dates and reasons are not logged. A card that it puts into a milestone or takes out of one gets a line of
   its own right after it: `update`, the `card`, `fields: ["milestone"]` and the same `milestone`.
+- `requirement_change` and `requirement_drop` name the pinned requirement in `requirement`; there is no card in them.
 - A file is one line, `import`; `fields` say what it has brought: `cards`, `milestones`. These cards and milestones get no lines of their own.
 - Not logged: requests that never reach a gate (400, 401, 404, other 409, a foreign `Host` or `Origin`) and refusals in a project
   that has no board yet.
@@ -775,3 +788,67 @@ The page counts by which day the cards of a milestone will be accepted. It is no
 - **Late** is a date that has passed, or one that even twice the pace would not reach. Nothing is late when all the cards are accepted, and while the project is cancelled or
   stands still in a pause without a last day.
 - **What it does not know.** How big a card is. And the cards nobody has written yet: each of them pushes the day back.
+
+## 14. Pinned requirements
+
+An acceptance says that the work was right on that day. A pinned requirement says that something has to stay right: whoever works in the same section later
+checks it again, and nobody learns from a customer that new work has broken it.
+
+### In the file
+
+`requirements` is `{next, list}`: the number of the next one, and `Requirement[]`, up to 1000, in the order they were pinned. Up to 30 hold at once in one section.
+
+| Field of `Requirement` | Type | Meaning |
+|---|---|---|
+| `id` | `R-1` | never reused |
+| `text` | string up to 300 | what has to hold, as it stands now |
+| `section` | string | the section it holds in. When a human moves the accepted card to another section, it goes along; 422 `same_requirement` or `too_many_requirements` when that section has these words already or is full |
+| `card`, `at`, `by?` | | the card it was accepted with, when, and who pinned it on a board of several people |
+| `proof` | `{result?, test?, checked_by?, other?}` | what had shown it on that card. A mark from before a return leaves only the word of whoever gave it: its test is not named |
+| `changes` | `{at, reason, was, card?, by?}[]`, optional | how a human has changed its words, the oldest first; `was` is the words before |
+| `dropped` | `{at, reason, card?, by?}`, optional | a human does not want it any more. It stays in the list |
+
+`RequirementAnswer`, on a card, is `{id, text, state, result?, test?, checked_by?, other?, before_return?}`:
+
+- `state`: `holds`, `broken` or `unchecked`.
+- `text`: the words of the requirement when it was answered. When a human has changed them since, the answer does not count, and the requirement is not checked.
+- `result`: what was got, one line up to 300 characters; for one that is not checked, why. Always asked for.
+- `test`: the name of a check that can be run again.
+- `checked_by`: who said it, set by the board; `null` is a human.
+- `other: true`: that agent had not done the work itself. The board finds it out when the card is accepted.
+- `before_return: true`: said before the card was sent back, and not since. It counts as not checked.
+
+A card answers for every requirement of its section that is not dropped, except those that are among its own criteria in the same words. One that it has broken goes with
+it into any other section, so moving the card does not get it accepted. An edit sends `requirements: [{id, state, result, test?, text?}]`; those it does not name keep their
+answers. `text` is the words it was checked by: when a human has changed them meanwhile, 409 `requirement_changed`. When the card is accepted, the answers are written
+down for the last time: one that nobody has given as `unchecked` without a `result`, and one that was broken until the human changed or dropped the requirement as it was.
+A card that is sent back answers again.
+
+### The command
+
+`POST /api/tenants/<project>/requirements/<R-1>`. **Only a human**: an agent gets 403 `human_only`.
+
+| `do` | Fields | What it does |
+|---|---|---|
+| `change` | `text`, `reason` | the requirement has other words from now on. It is not checked until later work says that it holds |
+| `drop` | `reason` | nobody is asked about it any more |
+
+`reason` is one line up to 200 characters, otherwise 422 `reason_required`. `was`, optional, is the words the human had before their eyes: if they are others by now,
+or the requirement has been dropped, 409 `requirement_changed`. `card`, optional, is the one that has brought it up; if there is none, 404 `card_not_found`. An unknown number is
+404 `requirement_not_found`. Also 422: `text_required`, `nothing_to_change` for the same words, `same_requirement` when the section has these words already. A bad body is
+400 `invalid_body` or `unknown_field`.
+
+### Where it stands
+
+The page finds it on accepted cards, those in the archive too; it is not in the file. A requirement **holds** by the last accepted card that said so, in its answer or in
+its own criterion with these words, or by the one it was pinned on. It is **not checked in K-019** when a card accepted after that one did not check it, and **changed,
+not checked** when a human has changed the words and no accepted work has checked them. Work that is taken back takes its proof along: when it is the card the requirement
+was accepted with, and no other has shown it, **K-012 is in work again**.
+
+### What agents are told
+
+- `start` has one more line in `how_to_work` when the project has requirements.
+- `get_card` gives `must_hold`: `[{id, text, shown, answer?}]`, what the card has to answer for, what showed it the last time and what has been said of it here. The same comes with
+  `take_card` and with a move into Plan or Build. Of accepted work `requirements` says what it answered.
+- `update_card` takes `requirements: [{id, state, got, test}]`, where `test` may be `""`, and `tests: [{n, test}]` for the card's own criteria. Both need `rev`, and
+  `rev` changes with the words of `must_hold` too: an agent answers for the words it has read.

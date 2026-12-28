@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { CtbButton, CtbErrorState, CtbLoadingState, CtbTabs } from '../design-system';
 import { forecastsOf } from '../domain/outlook';
 import type { Forecast } from '../domain/outlook';
+import { hasRequirements } from '../domain/requirements';
 import { hasTimeline } from '../domain/timeline';
 import { t } from '../i18n';
 import { CardsFileMenu } from './CardsFile';
@@ -14,6 +15,7 @@ import { KanbanEconomics } from './KanbanEconomics';
 import { useKanban } from './KanbanProvider';
 import type { KanbanTab } from './KanbanProvider';
 import { KanbanRegister } from './KanbanRegister';
+import { KanbanRequirements } from './KanbanRequirements';
 import { Notice } from './Notice';
 import { PushDialog } from './PushDialog';
 import { QueueHere } from './queue/QueueHere';
@@ -73,13 +75,14 @@ export function KanbanWorkspace() {
           { id: 'register', label: `${t('List', 'Список')} · ${board.cards.length}` },
           // Whoever sets dates finds it without being told; the others see it where it is used.
           ...((can.write && can.lead) || hasTimeline(board) || tab === 'timeline' ? [{ id: 'timeline', label: `${t('Timeline', 'Сроки')}${late > 0 ? ` · ${late}` : ''}` }] : []),
+          ...(hasRequirements(board) || tab === 'requirements' ? [{ id: 'requirements', label: t('Requirements', 'Требования') }] : []),
           ...(can.costs ? [{ id: 'economics', label: t('Costs', 'Экономика') }] : []),
           { id: 'activity', label: `${t("What's new", 'Что нового')}${unseenActivity > 0 && tab !== 'activity' ? ` · ${unseenActivity}` : ''}` },
         ]}
         selectedKey={tab}
         onSelectionChange={(id) => setTab(id as KanbanTab)}
         end={<ViewBar zoom={zoom} desk={desk} onExcel={setExcel} />}
-        panels={{ board: <KanbanBoard zoom={zoom.value} viewportRef={zoom.viewportRef} />, register: <KanbanRegister />, timeline: desk.across ? <TimelineAcross desk={desk} /> : <KanbanTimeline desk={desk} calm={forecasts} />, economics: <KanbanEconomics />, activity: <KanbanActivity /> }}
+        panels={{ board: <KanbanBoard zoom={zoom.value} viewportRef={zoom.viewportRef} />, register: <KanbanRegister />, timeline: desk.across ? <TimelineAcross desk={desk} /> : <KanbanTimeline desk={desk} calm={forecasts} />, requirements: <KanbanRequirements />, economics: <KanbanEconomics />, activity: <KanbanActivity /> }}
       />
       {queueOpen ? <QueueHere /> : null}
       {shelfView === 'archive' || shelfView === 'trash' ? <ShelfDialog key={`${shelfView}:${shelfQuery}`} shelf={shelfView} /> : null}

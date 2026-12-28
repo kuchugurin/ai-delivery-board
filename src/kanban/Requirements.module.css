@@ -1,0 +1,212 @@
+/* Pinned requirements: the block on the card, the form by the buttons and the tab. */
+@layer components {
+  /* The mark is not a box to tick: only a check gives it. */
+  .row {
+    display: grid;
+    grid-template-columns: var(--space-200) minmax(0, 1fr) auto;
+    column-gap: var(--space-100);
+    align-items: start;
+    font-size: var(--font-size-200);
+  }
+
+  .mark {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-200);
+    block-size: var(--space-200);
+    margin-block-start: var(--space-25);
+    border: var(--border-width-hair) solid var(--semantic-color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--semantic-color-surface);
+  }
+
+  .mark svg {
+    inline-size: 12px;
+    block-size: 12px;
+  }
+
+  .mark[data-state='holds'] {
+    border-color: var(--semantic-color-text-primary);
+    background: var(--semantic-color-text-primary);
+    color: var(--semantic-color-surface);
+  }
+
+  .mark[data-state='broken'] {
+    border-color: var(--semantic-color-status-critical-fg);
+    color: var(--semantic-color-status-critical-fg);
+  }
+
+  .words {
+    overflow-wrap: anywhere;
+  }
+
+  .note {
+    grid-column: 2;
+    padding-inline-start: 0;
+  }
+
+  .note strong,
+  .test {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .links {
+    display: flex;
+    gap: var(--space-200);
+    white-space: nowrap;
+  }
+
+  .link {
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--semantic-color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-semibold);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .link:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .fold {
+    align-self: flex-start;
+    margin-inline-start: var(--space-300);
+    font-size: var(--font-size-200);
+  }
+
+  .fields {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-75);
+    min-inline-size: 0;
+  }
+
+  /* The pin stands at the end of the line of its criterion and does not make it higher. */
+  .pinned {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-100);
+    align-items: start;
+  }
+
+  .pinned > .pin {
+    margin-block: calc(-1 * var(--space-50));
+    border-color: transparent;
+    background: transparent;
+    color: var(--semantic-color-text-muted);
+  }
+
+  .pinned > .pin:hover {
+    background: var(--semantic-color-surface-hover);
+    color: var(--semantic-color-text-primary);
+  }
+
+  .pinned > .pin[aria-pressed='true'] {
+    color: var(--semantic-color-text-primary);
+  }
+
+  .pin[aria-pressed='true'] svg {
+    fill: currentColor;
+  }
+
+  .page {
+    gap: 0;
+    padding-block-end: 0;
+  }
+
+  /* The table and what was changed are read in one go; the form stays under them. */
+  .scroll {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding-block-end: var(--space-300);
+    scrollbar-width: thin;
+    scrollbar-color: var(--semantic-color-border-default) transparent;
+  }
+
+  .table td,
+  .table [role='gridcell'],
+  .table [role='rowheader'] {
+    white-space: normal;
+  }
+
+  /* The heading of a section is a row of its own, as wide as the table. */
+  .table tr[data-kanban-group] > * {
+    background: var(--semantic-color-surface-secondary);
+  }
+
+  .text {
+    color: var(--semantic-color-text-primary);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-25);
+    font-weight: var(--font-weight-regular);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .under {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-100);
+  }
+
+  .now:not([data-state='holds']) {
+    color: var(--semantic-color-status-warning-fg);
+  }
+
+  .turns {
+    max-inline-size: 72rem;
+    margin-block-start: var(--space-300);
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .turnsHead {
+    margin: 0 0 var(--space-75);
+    font-size: var(--font-size-200);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .turns ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-75);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .turns li {
+    overflow-wrap: anywhere;
+  }
+
+  .turns li::first-letter {
+    text-transform: uppercase;
+  }
+
+  .bar {
+    flex: none;
+    margin-inline: calc(-1 * var(--space-300));
+    padding: var(--space-150) var(--space-300);
+    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-default);
+  }
+
+  @media (max-width: 40rem) {
+    .links {
+      grid-row: 3;
+      grid-column: 2;
+      padding-block: var(--space-75);
+    }
+  }
+}

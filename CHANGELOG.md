@@ -17,6 +17,10 @@ again. Boards of an older schema are upgraded when they are read.
   checked. The refusal names the criteria that are missing.
 - **After a return, old checks say that they are old.** What was checked before the rework is marked **before the rework** and does not count until somebody
   checks it again. If your own mark or a mark of another agent is left from that time, the line by the **Accept** button names it.
+- **What you have accepted goes on holding.** ([The guide](docs/wiki/en/human.md#what-was-accepted-goes-on-holding)) When you accept work, press the pin beside a criterion that has to stay true. Every agent that later
+  works in the same section says before the hand-over whether it still holds. Work that breaks it is not accepted: you send it back or, if the business has changed, change the
+  requirement or drop it with a reason. All of them stand on the new tab **Requirements**, with what showed each: a test that can be run again, another agent, or only the word of the agent.
+- **An agent names its test.** A criterion says which test gave the result, if there was one.
 - **You see when the agent has changed the checks themselves.** If it has removed or rewritten lines of earlier tests, or touched CI, linters or the rules for
   agents, the line by the **Accept** button says so and names the files. New tests do not count, and nothing is blocked.
 - **The window of a card opens higher and wider**, and what is in it takes the whole width. A width you have set yourself stays.
@@ -24,7 +28,8 @@ again. Boards of an older schema are upgraded when they are read.
 
 **What you need to do**
 
-- Nothing. An agent that hands a card over by a script of yours gets `criteria_unanswered` if it says nothing about a criterion: let it send a `result`.
+- Nothing. An agent that hands a card over by a script of yours gets `criteria_unanswered` if it says nothing about a criterion: let it send a `result`. Once you have
+  pinned something, it gets `requirements_unanswered` in that section until it sends `requirements`.
 
 ## 0.13.0
 

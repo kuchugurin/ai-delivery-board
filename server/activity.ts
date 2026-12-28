@@ -13,9 +13,11 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import { dirname, join } from 'node:path';
-import { ACTIVITY_FILE, MILESTONE_ID_RE, Refusal, isReturn } from '../src/domain/board.ts';
-import type { Actor, Board, Card, NotAnother, Place } from '../src/domain/board.ts';
+import { ACTIVITY_FILE, MILESTONE_ID_RE, REQUIREMENT_ID_RE, Refusal, isReturn } from '../src/domain/board.ts';
+import type { Actor, Board, Card, NotAnother, Place, RequirementAnswer } from '../src/domain/board.ts';
 import { agentTitle, productOf } from '../src/domain/agents.ts';
+import { REQUIREMENT_ACTS } from '../src/domain/requirements.ts';
+import type { RequirementAct } from '../src/domain/requirements.ts';
 import { TIMELINE_ACTS, isAlong } from '../src/domain/timeline.ts';
 import type { TimelineAct } from '../src/domain/timeline.ts';
 import { t } from '../src/i18n/index.ts';
@@ -33,11 +35,13 @@ export interface ActivityFacts {
   readonly actor: Actor;
   /** What the agent said about itself; `null` for a human. */
   readonly agent: AgentIdentity | null;
-  /** create, update, move, shelve, restore, delete, ask, answer, withdraw, wip, ack, artifacts, commit, push; timeline_add and the other acts of timeline.ts. */
+  /** create, update, move, shelve, restore, delete, ask, answer, withdraw, wip, ack, artifacts, commit, push; timeline_add and the other acts of timeline.ts; requirement_change, requirement_drop. */
   readonly action: string;
   readonly card: string | null;
   /** The milestone it was about. Only in lines of the timeline; one that names a card as well says that the act has put it into a milestone or taken it out. */
   readonly milestone?: string;
+  /** The pinned requirement a human has changed or dropped. */
+  readonly requirement?: string;
   readonly from: string | null;
   readonly to: string | null;
   /** Names of the changed fields, never their values. */
@@ -101,6 +105,12 @@ export function timelineFacts(sent: unknown): { readonly action: string; readonl
   };
 }
 
+/** The same of a pinned requirement. `id` comes from the address. */
+export function requirementFacts(id: string, sent: Readonly<Record<string, unknown>>): { readonly action: string; readonly requirement?: string } {
+  const act = REQUIREMENT_ACTS.find((x: RequirementAct) => x === sent.do);
+  return { action: act === undefined ? 'requirement' : `requirement_${act}`, ...(REQUIREMENT_ID_RE.test(id) ? { requirement: id } : {}) };
+}
+
 /** The same of a file: the names of the lists it has brought. */
 export const importFacts = (sent: Readonly<Record<string, unknown>>): readonly string[] => ['cards', 'milestones'].filter((k) => Array.isArray(sent[k]) && sent[k].length > 0);
 
@@ -133,12 +143,22 @@ const failedBy = (was: Pick<Card, 'criteria'>, is: Pick<Card, 'criteria'>): read
 
 /** Changed by the board itself along with a write, so naming them in the log says nothing about the writer. */
 const NOISE = new Set(['updated_at', 'history', 'stage', 'shelf', 'forecast', 'questions', 'former_criteria']);
+/**
+ * What was said on a card of the pinned requirements, without what the board writes by itself: when the card is sent back, the answers become old ones, and
+ * when it is accepted, what nobody has answered is written down too.
+ */
+const answersOf = (card: Card, was: Card): Partial<RequirementAnswer>[] =>
+  [...(card.requirements ?? [])].sort((a, b) => (`${a.id} ${a.text}` < `${b.id} ${b.text}` ? -1 : 1)).filter((a) => a.result !== undefined).map(({ before_return, other: _other, ...a }) => (before_return && was.requirements?.some((x) => x.id === a.id && x.before_return) ? { ...a, before_return } : a));
 /** What the writer has changed on the card, by the names of the fields. */
 export function writtenIn(was: Card, is: Card): string[] {
   // That a mark has become old is said by the board: whoever sent the card back has not written the criteria. That it is old no more is the word of the writer.
   const criteria = is.criteria.map(({ before_return, ...c }, i) => (before_return && was.criteria[i]?.before_return ? { ...c, before_return } : c));
   const now: Card = { ...is, criteria };
-  return [...Object.keys({ ...was, ...now }).filter((k) => !NOISE.has(k) && JSON.stringify(now[k as keyof Card]) !== JSON.stringify(was[k as keyof Card])), ...failedBy(was, is)];
+  const answered = JSON.stringify(answersOf(was, was)) !== JSON.stringify(answersOf(is, was));
+  return [
+    ...Object.keys({ ...was, ...now }).filter((k) => !NOISE.has(k) && (k === 'requirements' ? answered : JSON.stringify(now[k as keyof Card]) !== JSON.stringify(was[k as keyof Card]))),
+    ...failedBy(was, is),
+  ];
 }
 
 /** Where a card belongs and whom it concerns. Whoever writes only these has put it in order and has not worked on it. */

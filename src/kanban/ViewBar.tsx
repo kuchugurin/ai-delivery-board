@@ -64,7 +64,7 @@ export function ViewBar({ zoom, desk, onExcel }: { readonly zoom: Zoom; readonly
         labelHidden
         type="search"
         className={styles.viewSearch}
-        placeholder={isAcross ? t('Find a project', 'Найти проект') : board !== null && hasTimeline(board) ? t('Find a card or a milestone', 'Найти карточку или точку') : t('Find a card', 'Найти карточку')}
+        placeholder={isAcross ? t('Find a project', 'Найти проект') : tab === 'requirements' ? t('Find a requirement', 'Найти требование') : board !== null && hasTimeline(board) ? t('Find a card or a milestone', 'Найти карточку или точку') : t('Find a card', 'Найти карточку')}
         value={isAcross ? desk.finding : filter.query}
         onChange={(query) => (isAcross ? desk.find(query) : setFilter({ ...filter, query }))}
       />

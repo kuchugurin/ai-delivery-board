@@ -197,7 +197,7 @@ function CardPane({ card, decided, next, onDecided, onAnsweredInside }: QueuePan
         )
       }
     >
-      <CardView card={card} board={board} meta={meta} git={git} story={story} trashing={false} onTrashClose={() => undefined} news={refused?.news ?? false} onAnswer={onAnswer} onAnswered={onAnsweredInside} />
+      <CardView apart card={card} board={board} meta={meta} git={git} story={story} trashing={false} onTrashClose={() => undefined} news={refused?.news ?? false} onAnswer={onAnswer} onAnswered={onAnsweredInside} />
     </Frame>
   );
 }

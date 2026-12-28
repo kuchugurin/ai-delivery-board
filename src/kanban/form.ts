@@ -46,11 +46,11 @@ const estimateText = (tokens: number | null | undefined) => (tokens ? String(tok
 export const emptyRow = (): Criterion => ({ text: '', done: false });
 
 /** A row as it is sent: every key is there, so that what was emptied in the form is emptied on the card. Saving a title is not a new check of old marks. */
-const sentRow = (c: Criterion) => ({ text: c.text, done: c.done, failed: c.failed === true && !c.done, result: c.result ?? '', check_by: c.check_by ?? null, ...(c.before_return ? { before_return: true } : {}) });
+const sentRow = (c: Criterion) => ({ text: c.text, done: c.done, failed: c.failed === true && !c.done, result: c.result ?? '', check_by: c.check_by ?? null, test: c.test ?? '', ...(c.before_return ? { before_return: true } : {}), ...(c.pin ? { pin: true } : {}) });
 
 /** A new mark in the form. The words that came with the last mark go; the ones typed just now stay. */
 export function marked(row: Criterion, saved: Criterion | undefined, mark: 'done' | 'failed' | null): Criterion {
-  const { failed: _failed, result, ...rest } = row;
+  const { failed: _failed, result, test: _test, ...rest } = row;
   return { ...rest, done: mark === 'done', ...(mark === 'failed' ? { failed: true as const } : {}), ...(result === undefined || result === saved?.result ? {} : { result }) };
 }
 
@@ -160,6 +160,9 @@ function criteriaNews(was: readonly Criterion[], is: readonly Criterion[]): stri
   return n.length === 1 ? t(`Criterion ${n[0]}`, `Критерий ${n[0]}`) : t(`Criteria ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`, `Критерии ${n.slice(0, -1).join(', ')} и ${n.at(-1)}`);
 }
 
+/** What is said on a card of the pinned requirements. That an answer has become an old one is told by the stage. */
+const saidThere = (card: Card): string => JSON.stringify((card.requirements ?? []).map(({ before_return: _old, ...a }) => a));
+
 /** What a card says now and did not say in `was`, by the names of its fields. What the board writes by itself, such as the time of the last change, is no news. */
 export function newsOf(before: Card, now: Card): string[] {
   const [was, is] = [before, now].map((card) => ({ ...card, criteria: card.criteria.map(({ before_return: _old, ...c }) => c) })) as [Card, Card];
@@ -167,6 +170,7 @@ export function newsOf(before: Card, now: Card): string[] {
   // Away and back again: the stage is the one it was, and yet the work was handed over once more.
   if (!keys.includes('stage') && is.history.length !== was.history.length) keys.push('stage');
   const names = keys.map((key) => (key === 'criteria' ? criteriaNews(was.criteria, is.criteria) : fieldName(key)));
+  if (saidThere(was) !== saidThere(is)) names.push(t('What was accepted before', 'Принятое раньше'));
   return JSON.stringify(was.questions ?? []) === JSON.stringify(is.questions ?? []) ? names : [...names, t('Question of an agent', 'Вопрос агента')];
 }
 

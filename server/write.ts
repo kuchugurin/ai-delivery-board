@@ -44,6 +44,8 @@ export interface Write {
   readonly card?: string;
   /** For a write that is about no card: the milestone, and the names of what was sent (timelineFacts in activity.ts). */
   readonly milestone?: string;
+  /** For a write about a pinned requirement (requirementFacts in activity.ts). */
+  readonly requirement?: string;
   readonly fields?: readonly string[];
   readonly base: unknown;
 }
@@ -112,7 +114,7 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     actor: who.actor,
     onHandOver: (said) => (report = said),
     name,
-    notAnother: () => (known === null ? 'unknown' : notAnotherThan(tracesOf(dir, known), name)),
+    notAnother: (other) => (known === null ? 'unknown' : notAnotherThan(tracesOf(dir, known), other ?? name)),
     forecast: (board, card) => forecastNow(who, board, card),
   };
   let before: { card: Card; place: string } | null = null;
@@ -138,7 +140,7 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     if (was && !is && w.card) who.store.forget(who.tenant, w.card);
     const fields = w.fields ?? (was && is ? writtenIn(was.card, is.card) : []);
     const milestone = w.action === 'timeline_add' ? (done.result as Milestone).id : w.milestone;
-    const about = { ...(milestone ? { milestone } : {}), board_version: done.board.version };
+    const about = { ...(milestone ? { milestone } : {}), ...(w.requirement ? { requirement: w.requirement } : {}), board_version: done.board.version };
     log(
       who,
       { action: w.action, card: created ?? null, from: was?.place ?? null, to: is?.place ?? null, fields, ...about },
@@ -150,7 +152,7 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     (kept as { rollback: () => void } | null)?.rollback();
     // Rules that said no are worth knowing about: an agent that keeps knocking on a human's door shows up here.
     if (e instanceof Refusal && (e.status === 403 || e.status === 422 || e.code === 'card_taken')) {
-      log(who, { action: w.action, card: w.card && CARD_ID.test(w.card) ? w.card : null, ...(w.milestone ? { milestone: w.milestone } : {}), refused: e.code });
+      log(who, { action: w.action, card: w.card && CARD_ID.test(w.card) ? w.card : null, ...(w.milestone ? { milestone: w.milestone } : {}), ...(w.requirement ? { requirement: w.requirement } : {}), refused: e.code });
     }
     throw e;
   }
