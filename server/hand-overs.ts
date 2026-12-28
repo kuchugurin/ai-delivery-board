@@ -24,6 +24,17 @@ export interface HandOver extends Report {
   readonly outcome_at: string | null;
   /** The reason of a return, or the words an agent quoted to accept, which it could do until 0.10.0. */
   readonly outcome_note: string | null;
+  /** Who accepted it or sent it back, on a board that several people work on. Absent where one person works, and where nobody knows. */
+  readonly decided_by?: Decider;
+  /** Who handed it over by themselves or by their agent, on such a board: an agent hears its person and nobody else. */
+  readonly handed_by?: Omit<Decider, 'agent'>;
+}
+
+/** `agent`: it was an agent of this person, as when one that checks sends the work back. */
+export interface Decider {
+  readonly person: string | null;
+  readonly yours: boolean;
+  readonly agent: string | null;
 }
 
 export interface HandedOver extends Partial<Report> {

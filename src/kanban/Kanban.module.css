@@ -1058,6 +1058,11 @@
     inline-size: 8rem;
   }
 
+  /* The stage and how long the card has been in it stand in one line. */
+  .sheetFirst {
+    inline-size: 35%;
+  }
+
   /* A narrow window puts the second fact of a row under the first. The cells are laid over each other by a hairline: borders
      collapse only in a table. */
   @container kanban-card (max-width: 32rem) {
@@ -1148,12 +1153,6 @@
     text-transform: uppercase;
   }
 
-  .criteriaHeadMain {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-75);
-  }
-
   .criteriaCount {
     color: var(--semantic-color-text-primary);
     font-size: var(--font-size-200);
@@ -1178,32 +1177,246 @@
     background: var(--semantic-color-surface-secondary);
   }
 
-  /* The decision about a card in Verify: one line of what keeps it, and the two answers. */
+  /* The decision about a card, at the bottom of its window: a line for each thing that keeps it, who did the work, and the two answers. It grows
+     upwards, and the answers stay where they are. As wide as the text above it. */
   .decision {
     display: flex;
     flex-direction: column;
     gap: var(--space-100);
-    padding: var(--space-150) var(--space-200);
-    border: var(--border-width-hair) solid var(--semantic-color-border-default);
-    border-radius: var(--radius-md);
-    background: var(--semantic-color-surface-secondary);
+    max-inline-size: 46rem;
     font-size: var(--font-size-200);
+    container: kanban-decision / inline-size;
+  }
+
+  .decisionRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-100) var(--space-200);
+  }
+
+  .decisionWords {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-25);
+    min-inline-size: 0;
+  }
+
+  .decisionButtons {
+    display: flex;
+    flex: none;
+    gap: var(--space-100);
   }
 
   .decisionSaid,
-  .decisionWhy {
+  .decisionWho {
     margin: 0;
     overflow-wrap: anywhere;
   }
 
   .decisionSaid strong {
-    color: var(--semantic-color-status-critical-fg);
     font-weight: var(--font-weight-semibold);
   }
 
-  .decisionWhy {
+  /* A criterion may be as long as a paragraph. It stands in full above, and here only says which one it is. */
+  .decisionSaid[data-unmet] {
+    display: flex;
+    align-items: last baseline;
+    gap: var(--space-100);
+  }
+
+  .decisionSaid[data-unmet] > :first-child {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .decisionSaid[data-unmet] > .factNote {
+    flex: none;
+  }
+
+  .decisionSaid[data-trouble] strong {
+    color: var(--semantic-color-status-critical-fg);
+  }
+
+  .decisionWho {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-200);
+  }
+
+  .decisionSaid + .decisionWho {
     color: var(--semantic-color-text-secondary);
-    font-size: var(--font-size-100);
+  }
+
+  /* No higher than the line it stands in, and under it its words line up with the text. */
+  .decisionWho > button {
+    margin-block: calc(-1 * var(--space-50));
+    margin-inline-start: calc(-1 * var(--space-100));
+  }
+
+  /* On a phone the answers are for the thumb. */
+  @container kanban-decision (max-width: 28rem) {
+    .decisionRow {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .decisionRow > .decisionButtons > [data-size] {
+      flex: 1 1 0;
+      block-size: 2.75rem;
+    }
+
+    .decisionRow .decisionWho > [data-size] {
+      block-size: 2.25rem;
+      margin-block: 0;
+    }
+  }
+
+  /* How to check the work: the steps, and beside them the button that opens the page. Where to look is told in the line of the heading and goes on under it. */
+  .viewSection > .howHead {
+    display: block;
+  }
+
+  .howBody {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-100) var(--space-200);
+  }
+
+  .howSteps {
+    display: flex;
+    flex: 1 1 18rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-50);
+    min-inline-size: 0;
+  }
+
+  /* A link that looks like a button: it opens a page and changes nothing. */
+  .openPage {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-75);
+    box-sizing: border-box;
+    block-size: var(--size-control-sm);
+    padding: 0 var(--space-150);
+    border: var(--border-width-hair) solid var(--semantic-color-action-neutral-border);
+    border-radius: var(--component-button-radius);
+    background: var(--semantic-color-action-neutral-bg);
+    color: var(--semantic-color-action-neutral-text);
+    font: inherit;
+    font-size: var(--font-size-200);
+    font-weight: var(--component-button-font-weight);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .openPage:hover {
+    border-color: var(--semantic-color-border-strong);
+    background: var(--semantic-color-action-neutral-bg-hover);
+  }
+
+  .openPage:focus-visible,
+  .unfold:focus-visible,
+  .foldButton:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  /* "5 more": its words line up with the text above them. */
+  .more {
+    margin-inline-start: calc(-1 * var(--space-100));
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .viewSection > .headRow {
+    justify-content: space-between;
+  }
+
+  .headRow > .more {
+    margin-inline: 0 calc(-1 * var(--space-100));
+    margin-block: calc(-1 * var(--space-75));
+  }
+
+  /* The card has just been sent back: the words for the chat stand out, because without them nothing goes on. */
+  .returned {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-100);
+    padding: var(--space-150) var(--space-200);
+    border: var(--border-width-hair) solid var(--semantic-color-status-warning-border);
+    border-radius: var(--radius-md);
+    background: var(--semantic-color-surface-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .returnedWords {
+    align-self: stretch;
+    margin: 0;
+    padding: var(--space-100) var(--space-150);
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-sm);
+    background: var(--semantic-color-surface);
+    line-height: var(--font-line-height-normal);
+    overflow-wrap: anywhere;
+  }
+
+  /* A cell that opens more under the table: all of it is the button. */
+  .unfold {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-100);
+    box-sizing: border-box;
+    inline-size: calc(100% + 2 * var(--space-75));
+    margin: calc(-1 * var(--space-75));
+    padding: var(--space-75);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .unfold:hover {
+    background: var(--semantic-color-surface-hover);
+  }
+
+  .unfold svg {
+    flex: none;
+    color: var(--semantic-color-text-secondary);
+  }
+
+  .foldHead {
+    margin: 0;
+    font-size: var(--font-size-200);
+  }
+
+  .foldButton {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-50);
+    margin-inline-start: calc(-1 * var(--space-50));
+    padding: var(--space-50);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--semantic-color-text-primary);
+    font: inherit;
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+  }
+
+  .foldButton:hover {
+    background: var(--semantic-color-surface-hover);
   }
 
   .questionHead {
@@ -1241,34 +1454,6 @@
     padding-inline-start: var(--space-300);
     color: var(--semantic-color-text-secondary);
     font-size: var(--font-size-100);
-    overflow-wrap: anywhere;
-  }
-
-  /* Who checks the criteria, and what to say to another agent. */
-  .checker {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-50) var(--space-100);
-    padding-block-start: var(--space-100);
-    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-subtle);
-    font-size: var(--font-size-200);
-  }
-
-  .checkerAsk {
-    flex-basis: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-75);
-    margin: 0;
-    color: var(--semantic-color-text-secondary);
-    font-size: var(--font-size-200);
-  }
-
-  .checkerWords {
-    margin: 0;
-    color: var(--semantic-color-text-primary);
     overflow-wrap: anywhere;
   }
 

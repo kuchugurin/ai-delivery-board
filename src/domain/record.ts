@@ -1,7 +1,7 @@
 // The task record: sections instead of a wall of text. An agent writes it in the file and a person reads it in the card
 // panel, so the panel understands exactly what records are written with, and nothing more:
 //   - a paragraph that starts with `**What it is.**` is a section heading with the text under it; `**How to check** · where`
-//     is a heading as a whole, "where" included;
+//     is a heading as a whole, "where" included; `## How to check` is one too, because many agents write so;
 //   - `1. do this` and the lines under it with an arrow `→ what you will see` are a scenario step;
 //   - `- [x]` / `- [ ]` and `[x]` / `[ ]` at the start of a line are a checklist mark; `- ` is a list item;
 //   - `**bold**` and `` `code` `` inside a line;
@@ -26,8 +26,11 @@ export interface RecordStep {
 }
 
 export type RecordBlock =
-  /** A section heading; `where` is what follows "·": where to check, set in normal case. */
-  | { readonly kind: 'heading'; readonly text: string; readonly where?: string }
+  /**
+   * A section heading; `where` is what follows "·": where to check, set in normal case. `level`: how many "#" it was written with; without it, in bold, and then
+   * `sign` is what it ends with: a full stop is that of a section, a colon may be that of a note.
+   */
+  | { readonly kind: 'heading'; readonly text: string; readonly where?: string; readonly level?: number; readonly sign?: '.' | ':' }
   | { readonly kind: 'paragraph'; readonly text: string }
   | { readonly kind: 'steps'; readonly start: number; readonly items: readonly RecordStep[] }
   | { readonly kind: 'list'; readonly items: readonly string[] }
@@ -39,6 +42,8 @@ const STEP = /^(\d+)\.\s+(.*)$/;
 const CHECK = /^(?:-\s+)?\[( |x|X)\]\s+(.*)$/;
 const BULLET = /^-\s+(.*)$/;
 const LEAD = /^\*\*([^*]+?)\*\*\s*(.*)$/;
+/** Not indented: under a step the same sign begins a comment of a command. */
+const TITLE = /^(#{1,6})\s+(\S.*)$/;
 const ARROW = /^→\s*/;
 const FENCE = /^```[\w-]*\s*$/;
 
@@ -46,11 +51,20 @@ const FENCE = /^```[\w-]*\s*$/;
 function leadOf(text: string): RecordBlock[] {
   const m = LEAD.exec(text);
   if (!m) return [{ kind: 'paragraph', text }];
-  const head = m[1].trim().replace(/[.:]$/, '');
+  const said = m[1].trim();
   const rest = m[2].trim();
-  if (rest === '') return [{ kind: 'heading', text: head }];
-  if (rest.startsWith('·')) return [{ kind: 'heading', text: head, where: rest.replace(/^·\s*/, '') }];
-  return [{ kind: 'heading', text: head }, { kind: 'paragraph', text: rest.replace(/^(?:[:\u2014]|-(?=\s))\s*/, '') }];
+  const sign = said.endsWith(':') || rest.startsWith(':') ? ':' : said.endsWith('.') ? '.' : undefined;
+  const head: RecordBlock = { kind: 'heading', text: said.replace(/[.:]$/, ''), ...(sign === undefined ? {} : { sign }) };
+  if (rest === '') return [head];
+  if (rest.startsWith('·')) return [{ ...head, where: rest.replace(/^·\s*/, '') }];
+  const under = rest.replace(/^(?:[:\u2014]|-(?=\s))\s*/, '');
+  return under === '' ? [head] : [head, { kind: 'paragraph', text: under }];
+}
+
+/** A line that is a heading as a whole: "## How to check · where". */
+function titleOf(signs: string, line: string): RecordBlock {
+  const [text = '', ...where] = line.replace(/\*\*|\s#+$/g, '').split(/\s·\s/);
+  return { kind: 'heading', text: text.trim().replace(/[.:]$/, ''), ...(where.length > 0 ? { where: where.join(' · ').trim() } : {}), level: signs.length };
 }
 
 /** The last item of the block, continued by an indented line. */
@@ -95,9 +109,17 @@ export function recordBlocks(text: string): RecordBlock[] {
       flush();
       continue;
     }
+    const title = TITLE.exec(raw.trimEnd());
+    if (title) {
+      flush();
+      out.push(titleOf(title[1], title[2]));
+      continue;
+    }
     const open = para.length === 0 ? last() : undefined;
-    // An indented line continues the step or item above it: with an arrow it is "what you will see", without one, more text.
-    if (/^\s/.test(raw) && open && (open.kind === 'steps' || open.kind === 'list' || open.kind === 'checks')) {
+    // An indented line continues the step or item above it: with an arrow it is "what you will see", without one, more text. An arrow under a step belongs
+    // to it without the indent too: one agent in ten writes it so.
+    const indented = /^\s/.test(raw);
+    if (open && ((indented && (open.kind === 'list' || open.kind === 'checks')) || (open.kind === 'steps' && (indented || ARROW.test(line))))) {
       out[out.length - 1] = continued(open, line);
       continue;
     }
@@ -134,6 +156,9 @@ export function recordBlocks(text: string): RecordBlock[] {
  * text. Punctuation at the end of the phrase is not part of the address.
  */
 const WEB_ADDRESS = /https?:\/\/[^\s<>"'`]+/;
+/** The same written as `[words](address)`. The address stays in sight, and the words before it, unless they are an address themselves. */
+const NAMED_ADDRESS = /\[([^\][\n]+)\]\((https?:\/\/[^\s<>"'`()]+)\)/g;
+const withoutNames = (text: string): string => text.replace(NAMED_ADDRESS, (_, words: string, address: string) => (WEB_ADDRESS.test(words) ? address : `${words} ${address}`));
 const PUNCTUATION = '.,;:!?)';
 /** Counted from the end: a pattern anchored there tries every bracket of a long row anew. */
 function withoutPunctuation(address: string): string {
@@ -193,7 +218,7 @@ function withLinks(part: string): RecordInline[] {
     else out.push({ kind: 'text', text: t });
   };
   // split with a capture group: addresses sit at odd places, the text between them at even ones.
-  part.split(new RegExp(`(${WEB_ADDRESS.source})`)).forEach((piece, i) => {
+  withoutNames(part).split(new RegExp(`(${WEB_ADDRESS.source})`)).forEach((piece, i) => {
     if (piece === '') return;
     if (i % 2 === 0) {
       withTasks(piece, text, out);
@@ -221,8 +246,100 @@ export function recordInline(text: string): RecordInline[] {
     });
 }
 
-/** Section headings that say where to check the work, in both languages a record may be written in. */
-const CHECK_HEADINGS = ['How to check', 'Как проверить'] as const;
+type Heading = Extract<RecordBlock, { kind: 'heading' }>;
+/** The section headings that say where to check the work, in both languages a record may be written in. */
+const CHECK_NAME = /^(?:how to check(?! out\b)|как проверить)(?![\p{L}\p{N}])/iu;
+const isCheckHeading = (block: RecordBlock): block is Heading => block.kind === 'heading' && CHECK_NAME.test(block.text);
+/** What such a heading says besides its name, however it is joined to it: a page, a place, the person to sign in as. */
+export function whereOf(heading: Heading): string {
+  const tail = heading.text.replace(CHECK_NAME, '').trim();
+  const words = /^\([^()]*\)$/.test(tail) ? tail.slice(1, -1) : tail.replace(/^[:.,\u2013\u2014-]\s*/, '');
+  return [words.trim(), heading.where ?? ''].filter((x) => x !== '').join(' · ');
+}
+
+export interface CheckPart {
+  readonly how: readonly RecordBlock[];
+  readonly rest: readonly RecordBlock[];
+}
+/** A line in bold is a smaller heading than any with "#". */
+const levelOf = (h: Heading): number => h.level ?? 7;
+/** `**What is done.**` or `**How to check** · where`: written as a section and nothing else. */
+const isSection = (h: Heading): boolean => h.sign === '.' || (h.level === undefined && h.where !== undefined);
+/**
+ * The record in two parts: how to check the work, which is read first when it waits for acceptance, and all the rest. A section goes on to the next
+ * heading that is not smaller than its own, or to the message of the commit: that one stands at the end of a record without a heading of its own.
+ * `**On a phone:**` with numbered steps under it goes on with the steps above, unless the section has a colon too. `**What is done.**` begins a section also
+ * after `## How to check`, unless that one is divided so from its first line on.
+ */
+export function checkPartOf(record: string | null): CheckPart {
+  const how: RecordBlock[] = [];
+  const rest: RecordBlock[] = [];
+  const message = commitMessageOf(record);
+  /** The heading of the section; `null`: outside of it. */
+  let section: Heading | null = null;
+  let divided = false;
+  const blocks = record ? recordBlocks(record) : [];
+  for (const [i, block] of blocks.entries()) {
+    if (block.kind === 'heading') {
+      if (section !== null && how[how.length - 1] === section && isSection(block)) divided = true;
+      const more = block.sign === ':' && section?.sign !== ':' && blocks[i + 1]?.kind === 'steps';
+      const ends = section === null || (levelOf(block) <= levelOf(section) && !more) || (isSection(block) && !divided);
+      if (ends) [section, divided] = [isCheckHeading(block) ? block : null, false];
+    } else if (block.kind === 'code' && block.text.trim() === message) section = null;
+    (section === null ? rest : how).push(block);
+  }
+  return { how, rest };
+}
+
+/** Where to look, when it is said in words. An address alone is what the button is for. */
+export const hasWords = (where: string): boolean => recordInline(where).some((part) => part.kind !== 'link' && /[\p{L}\p{N}]/u.test(part.text));
+/**
+ * The section says what to do. An address alone, or a heading and nothing under it, does not; and a few words do not when the numbered steps stand somewhere
+ * else in the record: then they are looked for there.
+ */
+export const saysHow = ({ how, rest }: CheckPart): boolean =>
+  how.some((b) => b.kind === 'steps' || b.kind === 'list' || b.kind === 'checks') || (how.some((b) => b.kind !== 'heading' || hasWords(whereOf(b))) && !rest.some((b) => b.kind === 'steps'));
+
+/** Lines that a text takes in the card window next to a button. An estimate: the browser counts better, and only after it has drawn them. */
+const linesOf = (text: string): number => Math.max(1, Math.ceil(text.length / 75));
+/** The same for every step, item or paragraph of a block. */
+function linesIn(block: RecordBlock): number[] {
+  switch (block.kind) {
+    case 'steps':
+      return block.items.map((x) => [x.act, ...x.see].reduce((n, text) => n + linesOf(text), 0));
+    case 'list':
+      return block.items.map(linesOf);
+    case 'checks':
+      return block.items.map((x) => linesOf(x.text));
+    case 'code':
+      return [block.text.split('\n').length];
+    default:
+      return [linesOf(block.text)];
+  }
+}
+
+/**
+ * The beginning of a long section, about `most` lines of it, cut between two steps. `left`: how many steps or paragraphs are not shown. A couple of
+ * lines more are shown as well: they take no more room than the button that would hide them.
+ */
+export function beginningOf(blocks: readonly RecordBlock[], most: number): { readonly shown: RecordBlock[]; readonly left: number } {
+  const rows = blocks.flatMap((block, of) => linesIn(block).map((lines) => ({ of, lines, heading: block.kind === 'heading' })));
+  if (rows.reduce((sum, r) => sum + r.lines, 0) <= most + 2) return { shown: [...blocks], left: 0 };
+  let used = 0;
+  let steps = 0;
+  let cut = 0;
+  for (const [i, r] of rows.entries()) {
+    used += r.lines;
+    if (steps > 0 && used > most) break;
+    // A heading is shown only with something under it.
+    if (r.heading) continue;
+    steps += 1;
+    cut = i + 1;
+  }
+  const taken = (of: number) => rows.slice(0, cut).filter((r) => r.of === of).length;
+  const shown = blocks.flatMap((block, i): RecordBlock[] => (taken(i) === 0 ? [] : 'items' in block ? [{ ...block, items: block.items.slice(0, taken(i)) } as RecordBlock] : [block]));
+  return { shown, left: rows.slice(cut).filter((r) => !r.heading).length };
+}
 
 /**
  * Every address where the change can be seen, for the card on the board. In order, without repeats: the "where" of each
@@ -235,9 +352,7 @@ export function checkAddressesOf(card: { readonly record: string | null; readonl
     if (!text) return;
     for (const part of recordInline(text)) if (part.kind === 'link' && !found.includes(part.text)) found.push(part.text);
   };
-  for (const block of card.record ? recordBlocks(card.record) : []) {
-    if (block.kind === 'heading' && block.where && CHECK_HEADINGS.some((h) => block.text.startsWith(h))) add(block.where);
-  }
+  for (const block of card.record ? recordBlocks(card.record) : []) if (isCheckHeading(block)) add(whereOf(block));
   add(card.next);
   add(card.state);
   return found;

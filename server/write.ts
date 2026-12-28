@@ -5,7 +5,7 @@ import { ACCEPTED_STAGES, Refusal, findCard, isHandOver, isReturn, localIso, own
 import type { Actor, Board, Card, Gate, Milestone, Place, Report, SavedForecast, StageId } from '../src/domain/board.ts';
 import { t } from '../src/i18n/index.ts';
 import { forecastToSave } from '../src/domain/economics.ts';
-import { appendActivity, assertLogWritable, notAnotherAgent, retied, tiesOf } from './activity.ts';
+import { appendActivity, assertLogWritable, failedBy, notAnotherThan, retied, tiesOf, tracesOf } from './activity.ts';
 import type { ActivityFacts, AgentIdentity } from './activity.ts';
 import { cleanTakeOver } from './claims.ts';
 import type { Claimant, Claims } from './claims.ts';
@@ -114,7 +114,7 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     actor: who.actor,
     onHandOver: (said) => (report = said),
     name,
-    notAnother: () => (known === null ? 'unknown' : notAnotherAgent(dir, known, name)),
+    notAnother: () => (known === null ? 'unknown' : notAnotherThan(tracesOf(dir, known), name)),
     forecast: (board, card) => forecastNow(who, board, card),
   };
   let before: { card: Card; place: string } | null = null;
@@ -138,7 +138,7 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     const created = w.action === 'create' ? (done.result as Card).id : w.card;
     const is = placeOf(done.board, created);
     if (was && !is && w.card) who.store.forget(who.tenant, w.card);
-    const fields = w.fields ?? (was && is ? Object.keys({ ...was.card, ...is.card }).filter((k) => !NOISE.has(k) && JSON.stringify(is.card[k as keyof Card]) !== JSON.stringify(was.card[k as keyof Card])) : []);
+    const fields = w.fields ?? (was && is ? Object.keys({ ...was.card, ...is.card }).filter((k) => !NOISE.has(k) && JSON.stringify(is.card[k as keyof Card]) !== JSON.stringify(was.card[k as keyof Card])).concat(failedBy(was.card, is.card)) : []);
     const milestone = w.action === 'timeline_add' ? (done.result as Milestone).id : w.milestone;
     const about = { ...(milestone ? { milestone } : {}), board_version: done.board.version };
     log(

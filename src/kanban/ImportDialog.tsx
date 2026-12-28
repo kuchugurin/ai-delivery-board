@@ -90,7 +90,7 @@ export function ImportDialog() {
       footer={
         read ? (
           <>
-            <CtbButton variant="primary" isDisabled={n === 0 || saving} isLoading={saving} onPress={() => void bring()} data-kanban-import="">
+            <CtbButton variant="primary" isDisabled={n === 0} isPending={saving} onPress={() => void bring()} data-kanban-import="">
               {n === 0 ? t('Nothing is ticked', 'Ничего не отмечено') : t(`Import ${bringWord(n)}`, `Загрузить ${bringWord(n)}`)}
             </CtbButton>
             <CtbButton variant="quiet" isDisabled={saving} onPress={() => (setRead(null), setTrouble(null))}>

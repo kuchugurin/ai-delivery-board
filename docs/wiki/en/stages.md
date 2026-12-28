@@ -22,6 +22,7 @@ over, two or three sentences for each part. Without it the card does not reach y
 
 | Part | Answers | Needed |
 |---|---|---|
+| Decided by itself | What the agent chose without asking you | Every card |
 | What was done and why | What was chosen, and why this way | Size Large |
 | What the review found | Who read the code, what they found, what was fixed | Size Large |
 | Risks for the data | What can go wrong and what stops it | Confidential and personal data, any size |

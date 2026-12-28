@@ -1,27 +1,5 @@
 /* The report of a hand-over and the activity log. */
 @layer components {
-  .handOver {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-100);
-    font-size: var(--font-size-200);
-  }
-
-  .handOver + .handOver {
-    padding-block-start: var(--space-100);
-    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-default);
-  }
-
-  .handOver p,
-  .handOver h4 {
-    margin: 0;
-  }
-
-  .part {
-    font-size: var(--font-size-200);
-    font-weight: var(--font-weight-semibold);
-  }
-
   /* The line breaks the agent made are kept. */
   .said {
     white-space: pre-line;

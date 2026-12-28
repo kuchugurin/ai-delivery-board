@@ -13,8 +13,9 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import { dirname, join } from 'node:path';
-import { ACTIVITY_FILE, MILESTONE_ID_RE, Refusal } from '../src/domain/board.ts';
-import type { Actor, Board, NotAnother, Place } from '../src/domain/board.ts';
+import { ACTIVITY_FILE, MILESTONE_ID_RE, Refusal, isReturn } from '../src/domain/board.ts';
+import type { Actor, Board, Card, NotAnother, Place } from '../src/domain/board.ts';
+import { agentTitle, productOf } from '../src/domain/agents.ts';
 import { TIMELINE_ACTS, isAlong } from '../src/domain/timeline.ts';
 import type { TimelineAct } from '../src/domain/timeline.ts';
 import { t } from '../src/i18n/index.ts';
@@ -44,6 +45,10 @@ export interface ActivityFacts {
   /** The refusal code when a rule said no; `null` when it was done. */
   readonly refused: string | null;
   readonly board_version: number | null;
+  /** The person, or the one whose agent it was, on a board that several people work on; `null`: not known. The log of this computer has no such word: one person works here. */
+  readonly person?: string | null;
+  /** It was whoever reads this, or an agent of theirs. */
+  readonly yours?: boolean;
 }
 
 export interface ActivityEntry extends ActivityFacts {
@@ -59,7 +64,7 @@ export interface ActivityReport {
   /** The number of the first line where the chain breaks; `null` means it is intact. Absent where the log is not a file and has no chain: on a server. */
   readonly broken_at?: number | null;
   /** Who last sent a card to the archive or the trash, by card id. From the whole log, not only from `entries`. */
-  readonly shelved: Readonly<Record<string, Pick<ActivityFacts, 'at' | 'actor' | 'agent'>>>;
+  readonly shelved: Readonly<Record<string, Pick<ActivityFacts, 'at' | 'actor' | 'agent' | 'person' | 'yours'>>>;
 }
 
 const GENESIS = '0'.repeat(64);
@@ -107,39 +112,86 @@ export const retied = (was: ReadonlyMap<string, string | null>, is: Board): { re
     .filter(({ card }) => was.has(card.id) && was.get(card.id) !== (card.milestone ?? null))
     .map(({ card, place }) => ({ card: card.id, place }));
 
-const PRODUCTS = ['claude', 'codex', 'cursor', 'opencode', 'hermes'];
-/** One product under its different names: "Claude Code", "claude-code 2.1.356". */
-function productOf(name: string): string {
-  const plain = name.toLowerCase().replace(/[\s/]v?\d[\w.+-]*$/, '').replace(/[^\p{L}\p{N}]/gu, '');
-  return PRODUCTS.find((p) => plain.includes(p)) ?? plain;
-}
+/** A line of the log about one card, as far as the questions go who did the work and what was written since. */
+export type Trace = Pick<ActivityFacts, 'at' | 'actor' | 'from' | 'to' | 'refused' | 'fields'> & { readonly agent: Pick<AgentIdentity, 'name'> | null };
 
-/** A line of the log, as far as this question goes. */
-export type Trace = Pick<ActivityFacts, 'actor' | 'from' | 'to' | 'refused'> & { readonly agent: Pick<AgentIdentity, 'name'> | null };
+const before = (place: string | null) => place !== null && (place === 'inbox' || isWork(place));
+const worked = (e: Trace) => e.actor === 'agent' && e.refused === null && (e.from === 'build' || (before(e.from) && (e.to === 'build' || e.to === 'verify')));
 
 /**
- * Why the agent is not another one than those who did the work: wrote to the card in Build, brought it there or handed it over. Sending
- * it back from Verify is a check and not work. What is not known is not another: an agent without a name, a log without the work.
- * `traces`: the lines about this card.
+ * The names of the agents that did the work, one for each line: they wrote to the card in Build, brought it there or handed it over. Sending it back from
+ * Verify is a check and not work. `traces`: the lines about this card.
  */
+const namesOf = (traces: readonly Trace[]): (string | null | undefined)[] => traces.filter(worked).map((e) => e.agent?.name);
+
+/** Besides `criteria`, when a write has marked one as not holding, or has said it anew. These are the words of somebody who checks, and no repair. */
+export const failedBy = (was: Pick<Card, 'criteria'>, is: Pick<Card, 'criteria'>): readonly string[] =>
+  is.criteria.some((c) => c.failed === true && !was.criteria.some((x) => x.failed === true && x.text === c.text && x.result === c.result)) ? ['failed'] : [];
+
+/** Where a card belongs and whom it concerns. Whoever writes only these has put it in order and has not worked on it. */
+const FACTS = ['section', 'date', 'track', 'data_class', 'ok_owner', 'milestone', 'docs', 'fixes', 'estimate_tokens'];
+/**
+ * The same for people to read, where the rule is too coarse: an agent that has sent the work back leaves a note on the card, and the card stands in Build
+ * by then. It is one of those who did the work once it brings the card to Build, hands it over by itself, or marks a criterion there as one that holds: that
+ * is its own repair.
+ */
+function workersOf(traces: readonly Trace[]): string[] {
+  const checked = new Set<string>();
+  return traces.flatMap((e) => {
+    const name = e.agent?.name ?? '';
+    if (e.actor === 'agent' && e.refused === null && e.from === 'verify' && before(e.to)) checked.add(productOf(name));
+    if (!worked(e)) return [];
+    if (e.from !== e.to && (e.to === 'build' || e.to === 'verify')) checked.delete(productOf(name));
+    else if (e.fields.includes('criteria') && !e.fields.includes('failed')) checked.delete(productOf(name));
+    else if (checked.has(productOf(name)) || (e.from === e.to && e.fields.every((f) => FACTS.includes(f)))) return [];
+    return [name];
+  });
+}
+
+/**
+ * Who did the work on a card, for people to read: every name once, an empty one for an agent that did not say its own. One program may have several names,
+ * and which of them only handed over the work of the other nobody can tell. A log without the work, as that of a board that came from elsewhere, leaves the
+ * word to those who handed the card over. `handedOver`: the newest first.
+ */
+export function authorsOf(traces: readonly Trace[], handedOver: ReadonlyArray<{ readonly agent: string | null }>): string[] {
+  const names = workersOf(traces);
+  const said = names.length > 0 ? names : handedOver.flatMap((h) => (h.agent === null ? [] : [h.agent])).slice(0, 1);
+  return [...new Map(said.map((x) => [agentTitle(x), x])).values()];
+}
+
+/** What was written on a card since its work came back the last time. */
+export interface SinceReturn {
+  /** When that was. A board may go from computer to computer without its log, and then this is an earlier return than the last one on the card. */
+  readonly at: string;
+  /** When the last of it was written here. A card with a later time was written on another computer since. */
+  readonly until: string;
+  /** By an agent, so it knows. One that has sent the work back by itself knows as well. */
+  readonly heard: boolean;
+  /** The names of the fields. */
+  readonly fields: readonly string[];
+}
+/** `null`: this log does not have that return. */
+export function sinceReturnOf(traces: readonly Trace[]): SinceReturn | null {
+  const done = traces.filter((e) => e.refused === null);
+  const at = done.map((e) => isReturn(e.from as Place, e.to as Place)).lastIndexOf(true);
+  const since = done.slice(at);
+  return at === -1 ? null : { at: since[0]?.at as string, until: since[since.length - 1]?.at as string, heard: since.some((e) => e.actor === 'agent'), fields: [...new Set(since.flatMap((e) => e.fields))] };
+}
+
+/** Why the agent is not another one than those who did the work. What is not known is not another: an agent without a name, a log without the work. */
 export function notAnotherThan(traces: readonly Trace[], name: string | null): NotAnother | null {
   if (name === null) return 'nameless';
-  const before = (place: string | null) => place !== null && (place === 'inbox' || isWork(place));
-  const works = (e: Trace) => e.from === 'build' || (before(e.from) && (e.to === 'build' || e.to === 'verify'));
-  const authors = traces.filter((e) => e.actor === 'agent' && e.refused === null && works(e));
-  const names = authors.map((e) => e.agent?.name);
+  const names = namesOf(traces);
   if (names.some((x) => typeof x === 'string' && productOf(x) === productOf(name))) return 'same';
   return names.length === 0 || names.some((x) => typeof x !== 'string') ? 'unknown' : null;
 }
 
-export const notAnotherAgent = (projectDir: string, card: string, name: string | null): NotAnother | null =>
-  notAnotherThan(
-    linesOf(textOf(projectDir))
-      .filter((l) => l.includes(`"${card}"`))
-      .map(parse)
-      .filter((e): e is ActivityEntry => e !== null && e.card === card),
-    name,
-  );
+/** The lines about one card. */
+export const tracesOf = (projectDir: string, card: string): ActivityEntry[] =>
+  linesOf(textOf(projectDir))
+    .filter((l) => l.includes(`"${card}"`))
+    .map(parse)
+    .filter((e): e is ActivityEntry => e !== null && e.card === card);
 
 const pathOf = (projectDir: string) => join(projectDir, ...ACTIVITY_FILE.split('/'));
 

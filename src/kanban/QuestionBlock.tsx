@@ -1,13 +1,15 @@
-// Questions an agent has asked about the card, what was decided, and what the agent decided without asking. An open one stands at the top of the card window: work waits for
-// it. Nothing is chosen in advance, also not what the agent advises: the choice is the human's, not a press on "yes".
+// Questions an agent has asked about the card, and what was decided. An open one stands at the top of the card window: work waits for it.
+// Nothing is chosen in advance, also not what the agent advises: the choice is the human's, not a press on "yes".
 import { useState } from 'react';
 import { CtbButton, CtbRadioGroup, CtbTextField } from '../design-system';
-import { decisionsOf, openQuestions, ownDecisionsOf } from '../domain/board';
+import { agentTitle } from '../domain/agents';
+import { decisionsOf, openQuestions } from '../domain/board';
 import type { Card, Question } from '../domain/board';
 import { t } from '../i18n';
 import { CopyWords } from './AskAgent';
 import { formatDate } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import type { OperationResult } from './KanbanProvider';
 import { ago } from './pulls';
 import styles from './Kanban.module.css';
 
@@ -15,7 +17,13 @@ const OWN = 'own';
 /** The rest is one press away: a card may live long. */
 const SHOWN = 3;
 
-function Ask({ card, question: q }: { readonly card: Card; readonly question: Question }) {
+interface Asked {
+  readonly card: Card;
+  /** The answer is on the card. A refusal is said here, by the button. */
+  readonly onAnswer: (r: OperationResult) => void;
+}
+
+function Ask({ card, question: q, onAnswer }: Asked & { readonly question: Question }) {
   const { answerQuestion, saving, can } = useKanban();
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   const [own, setOwn] = useState('');
@@ -25,10 +33,11 @@ function Ask({ card, question: q }: { readonly card: Card; readonly question: Qu
   const send = () =>
     void answerQuestion(card.id, q.id, answer).then((r) => {
       if (!r.ok) return setError(r.message);
+      onAnswer(r);
       // The form goes away with the answer: without this the keyboard would be left outside the window.
       document.querySelector<HTMLElement>('[data-ctb="service-panel-body"]')?.focus({ preventScroll: true });
     });
-  const asker = q.asked_by || t('An agent', 'Агент');
+  const asker = agentTitle(q.asked_by) || t('An agent', 'Агент');
   const words = t(`${card.id} is answered`, `Есть ответ в ${card.id}`);
   return (
     <form
@@ -79,8 +88,8 @@ function Ask({ card, question: q }: { readonly card: Card; readonly question: Qu
   );
 }
 
-export function QuestionBlock({ card }: { readonly card: Card }) {
-  return openQuestions(card).map((q) => <Ask key={q.id} card={card} question={q} />);
+export function QuestionBlock({ card, onAnswer }: Asked) {
+  return openQuestions(card).map((q) => <Ask key={q.id} card={card} question={q} onAnswer={onAnswer} />);
 }
 
 /** The body of the row "Decided": what was asked, what was answered and when. */
@@ -97,7 +106,7 @@ export function Decisions({ card }: { readonly card: Card }) {
           {q.answer}{' '}
           <span className={styles.factNote}>
             {formatDate((q.closed_at ?? '').slice(0, 10))}
-            {q.answered_by === null ? null : ` · ${t(`as quoted by ${q.answered_by || 'an agent'}`, `с ваших слов записал ${q.answered_by || 'агент'}`)}`}
+            {q.answered_by === null ? null : ` · ${t(`as quoted by ${agentTitle(q.answered_by ?? '') || 'an agent'}`, `с ваших слов записал ${agentTitle(q.answered_by ?? '') || 'агент'}`)}`}
           </span>
         </li>
       ))}
@@ -121,31 +130,6 @@ export function FormerCriteria({ card }: { readonly card: Card }) {
           {c.text} <span className={styles.factNote}>{[c.result, formatDate(c.at.slice(0, 10)), c.by].filter(Boolean).join(' · ')}</span>
         </li>
       ))}
-    </ul>
-  );
-}
-
-/** The body of the row "Agent decided": all of the last hand-over, since it is read before accepting; the ones before it on demand. */
-export function OwnDecisions({ card }: { readonly card: Card }) {
-  const [all, setAll] = useState(false);
-  const [last, ...before] = ownDecisionsOf(card);
-  const older = before.flatMap(({ at, list }) => list.map((text) => ({ at, text })));
-  return (
-    <ul className={styles.pullList} data-kanban-own-decisions="">
-      {last?.list.map((text, i) => <li key={i}>{text}</li>)}
-      {last?.list.length === 0 ? <li className={styles.factNote}>{t('The agent says: nothing', 'Агент говорит: ничего')}</li> : null}
-      {all ? older.map(({ at, text }, i) => (
-        <li key={`before-${i}`}>
-          {text} <span className={styles.factNote}>{formatDate(at.slice(0, 10))}</span>
-        </li>
-      )) : null}
-      {!all && older.length > 0 ? (
-        <li>
-          <CtbButton variant="quiet" size="sm" onPress={() => setAll(true)}>
-            {t(`${older.length} from earlier`, `Ещё ${older.length}, раньше`)}
-          </CtbButton>
-        </li>
-      ) : null}
     </ul>
   );
 }

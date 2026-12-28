@@ -238,6 +238,23 @@ describe('record fields', () => {
     ]);
   });
 
+  it('a link of Markdown keeps its words and leads to its address, which stays in sight', () => {
+    const [cart, pay] = ['http://127.0.0.1:3000/cart', 'https://example.com/pay'];
+    expect(recordInline(`[${cart}](${cart})`)).toEqual([{ kind: 'link', text: cart }]);
+    expect(recordInline(`Open [the cart of K-012](${cart}), then [pay](${pay}).`)).toEqual([
+      { kind: 'text', text: 'Open the cart of ' },
+      { kind: 'task', text: 'K-012', project: null, id: 'K-012' },
+      { kind: 'text', text: ' ' },
+      { kind: 'link', text: cart },
+      { kind: 'text', text: ', then pay ' },
+      { kind: 'link', text: pay },
+      { kind: 'text', text: '.' },
+    ]);
+    // The words say one address and the link has another: it is the real one that is shown.
+    expect(recordInline(`[${cart}](${pay})`)).toEqual([{ kind: 'link', text: pay }]);
+    for (const text of ['[x](javascript:alert(1))', '[x] (y)', 'a[0](b)']) expect(recordInline(text)).toEqual([{ kind: 'text', text }]);
+  });
+
   it('addresses to check for the card face: from every "Как проверить" (the Russian heading), then from next and state; no repeats', () => {
     const record = [
       '**Как проверить** · the "Staging" environment · http://127.0.0.1:3000/cart',

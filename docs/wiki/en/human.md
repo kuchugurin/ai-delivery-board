@@ -15,7 +15,7 @@ Each of these is a decision someone must answer for. An agent that tries gets a 
 | Rule | Where to change it |
 |---|---|
 | How many cards at once in Plan and Build | the pencil in the header of the column, for each project |
-| Who checks a criterion | **Who checks** under the criteria in the card window |
+| Who checks a criterion | **Who checks** in the table of the card window |
 | What the agent's report has to say | it depends on the task size and the data class: the pencil in the card window |
 
 The rest is always on, for you too: only you accept, a card without a criterion stays in Inbox, Release is entered only from Verify, with
@@ -32,19 +32,20 @@ press on a line opens the card or the milestone. When nothing waits for you, the
 1. **Questions.** A question mark on a card: an agent has come to a choice that is yours. Open the card, choose an option or write your
    own answer, then tell the agent in the chat that you have answered. **Filter**, "Waiting for your answer", shows all such cards. What
    you decided stays in the card under **Decided**.
-2. **Verify column.** Open a card. "How to check" in its description says where to look and what you should see. Do it
-   yourself; do not accept from the description. A number with a warning sign means that its pull request has failed checks or
-   that reviewers asked for changes.
-3. **Agent's report**, on a big or sensitive card: what was done and why, what the review found, what can go wrong with the data. Are the findings
-   closed? If nobody has read the code, ask another agent to.
-4. **Accept.** Under each criterion stands what the check showed and who made it; red means it does not hold. Read the row **Agent decided**:
-   would you have chosen the same? Check the criteria and press **Accept** at the top of the window. While something is
-   not met the button is locked, and what is missing stands beside it.
+2. **Verify column.** Open a card. "How to check" is right under the title: where to look and what you should see, and **Open the page** takes
+   you there. Do it yourself; do not accept from the description. A number with a warning sign means that its pull request has
+   failed checks or that reviewers asked for changes.
+3. **Agent's report.** Its first row, **Decided by itself**, is what the agent chose without you: would you have chosen the same? A big or
+   sensitive card also says what was done and why, what the review found and what can go wrong with the data. Are the findings closed?
+4. **Accept.** Under each criterion stands what the check showed; a red cross means it does not hold. The line at the bottom of the window
+   says who did the work and who checked it. If that is one and the same agent, **Ask another agent** copies the words for the chat of the
+   other. Check the criteria and press **Accept** in the same line. While something is not met the button is locked, and what is
+   missing stands beside it.
 5. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
-6. **Not accepted?** Press **Send back**: the card goes to where it was handed over from, usually Build. The board asks what has to be redone; the agent reads your answer in the card and
-   in the journal. All answers together are in Costs, **Rework**, with what each return has cost: the same reason twice is a rule you have
-   not written down.
+6. **Not accepted?** Press **Send back**: the card goes to where it was handed over from, usually Build. The board asks what has to be
+   redone. It does not wake the agent: the card gives you the words for its chat, copy them. All answers together are in Costs,
+   **Rework**, with what each return has cost: the same reason twice is a rule you have not written down.
 7. **What's new.** The number on the tab counts the cards agents have touched since you last looked. Open **Refusals**: if they
    repeat, an agent misunderstands the process or is trying to get around it. The "i" next to a refusal says whether the rule can be
    changed and where. **Full log** says who changed what, and when. A
@@ -65,8 +66,9 @@ press on a line opens the card or the milestone. When nothing waits for you, the
   open for the check. Point at an icon and it explains itself. The note and the setting of a column appear the same way.
 - **The menu of a card**: the right mouse button or its three dots. A stage that is closed says why. The menu also moves a card up and
   down in its column.
-- **The card window** opens in the middle. Drag its edge for another width; the board remembers it.
-  Enter on a card opens it too, and Escape closes it.
+- **The card window** opens in the middle. What a decision needs comes first; the stage, size, dates and what the work has cost are in the
+  table below, and the arrow beside the cost shows the whole of it. Drag the edge of the window for another width; the board
+  remembers it. Enter on a card opens it too, and Escape closes it.
 - **An agent at the same card**: what it writes appears while you look. If you and the agent change the same field, the form says so
   before it saves.
 

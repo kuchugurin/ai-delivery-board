@@ -18,6 +18,10 @@ export interface DigestItem {
   readonly card: string | null;
   readonly milestone: string | null;
   readonly human: boolean;
+  /** Which of the people it was, on a board that several work on. */
+  readonly person?: string | null;
+  readonly yours?: boolean;
+  /** The name of the agent as it gave it. */
   readonly who: string | null;
   readonly model: string | null;
   readonly since: string;
@@ -55,10 +59,13 @@ export function digest(entries: readonly ActivityEntry[], seen: number): DigestI
     if (isSilent(e)) continue;
     const day = e.at.slice(0, 10);
     const who = e.agent?.name ?? null;
-    const key = [day, e.card ?? e.milestone ?? '', e.actor, who ?? ''].join('|');
+    const human = e.actor === 'human';
+    const person = human && e.person !== undefined ? { person: e.person, yours: e.yours ?? false } : {};
+    // What two people did to one card on one day is two stories.
+    const key = [day, e.card ?? e.milestone ?? '', e.actor, who ?? '', ...(human ? [e.yours ?? '', e.person ?? ''] : [])].join('|');
     let story = stories.get(key);
     if (story === undefined) {
-      story = { key, day, card: e.card, milestone: e.milestone ?? null, human: e.actor === 'human', who, model: e.agent?.model ?? null, since: e.at, until: e.at, steps: [], refusals: new Map(), fresh: false };
+      story = { key, day, card: e.card, milestone: e.milestone ?? null, human, ...person, who, model: e.agent?.model ?? null, since: e.at, until: e.at, steps: [], refusals: new Map(), fresh: false };
       stories.set(key, story);
     }
     story.since = e.at;
@@ -205,12 +212,12 @@ function humanRule(action: string, dated: boolean): RuleHint {
         term: t('Edits of a card', 'Правка карточки'),
         text: dated
           ? t(
-              'Always on. Do it yourself: criteria, task size, data class, who accepts and another milestone with the pencil in the card window, who checks under the criteria.',
-              'Не отключается. Сделайте это сами: критерии, размер, класс данных, кто принимает и другую точку - карандашом в окне карточки, кто проверяет - под критериями.',
+              'Always on. Do it yourself: criteria, task size, data class, who accepts and another milestone with the pencil in the card window, who checks in the table of that window.',
+              'Не отключается. Сделайте это сами: критерии, размер, класс данных, кто принимает и другую точку - карандашом в окне карточки, кто проверяет - в таблице этого окна.',
             )
           : t(
-              'Always on. Do it yourself: criteria, task size, data class and who accepts with the pencil in the card window, who checks under the criteria.',
-              'Не отключается. Сделайте это сами: критерии, размер, класс данных и кто принимает - карандашом в окне карточки, кто проверяет - под критериями.',
+              'Always on. Do it yourself: criteria, task size, data class and who accepts with the pencil in the card window, who checks in the table of that window.',
+              'Не отключается. Сделайте это сами: критерии, размер, класс данных и кто принимает - карандашом в окне карточки, кто проверяет - в таблице этого окна.',
             ),
       };
     case 'commit':
@@ -229,7 +236,7 @@ export function ruleHints(code: string, actions: readonly string[], dated = fals
   const order = { term: t('Order of the stages', 'Порядок стадий'), text: t('Always on: it is the same for every card.', 'Не отключается: он один для всех карточек.') };
   const hints: Record<string, RuleHint> = {
     wip_limit: { term: t('Stage limit', 'Лимит стадии'), text: t('You can change it: the pencil in the header of Plan or Build.', 'Меняется: карандаш в шапке Plan или Build.') },
-    other_agent_required: { term: t('Who checks', 'Кто проверяет'), text: t('You can change it in the card: "Who checks" under the criteria.', 'Меняется в карточке: "Кто проверяет" под критериями.') },
+    other_agent_required: { term: t('Who checks', 'Кто проверяет'), text: t('You can change it in the table of the card window: "Who checks".', 'Меняется в таблице окна карточки: "Кто проверяет".') },
     report_required: {
       term: t("Agent's report", 'Отчёт агента'),
       text: t(

@@ -7,11 +7,11 @@ import { CtbMenu } from '../design-system';
 import type { CtbMenuItem } from '../design-system';
 import { ACCEPTED_STAGES, STAGES, milestoneOf } from '../domain/board';
 import type { Card, StageId } from '../domain/board';
-import { checkAddressesOf } from '../domain/record';
 import { t } from '../i18n';
 import { mayChange, whyNot } from './abilities';
 import { cardMenuOf, keepFocus, milestoneMenuOf } from './focus';
 import { useKanban } from './KanbanProvider';
+import { pagesOf } from './story';
 import { milestoneTitle, milestonesFor } from './view';
 
 const MOVE = 'move:';
@@ -45,7 +45,7 @@ export const CardMenu = forwardRef<CardMenuHandle, { readonly placeOf?: (card: C
 
   const items = useMemo<CtbMenuItem[]>(() => {
     if (board === null || card === undefined) return [];
-    if (links) return checkAddressesOf(card).map((url) => ({ id: LINK + url, label: url, icon: 'external-link', href: url }));
+    if (links) return pagesOf(card).map((url) => ({ id: LINK + url, label: url, icon: 'external-link', href: url }));
     if (!mayChange(can, card)) return [{ id: 'open', label: t('Open', 'Открыть'), icon: 'file-text' }];
     const stages = STAGES.filter((s) => s.id !== card.stage).map((s) => {
       const refusal = whyNot(board, card, s.id, can);

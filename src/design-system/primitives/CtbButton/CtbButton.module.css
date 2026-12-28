@@ -76,7 +76,8 @@
     outline-offset: calc(-1 * var(--border-width-thick));
   }
 
-  .button[data-disabled] {
+  .button[data-disabled],
+  .button[data-pending] {
     opacity: var(--opacity-disabled);
     cursor: not-allowed;
   }

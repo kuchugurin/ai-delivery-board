@@ -107,6 +107,79 @@ describe('hand-overs', () => {
     expect(await kept()).toMatchObject([{ solution: null, outcome: 'accepted', own_decisions: ['No sorting, it was not asked for'] }]);
   });
 
+  it('comes with the agents that did the work, every program once, whoever checked or handed over', async () => {
+    const as = (name: string, method: string, path: string, body: object) => http(port, method, `/api/tenants/shop/cards/K-001${path}`, body, name === '' ? {} : { 'X-Agent-Name': name });
+    const authors = async () => (await agent('GET', '/cards/K-001/hand-overs')).data.authors;
+    const back = () => human('POST', '/cards/K-001/move', { stage: 'build', reason: 'Not all orders' });
+    await make();
+    expect(await authors()).toEqual([]); // a card is not work yet
+    await as('claude-code 2.1.0', 'POST', '/move', { stage: 'build' });
+    await as('claude-code 2.1.0', 'PATCH', '', { patch: { state: 'Half of it' } });
+    await as('claude-code 2.2.0', 'POST', '/move', { stage: 'verify', own_decisions: [] });
+    await as('Codex', 'PATCH', '', { patch: { criteria: [{ text: 'An order goes through', failed: true, result: '38 of 40' }] } });
+    expect(await authors()).toEqual(['claude-code 2.2.0']);
+    await back();
+    await as('Cursor', 'PATCH', '', { patch: { state: 'The rest of it' } });
+    await as('', 'PATCH', '', { patch: { state: 'And a little more' } });
+    await human('POST', '/cards/K-001/move', { stage: 'verify' });
+    expect(await authors()).toEqual(['claude-code 2.2.0', 'Cursor', '']);
+    // The log is not here, as on a board that was brought from elsewhere: the last one that handed over is the one that is known.
+    await back();
+    await as('Codex', 'POST', '/move', { stage: 'verify', own_decisions: [] });
+    rmSync(join(root, 'projects', 'shop', 'board', 'activity.jsonl'));
+    expect(await authors()).toEqual(['Codex']);
+  });
+
+  it('an agent that repairs what it has sent back is one of those who did it, and so is each name of one program', async () => {
+    const as = (name: string, method: string, path: string, body: object) => http(port, method, `/api/tenants/shop/cards/K-001${path}`, body, { 'X-Agent-Name': name });
+    const authors = async () => (await agent('GET', '/cards/K-001/hand-overs')).data.authors;
+    /** Both criteria, the second as it stands: a mark that was not sent is not a new one. */
+    const works = (result: string) => ({ patch: { criteria: [{ text: 'An order goes through', done: true, result }, { text: 'On a phone too' }] } });
+    await make({ criteria: ['An order goes through', 'On a phone too'] });
+    await as('claude-code 2.1.0', 'POST', '/move', { stage: 'build' });
+    await as('claude-code 2.1.0', 'PATCH', '', works('40 of 40'));
+    await as('claude-ai', 'POST', '/move', { stage: 'verify', own_decisions: [] });
+    expect(await authors()).toEqual(['claude-code 2.1.0', 'claude-ai']);
+    await as('Codex', 'POST', '/move', { stage: 'build', reason: 'Not on a phone' });
+    await as('Codex', 'PATCH', '', { patch: { state: 'The button is hidden there' } });
+    expect(await authors()).toEqual(['claude-code 2.1.0', 'claude-ai']);
+    // The words of a check, written after the card was sent back and once more.
+    for (const result of ['the button is hidden', 'on a tablet as well']) await as('Codex', 'PATCH', '', { patch: { criteria: [{ text: 'An order goes through', done: true }, { text: 'On a phone too', failed: true, result }] } });
+    expect(await authors()).toEqual(['claude-code 2.1.0', 'claude-ai']);
+    // What it has done itself, while the other mark still does not hold.
+    await as('Codex', 'PATCH', '', works('41 of 41'));
+    await human('POST', '/cards/K-001/move', { stage: 'verify' });
+    expect(await authors()).toEqual(['claude-code 2.1.0', 'claude-ai', 'Codex']);
+    // In the log a mark that does not hold has a name of its own, and only in the line that has set it.
+    const lines = (await agent('GET', '/activity')).data.activity.entries as { agent: { name: string } | null; action: string; fields: string[] }[];
+    expect(lines.filter((e) => e.agent?.name === 'Codex' && e.action === 'update').map((e) => e.fields)).toEqual([['criteria'], ['criteria', 'failed'], ['criteria', 'failed'], ['state']]);
+  });
+
+  it('an agent that sent the work back and left a note has not done it, and neither has one that put the card in order', async () => {
+    const as = (name: string, method: string, path: string, body: object) => http(port, method, `/api/tenants/shop/cards/K-001${path}`, body, { 'X-Agent-Name': name });
+    const story = async () => (await agent('GET', '/cards/K-001/hand-overs')).data;
+    await make();
+    await as('claude-code 2.1.0', 'POST', '/move', { stage: 'build' });
+    await as('Cursor', 'PATCH', '', { patch: { section: 'Orders' } });
+    expect((await story()).since_return).toBeNull();
+    await as('claude-code 2.1.0', 'POST', '/move', { stage: 'verify', own_decisions: [] });
+    await as('Codex', 'POST', '/move', { stage: 'build', reason: '38 of 40' });
+    expect(await story()).toMatchObject({ authors: ['claude-code 2.1.0'], since_return: { heard: true, fields: [] } });
+    await as('Codex', 'PATCH', '', { patch: { state: 'Two orders are lost' } });
+    expect(await story()).toMatchObject({ authors: ['claude-code 2.1.0'], since_return: { heard: true, fields: ['state'] } });
+    expect((await story()).since_return.at).toMatch(/^\d{4}-\d\d-\d\dT[\d:]+[+-]\d\d:\d\d$/);
+    // It went on with the work by itself.
+    await as('Codex', 'POST', '/move', { stage: 'verify', own_decisions: [] });
+    expect((await story()).authors).toEqual(['claude-code 2.1.0', 'Codex']);
+    await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'Not all orders' });
+    await human('PATCH', '/cards/K-001', { patch: { next: 'First the lost ones' } });
+    expect((await story()).since_return).toEqual({ at: expect.any(String), until: expect.any(String), heard: false, fields: ['next'] });
+    // The rule of another agent is stricter than these words, and stays so: whoever wrote to the card in Build does not check it.
+    await human('PATCH', '/cards/K-001', { patch: { criteria: [{ text: 'An order goes through', done: false, check_by: 'other_agent' }] } });
+    await human('POST', '/cards/K-001/move', { stage: 'verify' });
+    expect((await as('Cursor', 'PATCH', '', { patch: { criteria: [{ text: 'An order goes through', done: true, result: '40 of 40', check_by: 'other_agent' }] } })).status).toBe(403);
+  });
+
   it('is found by any of its words, in any case, and only in its own project', async () => {
     await make();
     await handOver({ solution: 'Письмо удаляет ночная задача' });

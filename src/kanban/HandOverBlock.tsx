@@ -1,93 +1,105 @@
-// What the agent said when it handed a big or sensitive card over: read before accepting, and later to find out why it was done
-// this way. It comes from the database of the board (server/hand-overs.ts), so it is asked for when a card is opened.
-import { useEffect, useState } from 'react';
-import { CtbButton, CtbFieldInfo } from '../design-system';
+// What the agent said when it handed the card over: what it decided without the human stands first, because nobody else will tell; then what was done and
+// why, what the review found, and the risks for the data. Read before accepting, and later to find out why it was done this way.
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { CtbButton } from '../design-system';
 import { REPORT_PARTS, reportAsked } from '../domain/board';
 import type { Card, Report } from '../domain/board';
-import { api } from '../api/client';
 import type { HandOver } from '../api/client';
 import { isAccepted } from '../domain/economics';
 import { t } from '../i18n';
+import { modelTitle } from './EconomicsBlock';
 import { formatDate } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import { deciderOf, toldOf } from './story';
+import type { Story, Told } from './story';
+import { agentName } from './whoDid';
 import styles from './Kanban.module.css';
 import trust from './Trust.module.css';
 
 const partTitle = (part: keyof Report) =>
   part === 'solution' ? t('What was done and why', 'Что сделано и почему') : part === 'review' ? t('What the review found', 'Что нашло ревью') : t('Risks for the data', 'Риски для данных');
 
-const about = () => [
-  { term: t('Why', 'Зачем'), text: t('You accept a big task without reading the code, and find later why it was done this way.', 'Большую задачу можно принять, не читая код, а потом найти, почему сделали именно так.') },
-  { term: t('Who writes', 'Кто пишет'), text: t('The agent, in two or three sentences, when it hands the card over in Verify.', 'Агент, две-три фразы, когда сдаёт карточку в Verify.') },
-  { term: t('Where it is', 'Где лежит'), text: t('In the database of the board. No files appear in the project.', 'В базе доски. Файлов в проекте не появляется.') },
-];
+const hasReport = (h: HandOver | null): h is HandOver => h !== null && REPORT_PARTS.some((part) => h[part] !== null);
 
-const hasReport = (h: HandOver) => REPORT_PARTS.some((part) => h[part] !== null);
-
-function Said({ handOver }: { readonly handOver: HandOver }) {
-  const { agent, model, at, outcome } = handOver;
-  const who = agent === null ? t('You', 'Вы') : [agent || t('An agent', 'Агент'), model].filter(Boolean).join(' · ');
-  const end = outcome === 'returned' ? t('sent back', 'вернули') : outcome === 'accepted' ? t('accepted', 'приняли') : null;
+function Row({ name, children }: { readonly name: string; readonly children: ReactNode }) {
   return (
-    <div className={trust.handOver}>
-      {REPORT_PARTS.map((part) =>
-        handOver[part] === null ? null : (
-          <div key={part}>
-            <h4 className={trust.part}>{partTitle(part)}</h4>
-            <p className={trust.said}>{handOver[part]}</p>
-          </div>
-        ),
-      )}
-      <p className={styles.factNote}>{[who, formatDate(at.slice(0, 10)), end].filter(Boolean).join(' · ')}</p>
-    </div>
+    <tr data-prose="">
+      <th scope="row">{name}</th>
+      <td>{children}</td>
+    </tr>
   );
 }
 
-export function HandOverBlock({ card }: { readonly card: Card }) {
-  const { tenant } = useKanban();
-  const [read, setRead] = useState<{ list: readonly HandOver[]; error: string | null } | null>(null);
-  const [all, setAll] = useState(false);
-  useEffect(() => {
-    let left = false;
-    api.handOvers(tenant, card.id).then(
-      ({ hand_overs }) => left || setRead({ list: hand_overs, error: null }),
-      (e: unknown) => left || setRead({ list: [], error: e instanceof Error ? e.message : String(e) }),
-    );
-    return () => {
-      left = true;
-    };
-  }, [tenant, card.id, card.updated_at]);
-  if (read === null) return null;
-
-  const [last, ...before] = read.list;
-  const older = before.filter(hasReport);
-  const accepted = isAccepted(card.stage);
-  // Accepted before the board kept this: nothing to say about it. A small card owes no report.
-  const owed = reportAsked(card).length > 0 && (accepted ? last !== undefined : card.stage === 'verify');
-  const missing = last === undefined || !hasReport(last);
-  if (read.error === null && missing && !owed && older.length === 0) return null;
+function ReportTable({ told, caption }: { readonly told: Told; readonly caption?: string }) {
+  const { own, said } = told;
   return (
-    <section className={styles.criteriaBlock} aria-label={t("Agent's report", 'Отчёт агента')} data-kanban-hand-over="">
-      <h3 className={styles.criteriaHead}>
-        <span className={styles.criteriaHeadMain}>
-          {t("Agent's report", 'Отчёт агента')} <CtbFieldInfo label={t('What it is for', 'Для чего он')} parts={about()} placement="bottom start" />
-        </span>
+    <table className={`${styles.grid} ${styles.sheet}`} aria-label={caption ?? t("Agent's report", 'Отчёт агента')}>
+      {caption === undefined ? null : <caption>{caption}</caption>}
+      <tbody>
+        {own === null ? null : (
+          <Row name={t('Decided by itself', 'Решил сам')}>
+            {own.length === 0 ? (
+              <span className={styles.factNote}>{t('nothing', 'ничего')}</span>
+            ) : (
+              <ul className={styles.pullList} data-kanban-own-decisions="">
+                {own.map((text, i) => (
+                  <li key={i}>{text}</li>
+                ))}
+              </ul>
+            )}
+          </Row>
+        )}
+        {REPORT_PARTS.map((part) =>
+          !said || said[part] === null ? null : (
+            <Row key={part} name={partTitle(part)}>
+              <span className={trust.said}>{said[part]}</span>
+            </Row>
+          ),
+        )}
+      </tbody>
+    </table>
+  );
+}
+
+/** "22.12.2026 · Claude Code · sent back": an earlier report is read together with what came of it. */
+function captionOf(told: Told, list: readonly HandOver[], modelName: (id: string) => string): string {
+  const { said } = told;
+  const by = said?.outcome_at ? deciderOf(list, said.outcome_at) : null;
+  const end = said?.outcome === 'returned' ? t('sent back', 'вернули') : said?.outcome === 'accepted' ? t('accepted', 'приняли') : null;
+  const who = !said || said.agent === null ? null : [agentName(said.agent), said.model ? modelName(said.model) : null].filter(Boolean).join(' · ');
+  return [formatDate(told.at.slice(0, 10)), who, end === null || by === null ? end : `${end}: ${by}`].filter(Boolean).join(' · ');
+}
+
+export function HandOverBlock({ card, story }: { readonly card: Card; readonly story: Story | null }) {
+  const { economics } = useKanban();
+  const [all, setAll] = useState(false);
+  const list = story?.list ?? [];
+  const [last, ...before] = toldOf(card, list);
+  const older = before.filter((x) => hasReport(x.said) || (x.own?.length ?? 0) > 0);
+  const accepted = isAccepted(card.stage);
+  const empty = last === undefined || (last.own === null && !hasReport(last.said));
+  // Accepted before the board kept this: nothing to say about it. A small card owes no report.
+  const owed = story !== null && story.error === null && !hasReport(last?.said ?? null) && reportAsked(card).length > 0 && (accepted ? list.length > 0 : card.stage === 'verify');
+  if (!story?.error && empty && !owed && older.length === 0) return null;
+  return (
+    <section className={styles.viewSection} aria-label={t("Agent's report", 'Отчёт агента')} data-kanban-hand-over="">
+      <h3 className={`${styles.recordHead} ${styles.headRow}`}>
+        <span className={styles.recordHeadMain}>{t("Agent's report", 'Отчёт агента')}</span>
+        {!all && older.length > 0 ? (
+          <CtbButton variant="quiet" size="sm" className={styles.more} onPress={() => setAll(true)}>
+            {t(`${older.length} from earlier`, `Ещё ${older.length}, раньше`)}
+          </CtbButton>
+        ) : null}
       </h3>
-      {read.error ? <p className={styles.gateNote}>{read.error}</p> : null}
-      {last !== undefined && !missing ? <Said handOver={last} /> : null}
-      {read.error === null && missing && owed ? (
-        <p className={styles.factNote} data-kanban-no-report="">
+      {story?.error ? <p className={styles.gateNote}>{story.error}</p> : null}
+      {empty || last === undefined ? null : <ReportTable told={last} />}
+      {owed ? (
+        <p className={styles.panelNote} data-kanban-no-report="">
           {accepted ? t('Accepted without a report.', 'Принято без отчёта.') : t('No report. You can still accept the card.', 'Отчёта нет. Принять можно и без него.')}
         </p>
       ) : null}
-      {all ? older.map((h) => <Said key={h.at} handOver={h} />) : null}
-      {!all && older.length > 0 ? (
-        <div>
-          <CtbButton variant="quiet" size="sm" onPress={() => setAll(true)}>
-            {t(`${older.length} from earlier`, `Ещё ${older.length}, раньше`)}
-          </CtbButton>
-        </div>
-      ) : null}
+      {all ? older.map((x) => <ReportTable key={x.at} told={x} caption={captionOf(x, list, (id) => modelTitle(economics?.config ?? null, id))} />) : null}
     </section>
   );
 }

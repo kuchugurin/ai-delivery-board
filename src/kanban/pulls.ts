@@ -1,5 +1,6 @@
 // Words for who works on a card and for its pull requests, the same on the tile and in the window.
 import type { Held, PullRef } from '../api/client';
+import { agentTitle } from '../domain/agents';
 import { t } from '../i18n';
 
 /** "5 min", "1 h 20 min" since an ISO time. */
@@ -18,7 +19,7 @@ export function seenCode(pulls: readonly PullRef[] | undefined): Record<string, 
 }
 /** Pull requests with other code than the person has seen. */
 export const newsIn = (pulls: readonly PullRef[] | undefined, seen: Readonly<Record<string, string>>): PullRef[] => codeIn(pulls).filter(({ p, code }) => seen[p.number] !== code).map(({ p }) => p);
-export const holderName = (h: Held): string => h.by ?? t('an agent', 'агент');
+export const holderName = (h: Held): string => (h.by === null ? t('an agent', 'агент') : agentTitle(h.by));
 
 const states = (): Record<PullRef['state'], string> => ({
   open: t('open', 'открыт'),

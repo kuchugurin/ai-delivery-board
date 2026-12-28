@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { CTB_REGISTER_WINDOW_ROWS, CTB_TABLE_ROW_HEIGHT, CtbEmptyState, CtbErrorState, CtbFieldInfo, CtbIcon, CtbLoadingState, CtbRadioGroup, CtbTable } from '../design-system';
 import type { CtbTableColumn, CtbTableRowData } from '../design-system';
 import type { ActivityEntry } from '../api/client';
+import { agentTitle } from '../domain/agents';
 import { localIso, placeTitle, stamp } from '../domain/board';
 import type { Place } from '../domain/board';
 import { hasTimeline } from '../domain/timeline';
@@ -14,6 +15,7 @@ import type { DigestItem, DigestStep } from './digest';
 import { modelTitle } from './EconomicsBlock';
 import { formatDate } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
+import { personName } from './story';
 import { finds } from './view';
 import styles from './Kanban.module.css';
 import trust from './Trust.module.css';
@@ -93,7 +95,7 @@ export function KanbanActivity() {
 
   const seen = since ?? Number.MAX_SAFE_INTEGER;
   const titles = new Map([...board.cards, ...board.archive, ...board.trash, ...(board.timeline?.milestones ?? [])].map((x) => [x.id, x.title]));
-  const who = (e: { human: boolean; who: string | null }) => (e.human ? t('You', 'Вы') : (e.who ?? t('Agent, unnamed', 'Агент без имени')));
+  const who = (s: DigestItem) => (s.human ? personName(s) : agentTitle(s.who ?? '') || t('Agent, unnamed', 'Агент без имени'));
   const model = (id: string | null) => (id === null ? '' : ` · ${modelTitle(economics?.config ?? null, id)}`);
   const found = finds(board, filter.query, saidIn);
   const searched = filter.query.trim() !== '';
@@ -255,7 +257,8 @@ function Log({ entries, titles, searched, intact }: { readonly entries: readonly
   const rows: CtbTableRowData[] = entries.map((e) => ({
     id: String(e.n),
     at: stamp(e.at),
-    who: e.actor === 'human' ? t('A person', 'Человек') : (e.agent?.name ?? t('Agent, unnamed', 'Агент без имени')),
+    // The log is evidence: an agent stands here under the name it gave.
+    who: e.actor === 'agent' ? (e.agent?.name ?? t('Agent, unnamed', 'Агент без имени')) : e.person === undefined ? t('A person', 'Человек') : personName(e),
     model: e.agent?.model ?? dash,
     // Nobody but the log and agents calls a milestone by its number.
     card: e.card ?? (e.milestone ? <span title={titles.get(e.milestone)}>{e.milestone}</span> : dash),

@@ -49,7 +49,7 @@ import type { Actor, Board, Card } from '../src/domain/board.ts';
 import { changeTimeline } from '../src/domain/timeline.ts';
 import { langOfHeader, setLangResolver, t } from '../src/i18n/index.ts';
 import type { Lang } from '../src/i18n/index.ts';
-import { agentOf, assertLogWritable, identity, readActivity, timelineFacts } from './activity.ts';
+import { agentOf, assertLogWritable, authorsOf, identity, readActivity, sinceReturnOf, timelineFacts, tracesOf } from './activity.ts';
 import type { AgentIdentity } from './activity.ts';
 import { Claims } from './claims.ts';
 import { askGitHub } from './exposure.ts';
@@ -336,7 +336,9 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     async ({ store, args: [t, id] }) => {
       const board = store.read(t);
       const card = [...board.cards, ...board.archive, ...board.trash].find((c) => c.id === id) ?? findCard(board, id);
-      return [200, { hand_overs: store.handOvers.of(t, card) }];
+      const handOvers = store.handOvers.of(t, card);
+      const traces = tracesOf(store.projectDir(t), id);
+      return [200, { hand_overs: handOvers, authors: authorsOf(traces, handOvers), since_return: sinceReturnOf(traces) }];
     },
   ],
   [

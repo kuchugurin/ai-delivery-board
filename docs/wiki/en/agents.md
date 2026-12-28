@@ -104,8 +104,8 @@ An open question does not stop a card: the agent is told to do what does not dep
 ## What an agent decides by itself
 
 Not every choice becomes a question. So an agent that hands a card over in Verify says what it decided without you: what was left out, a
-limit, a behaviour, a library. Without that list the card does not move. You read it in the card, in the row **Agent decided**, before
-you accept. If you do not agree, send the card back and say what has to be different.
+limit, a behaviour, a library. Without that list the card does not move. You read it in the card window, in the row **Decided by itself**
+of the report, before you accept. If you do not agree, send the card back and say what has to be different.
 
 An agent may also say that there was nothing, and the card shows that it said so. The board cannot know what is missing from the list:
 your own look at the result is still needed.
@@ -128,13 +128,14 @@ cancelled milestone. A card that is already in Build it may finish and hand over
 ## Who checks the work
 
 An agent that ticks a criterion says what it got: "40 of 40". One that does not hold is marked as failed, "38 of 40", and one
-that could not be checked stays open and says why. All of it stands under the criterion in the card, with the name of whoever checked.
+that could not be checked stays open and says why. All of it stands under the criterion in the card. Who did the work and who checked it
+is said at the bottom of the window; when several have checked, each criterion has its name.
 
-When the author's own check is not enough, open the card and choose **Who checks** under its criteria. A single criterion can be set
-apart in the card form.
+When the author's own check is not enough, open the card and choose **Who checks** in the table of its window. A single criterion can be
+set apart in the card form.
 
 - **Any agent**: no limit, the author may tick it too. This is how it stands until you choose.
-- **Another agent**: one that did not do the work. In Verify the card shows the words for it: copy them into the chat of that agent.
+- **Another agent**: one that did not do the work. In Verify the button **Ask another agent** copies the words for the chat of that agent.
   It does not take the card, and a person may check instead.
 - **A person**: only you.
 

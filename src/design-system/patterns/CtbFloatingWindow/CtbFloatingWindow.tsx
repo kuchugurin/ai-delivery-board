@@ -8,8 +8,8 @@
 // returns a width. A window shares its border with nothing: its own four edges are pulled, on two axes at once, and
 // the opposite edge must stay in place.
 
-import { useCallback, useId, useRef } from 'react';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 import { t } from '../../../i18n';
 import { CtbIcon } from '../../primitives/CtbIcon';
 import { CtbIconButton } from '../../primitives/CtbIconButton';
@@ -68,6 +68,79 @@ const clamp = (value: number, min: number, max: number): number => Math.min(Math
 const isControl = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest('button, a, input, [role="button"], [data-ctb-window-resizer]') !== null;
 
+/** What opens over a window for a moment and gives the focus back to it: a question, a list, a menu. */
+const OVER = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]';
+/** For so many frames after a change the window looks where the focus is: a question closes in its own time, and an answer that is on its way locks the buttons. */
+const WATCHED = 40;
+
+/**
+ * What had the focus is gone, or locked while something is being saved. The page would get the focus then, and with it every key, Escape too. It goes back to
+ * where it was as soon as that can take it, so that the next Tab goes on from there; to the window itself, when that place is gone or stays locked.
+ */
+function useFocusKept(root: RefObject<HTMLElement>, body: RefObject<HTMLElement>): void {
+  useEffect(() => {
+    const frame = root.current;
+    if (frame === null) return undefined;
+    /** The person is at work in this window, and `last` is where in it. */
+    let inside = false;
+    let last: HTMLElement | null = null;
+    /** The window itself has the focus only for want of a better place. */
+    let instead = false;
+    let left = 0;
+    let next = 0;
+    const isOver = (at: Element): boolean => {
+      const over = at.closest(OVER);
+      return over !== null && !over.contains(frame);
+    };
+    const follow = (e: Event) => {
+      const at = e.target;
+      if (!(at instanceof HTMLElement || at instanceof SVGElement)) return;
+      if (!frame.contains(at)) {
+        if (!isOver(at)) inside = false;
+        return;
+      }
+      inside = true;
+      if (e.type !== 'focusin') {
+        // Pressed on purpose while the window had the focus: nothing is given back over their head.
+        if (instead) [instead, last] = [false, null];
+      } else if (!(instead && at === body.current)) [instead, last] = [false, at as HTMLElement];
+    };
+    const look = () => {
+      next = 0;
+      left -= 1;
+      const at = document.activeElement;
+      const lost = at === null || at === document.body;
+      if (inside && (lost || (instead && at === body.current))) {
+        const there = last !== null && last !== body.current && frame.contains(last);
+        if (there && !last?.matches(':disabled')) {
+          instead = false;
+          last?.focus({ preventScroll: true });
+        } else if (lost && (!there || left <= 0)) {
+          instead = true;
+          body.current?.focus({ preventScroll: true });
+        }
+      }
+      if (left > 0) next = window.requestAnimationFrame(look);
+    };
+    const wake = () => {
+      left = WATCHED;
+      if (next === 0) next = window.requestAnimationFrame(look);
+    };
+    const watch = new MutationObserver(wake);
+    watch.observe(frame, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    // A question over the window stands beside the page, and nothing in the window changes when it closes.
+    watch.observe(document.body, { childList: true });
+    document.addEventListener('focusin', follow);
+    document.addEventListener('pointerdown', follow, true);
+    return () => {
+      watch.disconnect();
+      window.cancelAnimationFrame(next);
+      document.removeEventListener('focusin', follow);
+      document.removeEventListener('pointerdown', follow, true);
+    };
+  }, [body, root]);
+}
+
 export function CtbFloatingWindow({
   id,
   title,
@@ -96,6 +169,8 @@ export function CtbFloatingWindow({
 }: CtbFloatingWindowProps) {
   const titleId = useId();
   const rootRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useFocusKept(rootRef, bodyRef);
   const dragRef = useRef<{ pointerId: number; pointerX: number; pointerY: number; start: CtbWindowGeometry; edge: ResizeEdge | null } | null>(null);
 
   /**
@@ -218,6 +293,8 @@ export function CtbFloatingWindow({
       data-auto-height={autoHeight ? '' : undefined}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabel ? undefined : titleId}
+      // A press on its words, also on those beside the body, leaves the control that had the keyboard for the window, and not for the page.
+      tabIndex={-1}
       onKeyDown={(event) => {
         // A list or a calendar open over the window takes its own Escape.
         if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -252,7 +329,7 @@ export function CtbFloatingWindow({
         {contextLine ? <p className={styles.context}>{contextLine}</p> : null}
       </header>
 
-      <div className={styles.body} data-ctb={bodyDataCtb} tabIndex={-1}>
+      <div ref={bodyRef} className={styles.body} data-ctb={bodyDataCtb} tabIndex={-1}>
         {children}
       </div>
 

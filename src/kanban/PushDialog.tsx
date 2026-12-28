@@ -43,8 +43,8 @@ export function PushDialog() {
         <>
           <CtbButton
             variant="primary"
-            isDisabled={git.problem !== null || n === 0 || saving}
-            isLoading={saving}
+            isDisabled={git.problem !== null || n === 0}
+            isPending={saving}
             data-kanban-push=""
             onPress={() => void push().then((r) => setSaid(r.ok ? { ok: true, text: r.said ?? t('Pushed.', 'Отправлено.') } : { ok: false, text: r.message ?? '' }))}
           >

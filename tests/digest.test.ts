@@ -39,6 +39,13 @@ describe('stories', () => {
       ['2026-12-21', 'K-001', false],
     ]);
   });
+  it('tells apart what two people did to one card on one day, where several work', () => {
+    const by = (person: string | null, yours: boolean, more: Partial<ActivityEntry> = {}) => ({ actor: 'human' as const, agent: null, person, yours, ...more });
+    const stories = digest(log(by('Anna', false), by('Anna', false), by('Maria', true), by(null, false), { person: 'Maria', yours: true }), 0);
+    expect(stories.map((s) => [s.human, s.person, s.yours, s.steps[0].times])).toEqual([[false, undefined, undefined, 1], [true, null, false, 1], [true, 'Maria', true, 1], [true, 'Anna', false, 2]]);
+    // The board of one person has no names in its log, and its stories have none.
+    expect('person' in digest(log({ actor: 'human', agent: null }), 0)[0]).toBe(false);
+  });
   it('does not show a refused step as done, and counts repeated refusals', () => {
     const [story] = digest(log({ action: 'move', from: 'build', to: 'release', refused: 'human_only' }, { action: 'move', from: 'build', to: 'release', refused: 'human_only' }), 0);
     expect(story.steps).toEqual([]);

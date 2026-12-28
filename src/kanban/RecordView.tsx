@@ -4,7 +4,7 @@ import { Fragment } from 'react';
 import type { MouseEvent } from 'react';
 import type { Card } from '../domain/board';
 import { points, recordBlocks, recordInline } from '../domain/record';
-import type { RecordInline } from '../domain/record';
+import type { RecordBlock, RecordInline } from '../domain/record';
 import { t } from '../i18n';
 import { useKanbanOptional } from './KanbanProvider';
 import styles from './Kanban.module.css';
@@ -119,10 +119,12 @@ export function MissingText({ card }: { readonly card: Pick<Card, 'record_ref'> 
   );
 }
 
-export function RecordView({ text }: { readonly text: string }) {
+export const RecordView = ({ text }: { readonly text: string }) => <RecordBlocks blocks={recordBlocks(text)} />;
+
+export function RecordBlocks({ blocks }: { readonly blocks: readonly RecordBlock[] }) {
   return (
     <div className={styles.record} data-kanban-record="">
-      {recordBlocks(text).map((block, i) => {
+      {blocks.map((block, i) => {
         if (block.kind === 'heading') {
           return (
             <h3 key={i} className={styles.recordHead}>

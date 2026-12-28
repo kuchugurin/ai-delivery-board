@@ -18,6 +18,15 @@ describe('the card window', () => {
     expect(g.x + g.width).toBeLessThanOrEqual(420);
   });
 
+  it('is whole on a low screen too, such as a phone on its side: its last line is the decision', () => {
+    for (const [width, height] of [[844, 390], [667, 375], [1280, 400], [360, 300]] as const) {
+      const g = centred({ width, height }, PANEL_WIDTH);
+      expect([g.y >= 0, g.y + g.height <= height, g.height >= Math.min(320, height)], `${width}x${height}`).toEqual([true, true, true]);
+    }
+    // Where there is room, it does not go over the tabs.
+    expect(centred({ width: 1280, height: 520 }, PANEL_WIDTH).y).toBe(centred({ width: 1280, height: 900 }, PANEL_WIDTH).y);
+  });
+
   it('placed by hand it stays, and a smaller browser window only pushes it back inside', () => {
     const placed = { x: 900, y: 300, width: 600, height: 500 };
     expect(inside({ width: 1916, height: 940 }, placed)).toEqual(placed);

@@ -29,6 +29,7 @@ import {
 } from '../domain/economics';
 import type { AgentForecast, Billing, CardEconomics, EconomicsConfig, HarnessId, Spend, SpendLine, TokenKind } from '../domain/economics';
 import { locale, t } from '../i18n';
+import { newEstimate, rangeOf } from './costsInShort';
 import styles from './Economics.module.css';
 import kanban from './Kanban.module.css';
 
@@ -53,9 +54,6 @@ export function lineTitle(config: EconomicsConfig | null, l: Pick<SpendLine, 'ha
 }
 
 const trackOf = (data: CardEconomics) => TRACKS.find((x) => x.id === data.track)?.title ?? data.track;
-
-/** The estimate was set or changed after the work had started: a second opinion next to the forecast that is kept. */
-const newEstimate = (data: CardEconomics): boolean => data.forecast.some((f) => f.basis === 'manual') && !(data.saved?.basis === 'manual' && data.saved.tokens.about === data.estimate_tokens);
 
 function savedBasis(s: SavedForecast): string {
   const when = t(`Written on ${stamp(s.at)}, when the card entered Build for the first time, and not changed since.`, `Записан ${stamp(s.at)}, когда карточка впервые вошла в Build, и с тех пор не меняется.`);
@@ -202,7 +200,7 @@ const OUTCOME = {
 function SavedTable({ saved, data }: { readonly saved: SavedForecast; readonly data: CardEconomics }) {
   const money = saved.usd !== null && !data.actual.unpriced;
   const spent = totalTokens(data.actual.tokens);
-  const range = saved.usd && money ? formatUsdRange(saved.usd.low, saved.usd.high) : saved.tokens.low !== null && saved.tokens.high !== null ? `${formatTokens(saved.tokens.low)} - ${formatTokens(saved.tokens.high)}` : null;
+  const range = rangeOf(saved, money);
   const against = againstSaved(saved, data.actual);
   // Work that goes on may still catch up with the forecast, but it cannot come back under it.
   const outcome = against !== null && (against === 'above' || (data.place !== null && isAccepted(data.place))) ? against : null;

@@ -97,7 +97,8 @@ This guards against haste, not against intent: the same command can be written i
 | A customer cannot see the orders of others | Another agent |
 | I like the text of the email | A human |
 
-Start the check by another agent in a new chat: in Verify the card gives you a ready request for it. [Who checks the work](agents.md#who-checks-the-work).
+Start the check by another agent in a new chat: in Verify the button **Ask another agent** in the card window copies a request for it.
+[Who checks the work](agents.md#who-checks-the-work).
 
 ## Check the harness itself
 

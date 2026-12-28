@@ -44,6 +44,11 @@
     border-color: var(--component-field-border-invalid);
   }
 
+  .checkbox[data-crossed]:not([data-selected]) .box {
+    border-color: var(--semantic-color-status-critical-fg);
+    color: var(--semantic-color-status-critical-fg);
+  }
+
   .mark {
     flex: none;
   }
@@ -51,6 +56,8 @@
   .label {
     display: inline-flex;
     align-items: center;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   /* The label is announced and takes no space. ABSOLUTE POSITIONING DOES TWO THINGS HERE: it takes the label off the
@@ -73,7 +80,8 @@
     outline-offset: calc(-1 * var(--border-width-thick));
   }
 
-  .checkbox[data-disabled] {
+  .checkbox[data-disabled],
+  .checkbox[data-readonly] {
     opacity: var(--opacity-disabled);
     cursor: not-allowed;
   }

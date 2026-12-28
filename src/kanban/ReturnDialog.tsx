@@ -24,7 +24,7 @@ function Ask({ card, to }: Pick<Returning, 'card' | 'to'>) {
       description={card.title}
       footer={
         <>
-          <CtbButton variant="primary" isDisabled={why.trim() === '' || saving} isLoading={saving} data-kanban-return="" onPress={send}>
+          <CtbButton variant="primary" isDisabled={why.trim() === ''} isPending={saving} data-kanban-return="" onPress={send}>
             {t('Send back', 'Вернуть')}
           </CtbButton>
           <CtbButton variant="quiet" onPress={() => void answerReturn(null)}>

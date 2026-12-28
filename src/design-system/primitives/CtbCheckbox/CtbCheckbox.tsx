@@ -13,7 +13,11 @@ export interface CtbCheckboxProps {
   isIndeterminate?: boolean;
   onChange?: (value: boolean) => void;
   isDisabled?: boolean;
+  /** Looks locked, and keeps its mark and its place under the keyboard: for the time a press is being saved. */
+  isReadOnly?: boolean;
   isInvalid?: boolean;
+  /** Looked at, and it does not hold: a cross in the empty box. For assistive technology the label has to say it in words. */
+  isCrossed?: boolean;
   value?: string;
   name?: string;
   className?: string;
@@ -34,7 +38,9 @@ export function CtbCheckbox({
   isIndeterminate,
   onChange,
   isDisabled,
+  isReadOnly,
   isInvalid,
+  isCrossed,
   value,
   name,
   className,
@@ -47,10 +53,12 @@ export function CtbCheckbox({
       isIndeterminate={isIndeterminate}
       onChange={onChange}
       isDisabled={isDisabled}
+      isReadOnly={isReadOnly}
       isInvalid={isInvalid}
       value={value}
       name={name}
       data-ctb="checkbox"
+      data-crossed={isCrossed || undefined}
       className={[styles.checkbox, className].filter(Boolean).join(' ')}
     >
       {({ isSelected: selected, isIndeterminate: indeterminate }) => (
@@ -60,6 +68,8 @@ export function CtbCheckbox({
               <CtbIcon name="minus" size="sm" className={styles.mark} />
             ) : selected ? (
               <CtbIcon name="check" size="sm" className={styles.mark} />
+            ) : isCrossed ? (
+              <CtbIcon name="close" size="sm" className={styles.mark} />
             ) : null}
           </span>
           <span className={labelHidden ? styles.srOnlyLabel : styles.label}>{children}</span>

@@ -6,11 +6,11 @@ import { memo } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { CtbIcon } from '../design-system';
 import { ACCEPTED_STAGES, DATA_CLASSES, SENSITIVE_DATA_CLASSES, TRACKS, hasCriteria, openQuestions } from '../domain/board';
-import { checkAddressesOf } from '../domain/record';
 import type { CommitState, Held, PullRef } from '../api/client';
 import { t } from '../i18n';
 import type { Card } from '../domain/board';
 import { ago, holderName, pullTrouble, pullWords } from './pulls';
+import { pagesOf } from './story';
 import type { FactId } from './view';
 import styles from './Kanban.module.css';
 
@@ -63,7 +63,7 @@ export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = fals
   const gated = !hasCriteria(card);
   const locked = gated && !ACCEPTED_STAGES.includes(card.stage);
   const sensitive = SENSITIVE_DATA_CLASSES.includes(card.data_class);
-  const checks = checkAddressesOf(card);
+  const checks = pagesOf(card);
   const asked = openQuestions(card);
   const says = (fact: FactId) => facts.includes(fact);
   const section = says('section') && !rowSaysSection && card.section !== '' ? card.section : null;

@@ -55,7 +55,7 @@ Agents do the work, you accept it. Work cannot be accepted until every criterion
 | 1/2 | One criterion of two is ticked |
 | #12 | A pull request on GitHub. A triangle next to it: something is wrong there |
 | Trivial, Small, Large | Task size: a typo, an ordinary change, anything risky. Large is handed over with a report |
-| Agent's report | What was done and why, what the review found, risks for the data. The agent writes it, you read it in the card window |
+| Agent's report | What the agent decided by itself, what was done and why, what the review found, risks for the data. The agent writes it, you read it in the card window |
 | Data class | Confidential and personal data does not go to a public repository, and the agent names its risks |
 | WIP limit | How many cards may be in Plan, and how many in Build, at once |
 

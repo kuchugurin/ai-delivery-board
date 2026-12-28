@@ -282,7 +282,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `POST …/cards/<id>/questions` | `{question, options, advice?}` | 201 `{…, card}`; agents only (rule 14) |
 | `POST …/cards/<id>/questions/<n>/answer` | `{answer}` | `{…, card}`; from an agent it is a quote |
 | `POST …/cards/<id>/questions/<n>/withdraw` | `{reason}` | `{…, card}`; agents only |
-| `GET …/cards/<id>/hand-overs` | | `{hand_overs}`: every hand-over of the card, the newest first |
+| `GET …/cards/<id>/hand-overs` | | `{hand_overs, authors, since_return}`: every hand-over of the card, the newest first; the agents that did the work, by the activity log (section 11), every name once, an empty one for an agent that gave none, and without those that only checked the work or put the card in order: a checker is among them once it marks a criterion in Build as one that holds; what was written since the work came back the last time: `{at, until, heard, fields}`, `at` the time of that return in this log and `until` that of the last line, `heard` when an agent did any of it, `fields` the names of what was written, and `null` when the log has no return. A return on the card that is later than `at`, or a card changed later than `until`: that was done on another computer, and this log knows nothing of it |
 | `GET /api/tenants/<project>/hand-overs?q=<words>` | | `{cards}`: numbers of the cards whose hand-over has all these words |
 | `POST …/cards/<id>/claim` | `{take_over?}` | `{claim, claims}`: hold the card; agents only |
 | `DELETE …/cards/<id>/claim` | | free the card: its holder, or a human |
@@ -348,10 +348,14 @@ The page makes and reads the file itself, in the browser; the server gets cards 
 `record` is read by an agent through the connector and by a human in the card window. The window understands exactly this:
 
 - a paragraph that starts with `**What it is.**` is a section heading with text; `**How to check** · where` (or the Russian
-  `**Как проверить** · где`) is a heading together with the place;
+  `**Как проверить** · где`) is a heading together with the place, and so are `## How to check · where`, `## How to check: where` and
+  `## How to check (where)`. What follows it stands at the top of the card window, up to the next heading that is not smaller than its own:
+  `###` is smaller than `##`, and a line in bold is smaller than any `#`. Two exceptions: `**On a phone:**`, with a colon and numbered steps under it,
+  goes on with the steps above it; `**What is done.**`, with a full stop, begins a section of its own after `## How to check` as well, unless what
+  follows that heading is divided by such lines from the first one on. A `#` after an indent is no heading: under a step it is a comment of a command;
 - `1. do this` with `→ what you see` lines under it is a step;
 - `- [x]` and `- [ ]` are check marks, `- ` is a list item, `**bold**` and `` `code` `` work inside a line;
-- an `http://` or `https://` address is a link in a new tab; no other scheme becomes a link;
+- an `http://` or `https://` address is a link in a new tab; no other scheme becomes a link. `[words](address)` is shown as the words and the address;
 - `K-<N>` and `t_<project>_<N>` link to a card, of this project or another one;
 - a relative path in `` `code` `` with a folder and an extension links to `GET …/file?path=…`. The server gives only files
   inside the project. It refuses `..`, absolute paths, links that lead outside, hidden files (except `.github`),
@@ -364,7 +368,7 @@ The page makes and reads the file itself, in the browser; the server gets cards 
 1. When it finishes, the agent stages the card's files (`git add`).
 2. It writes a ` ```commit ` block into `record`. The subject names the card first: `feat(shop): K-012 order export`.
 3. It moves the card to Verify and writes where to look: `**How to check** · http://…`, one section per screen. The card
-   shows these addresses as links.
+   shows these addresses as links, and after them those from `next` and `state`; not these two after a return, while nobody has written to the card.
 4. A human checks and moves the card to Release. The card window shows the prepared commit with its files. The button
    commits exactly the index and `board/tasks.json`.
 5. The cloud in the header (its number counts the commits) shows what will go out and pushes the current branch to its upstream, never with `--force`.
@@ -410,7 +414,7 @@ Every write to the board, every refusal at a gate (403, 422) and every attempt o
 `{n, at, actor, agent, action, card, from, to, fields, refused, board_version, prev, hash}`.
 
 - `actor` is `human` or `agent`; `agent` is `{name, model, session}` from the headers (section 7) or `null`.
-- `fields` are the names of changed fields. Values, titles and card texts are not logged.
+- `fields` are the names of changed fields; `failed` is added to `criteria` when one was marked as not holding. Values, titles and card texts are not logged.
 - `hash` is SHA-256 of the line together with `prev`, the previous hash. `GET …/activity` checks the chain and gives the
   first broken line in `broken_at`. This reveals a later edit. It does not reveal lines
   cut off the end and does not stop someone who can rewrite the whole file.

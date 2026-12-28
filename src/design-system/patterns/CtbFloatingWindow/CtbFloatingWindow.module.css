@@ -31,7 +31,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-75);
-    padding-block-end: var(--component-shell-panel-inset);
     padding-inline: var(--component-shell-panel-inset);
     border-block-end: var(--border-width-hair) solid var(--component-shell-panel-header-border);
     cursor: grab;
@@ -88,14 +87,16 @@
   }
 
   .context {
-    margin: 0;
+    margin: 0 0 var(--space-150);
     font-size: var(--font-size-200);
     line-height: var(--font-line-height-snug);
     color: var(--component-shell-panel-muted-fg);
   }
 
-  /* The body scrolls inside itself - the page under the window never scrolls. */
+  /* The body scrolls inside itself - the page under the window never scrolls. It is also what hidden inputs and words for a screen reader are placed in:
+     placed in the window, they would let the focus scroll its header and footer out of sight. */
   .body {
+    position: relative;
     flex: 1 1 auto;
     min-block-size: 0;
     overflow-y: auto;
@@ -106,16 +107,19 @@
     gap: var(--component-shell-panel-section-gap);
   }
 
-  /* The window body is focused by the program (tabIndex −1) and never by Tab: it is not a target but the place where
-     targets live. So it draws no frame at all; the targets inside show the focus themselves. */
+  /* The window and its body are focused by the program or by a press (tabIndex −1) and never by Tab: they are not a target but the place where
+     targets live. So they draw no frame at all; the targets inside show the focus themselves. */
+  .window:focus,
+  .window:focus-visible,
   .body:focus,
   .body:focus-visible {
     outline: none;
   }
 
+  /* Always in sight, so it takes no more height than it needs. */
   .footer {
     flex: none;
-    padding: var(--component-shell-panel-inset);
+    padding: var(--space-150) var(--component-shell-panel-inset);
     border-block-start: var(--border-width-hair) solid var(--component-shell-panel-header-border);
   }
 
