@@ -18,6 +18,8 @@ import type { PullRef, PullsReport } from '../api/client';
 import { useLock, useSettle } from './settle';
 import { backWords, checkWords } from './story';
 import type { Story } from './story';
+import { nameOf, touchedLine } from './touched';
+import type { TouchedHere, TouchedLine } from './touched';
 import { useTyped } from './typed';
 import { changedOf, returnStage, unmetOf } from './waiting';
 import { waitsForAnother, whoDid } from './whoDid';
@@ -51,6 +53,40 @@ function Old({ card }: { readonly card: Card }) {
         <strong>{t('Checked before the rework', 'Проверено до переделки')}:</strong> {first.text}
       </span>
       {rest.length > 0 ? <span className={styles.factNote}>{t(`and ${rest.length} more`, `и ещё ${rest.length}`)}</span> : null}
+    </p>
+  );
+}
+
+/** So many names fit into a line and are still read. */
+const NAMED = 3;
+const hintOf = ({ path, removed }: TouchedHere): string => (removed === 0 ? path : `${path} · ${t(`lines removed or rewritten: ${removed}`, `удалено или переписано строк: ${removed}`)}`);
+
+/** The work has changed earlier tests, or what is checked at all. That may be right, so nothing is held back: the person looks at it. */
+function Checks({ line }: { readonly line: TouchedLine }) {
+  if (line.count === 0) return <p className={styles.decisionSaid} data-kanban-touched="unknown">{t('It cannot be seen whether the checks were changed', 'Не видно, менялись ли проверки')}</p>;
+  const [named, rest] = [line.files.slice(0, NAMED), line.count - Math.min(line.files.length, NAMED)];
+  return (
+    <p className={styles.decisionSaid} data-old="" data-kanban-touched={line.count}>
+      <span>
+        <strong>{t('The agent has changed the checks', 'Агент менял проверки')}:</strong>{' '}
+        {named.map((f, i) => (
+          <Fragment key={f.path}>
+            {i > 0 ? ', ' : null}
+            {f.look === undefined ? (
+              <span title={hintOf(f)}>{nameOf(f.path)}</span>
+            ) : (
+              <a href={f.look} target="_blank" rel="noopener noreferrer" title={hintOf(f)}>
+                {nameOf(f.path)}
+              </a>
+            )}
+          </Fragment>
+        ))}
+      </span>
+      {rest > 0 ? (
+        <span className={styles.factNote} title={line.files.slice(NAMED).map(hintOf).join('\n')}>
+          {t(`and ${rest} more`, `и ещё ${rest}`)}
+        </span>
+      ) : null}
     </p>
   );
 }
@@ -152,7 +188,7 @@ function Reason({ card, onSent, onGiveUp }: { readonly card: Card; readonly onSe
 }
 
 export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }: DecisionBarProps) {
-  const { tenant, moveCard, acceptCode, saving, can, pulls, codeNews, lookAtNews, returning } = useKanban();
+  const { tenant, moveCard, acceptCode, saving, can, git, pulls, codeNews, lookAtNews, returning } = useKanban();
   /** The person has thought better of sending it back: the keyboard goes on from that button, which is drawn anew. */
   const [gaveUp, setGaveUp] = useState(false);
   /** The board has refused and says what is new. The second half of a double press is no answer to that. */
@@ -193,6 +229,7 @@ export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }
   // A line of its own from the start: the buttons do not jump when the names come from the server.
   // Of new code nobody has said yet who checked it.
   const who = again ? null : story === null ? '\u00a0' : whoDid(card, story.authors, can.folder);
+  const checks = touchedLine(card, pulls, can.folder ? git?.cards[card.id] : undefined);
   const another = story !== null && waitsForAnother(card, story.authors);
   const accept: ReactNode = !can.lead ? null : again ? (
     <CtbButton variant="primary" size="sm" isDisabled={saving || !ready} data-kanban-accept-code="" onPress={() => answered(acceptCode(card.id), 'data-kanban-accept-code', true)}>
@@ -209,6 +246,7 @@ export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }
         <div className={styles.decisionWords}>
           {again ? null : <Unmet card={card} />}
           {again ? null : <Old card={card} />}
+          {checks === null ? null : <Checks line={checks} />}
           {news}
           {why.map((x) => (
             <p key={x} className={styles.decisionSaid}>

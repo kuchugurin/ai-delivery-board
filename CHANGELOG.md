@@ -17,6 +17,8 @@ again. Boards of an older schema are upgraded when they are read.
   checked. The refusal names the criteria that are missing.
 - **After a return, old checks say that they are old.** What was checked before the rework is marked **before the rework** and does not count until somebody
   checks it again. If your own mark or a mark of another agent is left from that time, the line by the **Accept** button names it.
+- **You see when the agent has changed the checks themselves.** If it has removed or rewritten lines of earlier tests, or touched CI, linters or the rules for
+  agents, the line by the **Accept** button says so and names the files. New tests do not count, and nothing is blocked.
 
 **What you need to do**
 

@@ -41,7 +41,7 @@ opens by itself. When nothing waits for you, there is no button; if an agent sti
 4. **Accept.** Under each criterion stands what the check showed; a red cross means it does not hold. The line at the bottom of the window
    says who did the work and who checked it. If that is one and the same agent, **Ask another agent** copies the words for the chat of the
    other. Check the criteria and press **Accept** in the same line. While something is not met the button is locked, and what is
-   missing stands beside it.
+   missing stands beside it. **The agent has changed the checks** names earlier tests and rules it has touched: ask why, or look at the difference.
 5. **Commit.** The card window shows the prepared commit and its files. Look through the list: is there anything foreign?
    Press **Commit**, then push: the cloud in the header. If other agents are at work in the same folder, the window says so.
 6. **Not accepted?** Press **Send back**: the card goes to where it was handed over from, usually Build. The board asks what has to be

@@ -27,6 +27,8 @@ import { LOCAL_FILES, exposureMessage, isExposed, sensitiveCards, visibilityOf }
 import type { Exposed, VisibilityLookup } from './exposure.ts';
 import type { Board, Card } from '../src/domain/board.ts';
 import { commitMessageOf } from '../src/domain/record.ts';
+import { isCheckFile, touchedOf } from '../src/domain/touched.ts';
+import type { FileChange, Touched } from '../src/domain/touched.ts';
 
 const GIT_TIMEOUT_MS = 15_000;
 /** A commit runs the hooks of the project, and those may run its linters and tests. */
@@ -53,6 +55,8 @@ export interface GitState {
   readonly ahead: readonly GitCommit[];
   /** Staged paths: what will be committed. */
   readonly staged: readonly string[];
+  /** What of the checks themselves is changed in them. */
+  readonly touched: Touched;
   /** The board changed since the last commit and git does not ignore it: it goes in with the index. */
   readonly boardChanged: boolean;
   /** Fingerprint of the index and HEAD: a commit is made only if the dialog showed the same. */
@@ -63,7 +67,8 @@ export interface GitState {
 
 export type CommitState =
   | { readonly kind: 'done'; readonly short: string; readonly subject: string; readonly pushed: boolean }
-  | { readonly kind: 'ready'; readonly subject: string; readonly files: readonly string[] }
+  /** `touched`: earlier tests or rules are changed in it (src/domain/touched.ts); absent when they are not. */
+  | { readonly kind: 'ready'; readonly subject: string; readonly files: readonly string[]; readonly touched?: Touched }
   | { readonly kind: 'none'; readonly reason: string };
 
 /** Git as the page sees it: the branch, what is not pushed, and the commit state of every card. */
@@ -120,12 +125,15 @@ function commitsOf(out: string): GitCommit[] {
     });
 }
 
+const NOTHING: Touched = { files: [], count: 0 };
+
 const failed = (problem: string): GitState => ({
   branch: null,
   upstream: null,
   head: null,
   ahead: [],
   staged: [],
+  touched: NOTHING,
   boardChanged: false,
   index: '',
   problem,
@@ -145,6 +153,23 @@ const samePath = (a: string, b: string) => {
   };
   return norm(a) === norm(b);
 };
+
+/** `git diff --numstat -z`: "added, removed, path", and for a renamed file an empty path with the former and the new one after it. "-" is a file without lines. */
+function changesOf(out: string, kinds: ReadonlyMap<string, FileChange['kind']>): FileChange[] {
+  const found: FileChange[] = [];
+  const parts = out.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const [, added, removed, path] = /^(\d+|-)\t(\d+|-)\t([^]*)$/.exec(parts[i] ?? '') ?? [];
+    if (path === undefined) continue;
+    const lines = { added: Number(added) || 0, removed: Number(removed) || 0 };
+    if (path !== '') found.push({ path, kind: kinds.get(path) ?? 'modified', ...lines });
+    else {
+      found.push({ path: parts[i + 2] ?? '', was: parts[i + 1] ?? '', kind: 'renamed', ...lines });
+      i += 2;
+    }
+  }
+  return found;
+}
 
 /** Read the project's git. Writes nothing. */
 export async function readGit(projectDir: string): Promise<GitState> {
@@ -181,7 +206,20 @@ export async function readGit(projectDir: string): Promise<GitState> {
   }
   const parts = rawRun.out.split('\0').filter((p) => p !== '');
   const staged: string[] = [];
-  for (let i = 0; i + 1 < parts.length; i += 2) staged.push(parts[i + 1] ?? '');
+  const kinds = new Map<string, FileChange['kind']>();
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const path = parts[i + 1] ?? '';
+    staged.push(path);
+    const letter = parts[i]?.at(-1);
+    kinds.set(path, letter === 'A' ? 'added' : letter === 'D' ? 'deleted' : 'modified');
+  }
+  let touched = NOTHING;
+  // Another git, and only when there is something to ask about: most of the time there is not.
+  if (staged.some(isCheckFile)) {
+    const linesRun = await git(projectDir, ['-c', 'core.quotepath=off', 'diff', '--cached', '--numstat', '-z', '--find-renames']);
+    if (!linesRun.ok) return failed(t(`git could not read the index: ${linesRun.message}`, `git не прочитал индекс: ${linesRun.message}`));
+    touched = touchedOf(changesOf(linesRun.out, kinds));
+  }
   const byCard = new Map<string, GitCommit>();
   for (const commit of commitsOf(logRun.out)) {
     if (commit.card !== null && !byCard.has(commit.card)) byCard.set(commit.card, commit);
@@ -194,6 +232,7 @@ export async function readGit(projectDir: string): Promise<GitState> {
     head: head ?? null,
     ahead,
     staged,
+    touched,
     boardChanged: !ignored && (staged.includes(BOARD_FILE) || treeRun.out.trim() !== '' || untrackedBoard),
     index: createHash('sha256').update(`${head}\n${rawRun.out}`).digest('hex').slice(0, 12),
     problem: null,
@@ -236,7 +275,7 @@ export function commitState(card: Pick<Card, 'id' | 'record'>, state: GitState):
     };
   }
   const files = state.boardChanged && !state.staged.includes(BOARD_FILE) ? [...state.staged, BOARD_FILE] : [...state.staged];
-  return { kind: 'ready', subject, files };
+  return { kind: 'ready', subject, files, ...(state.touched.count > 0 ? { touched: state.touched } : {}) };
 }
 
 export function gitView(board: Board, state: GitState): GitView {

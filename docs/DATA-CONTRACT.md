@@ -434,6 +434,19 @@ those sent from the fork count. If GitHub does not answer, the last known state 
 - Failed checks do not close Release: the card warns, a human decides.
 - To switch it off in a project: `git config kanban.pulls off`. Other hosts than GitHub are not supported.
 
+**Changed checks.** Whoever writes the code can also change what it is checked by. When a card waits for a human, or new code has come after its
+acceptance, the line by the buttons says "The agent has changed the checks" and names the files. It blocks nothing.
+
+- It counts: lines taken away or rewritten in earlier tests, a deleted test, one renamed so that it is a test no more; and any change, also a
+  new file, of CI, of the settings of linters, types and test runners, of `CODEOWNERS`, and of the rules for agents (`AGENTS.md`, `CLAUDE.md`,
+  `.claude/` and the like). New tests and lines only added to earlier ones do not count. The list of names is in `src/domain/touched.ts`.
+- It looks at the files the agent has staged for this card (point 1 above) and at the pull requests of the card. The board in a folder asks GitHub about the
+  20 open ones updated last. In a pull request it is the field `touched`: `{"files": [{"path", "removed"}], "count"}`, up to 20 files; `null` when that could
+  not be seen, and then the line says so.
+- Only names of files and numbers of lines are read, never the code. Agents do not get them: the names come from outside.
+- It does not see: what the agent has committed past the pull request, scripts in `package.json` and other files that hold more than checks, on GitHub also
+  a test renamed so that it is a test no more.
+
 ## 10. The journal: a protocol for agents
 
 A move made by a human is their word. At the start of a session the project's agent:

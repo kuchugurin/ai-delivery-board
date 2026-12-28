@@ -17,6 +17,8 @@
 
 import { execFile } from 'node:child_process';
 import type { Board, Card } from '../src/domain/board.ts';
+import { HUB_FILE, touchedInPull } from '../src/domain/touched.ts';
+import type { HubFile, Touched } from '../src/domain/touched.ts';
 import { t } from '../src/i18n/index.ts';
 import { githubRepo } from './exposure.ts';
 
@@ -42,6 +44,11 @@ export interface PullRef {
   readonly changed?: true;
   /** With `changed`: the page with what has come since the acceptance, or with all of it when nothing of this pull request was accepted. */
   readonly changes?: string;
+  /**
+   * It changes the checks themselves: earlier tests or rules (src/domain/touched.ts). `null`: that could not be seen. Absent when it does not, and for
+   * one the board has not asked about. For the page only: names of files come from outside, and agents do not get them.
+   */
+  readonly touched?: Touched | null;
 }
 
 /** A pull request as GitHub gave it, with the cards it names. */
@@ -73,6 +80,8 @@ export interface RawPulls {
 export type PullLookup = (repo: string) => Promise<RawPulls>;
 
 export interface RawPull {
+  /** Only of those that are still open. */
+  readonly files?: { readonly totalCount: number; readonly nodes: readonly HubFile[] } | null;
   readonly number: number;
   readonly title: string;
   readonly state: string;
@@ -100,6 +109,9 @@ const QUERY = `query($owner: String!, $name: String!) {
         last: commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       }
     }
+    open: pullRequests(first: 20, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes { number files(first: 100) { totalCount nodes { ${HUB_FILE} } } }
+    }
   }
 }`;
 
@@ -115,8 +127,9 @@ export const askPulls: PullLookup = (repo) =>
         return fail(new Error(missing ? t('the GitHub CLI (gh) is not installed', 'не установлен GitHub CLI (gh)') : String(said)));
       }
       try {
-        const { parent, pullRequests } = (JSON.parse(stdout) as { data: { repository: { parent: { nameWithOwner: string } | null; pullRequests: { nodes: RawPull[] } } } }).data.repository;
-        done({ parent: parent?.nameWithOwner ?? null, pulls: pullRequests.nodes });
+        const { parent, pullRequests, open } = (JSON.parse(stdout) as { data: { repository: { parent: { nameWithOwner: string } | null; pullRequests: { nodes: RawPull[] }; open: { nodes: Pick<RawPull, 'number' | 'files'>[] } } } }).data.repository;
+        const files = new Map(open.nodes.map((p) => [p.number, p.files]));
+        done({ parent: parent?.nameWithOwner ?? null, pulls: pullRequests.nodes.map((p) => (files.has(p.number) ? { ...p, files: files.get(p.number) ?? null } : p)) });
       } catch {
         fail(new Error(t('the answer of gh could not be read', 'ответ gh не прочитался')));
       }
@@ -134,6 +147,13 @@ const checksOf = (p: RawPull): PullChecks => {
   return s === undefined ? null : s === 'SUCCESS' ? 'ok' : s === 'FAILURE' || s === 'ERROR' ? 'failed' : 'running';
 };
 
+/** `null` from GitHub is "it did not say". */
+const touchedBy = ({ files }: RawPull): Pick<PullRef, 'touched'> => {
+  if (files === undefined) return {};
+  const touched = files === null ? null : touchedInPull(files.nodes, files.totalCount <= files.nodes.length);
+  return touched?.count === 0 ? {} : { touched };
+};
+
 const urlOf = (repo: string, n: number) => `https://github.com/${repo}/pull/${n}`;
 
 /** `own` is the project's repository: the same one, or the fork the pull request has to come from. */
@@ -148,6 +168,7 @@ export function readPull(repo: string, p: RawPull, own: string = repo): Pull {
     checks: checksOf(p),
     review: p.reviewDecision === 'APPROVED' ? 'approved' : p.reviewDecision === 'CHANGES_REQUESTED' ? 'changes' : null,
     title: p.title,
+    ...touchedBy(p),
     cards: ours ? [...new Set(named)] : [],
   };
 }
