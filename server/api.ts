@@ -45,7 +45,9 @@ import {
   withdrawQuestion,
 } from '../src/domain/board.ts';
 import type { Actor, Board, Card } from '../src/domain/board.ts';
+import { datesOf } from '../src/domain/dates.ts';
 import { changeTimeline, importPlan } from '../src/domain/timeline.ts';
+import { whatWaits } from '../src/domain/waiting.ts';
 import { langOfHeader, setLangResolver, t } from '../src/i18n/index.ts';
 import type { Lang } from '../src/i18n/index.ts';
 import { agentOf, assertLogWritable, authorsOf, identity, importFacts, readActivity, sinceReturnOf, timelineFacts, tracesOf } from './activity.ts';
@@ -212,6 +214,14 @@ function spending(store: Store, options: ApiOptions): Book {
   return bookOf(read, { today: localIso(new Date()).slice(0, 10), unread, loose: looseDays(store.db), subscriptions: new Prices(store.db).subscriptions() });
 }
 
+/** The projects of the list that have dates ahead. Whoever works on a board in a folder does everything on it. */
+function datesAhead(store: Store, options: ApiOptions): Json {
+  const today = localIso(new Date()).slice(0, 10);
+  const listed = new Set(listedTenants(store, options.projectList ?? defaultProjectListPath()).filter((x) => x.listed).map((x) => x.name));
+  const { read, unread } = everywhere(store, (name) => (listed.has(name) ? [store.read(name)].map((board) => datesOf(name, board, today, whatWaits(board, { write: true, lead: true }, () => false).total, true)) : []));
+  return { today, dates: read.flat().filter((x) => x !== null), unread: unread.filter((x) => listed.has(x.name)) };
+}
+
 const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
   ['GET', /^\/api\/config$/, async () => [200, apiConfig()]],
   ['GET', /^\/api\/economics$/, async ({ options }) => [200, { config: loadEconomicsConfig(options.economicsConfig ?? defaultConfigPath()) }]],
@@ -220,6 +230,7 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     new RegExp(`^${T}/economics$`),
     async ({ store, args: [t], options }) => [200, { report: reportOf(store, options, t) }],
   ],
+  ['GET', /^\/api\/dates$/, async ({ store, options }) => [200, datesAhead(store, options)]],
   ['GET', /^\/api\/spending$/, async ({ store, options }) => [200, { spending: spending(store, options) }]],
   [
     'GET',

@@ -1,7 +1,7 @@
 // The timeline at the doors of the board: the address of the page, the tools of an agent, the lines of the log.
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -252,5 +252,41 @@ describe('what the log takes from a body nobody has checked', () => {
     [{ do: 'pause', moves: [{ id: 'M-2' }], reason: 'x' }, { action: 'timeline_pause', fields: ['moves', 'reason'] }],
   ])('%j', (sent, facts) => {
     expect(timelineFacts(sent)).toEqual(facts);
+  });
+});
+
+describe('all the projects at once', () => {
+  const ahead = async (who = asHuman(port, token)) => (await http(port, 'GET', '/api/dates', undefined, who)).data;
+  const at = (project: string, path: string, body: unknown) => http(port, 'POST', `/api/tenants/${project}${path}`, body, asHuman(port, token));
+
+  it('says what lies ahead in each of the list, the nearest first, and how much waits there', async () => {
+    for (const project of ['app', 'hidden', 'empty', 'broken']) mkdirSync(join(root, project));
+    await card('Pay by card');
+    await change({ do: 'add', title: 'Pilot', due: inDays(20), cards: ['K-001'] });
+    await change({ do: 'add', title: 'Beta', due: inDays(10) });
+    for (const project of ['app', 'hidden']) {
+      await at(project, '/cards', { card: { title: 'Work of its own', criteria: ['It works'], stage: 'inbox' } });
+      await at(project, '/timeline', { do: 'add', title: `Of ${project}`, due: inDays(5) });
+    }
+    await at('empty', '/cards', { card: { title: 'No dates here', criteria: ['It works'], stage: 'inbox' } });
+    mkdirSync(join(root, 'broken', 'board'));
+    writeFileSync(join(root, 'broken', 'board', 'tasks.json'), '{');
+    await http(port, 'PATCH', '/api/tenants/hidden', { listed: false }, asHuman(port, token));
+    const { today: day, dates, unread } = await ahead();
+    expect(day).toBe(today());
+    expect(dates.map((x: { project: string; dates: { title: string }[] }) => [x.project, x.dates.map((d) => d.title)])).toEqual([['app', ['Of app']], ['shop', ['Beta', 'Pilot']]]);
+    expect(dates[1]).toMatchObject({ waits: 0, lead: true, dates: [{ id: 'M-2', due: inDays(10), standing: 'empty', open: 0 }, { id: 'M-1', standing: 'not_begun', open: 1, forecast: { likely: null, why: 'young', late: false } }] });
+    expect(unread).toEqual([{ name: 'broken', why: expect.any(String) }]);
+    // Not a word of a card: this is for a row of a scale.
+    expect(JSON.stringify(dates)).not.toMatch(/Pay by card|Work of its own/);
+  });
+
+  it('leaves out a project with nothing ahead: without milestones, with all of them over, or cancelled', async () => {
+    await card('Pay by card');
+    expect((await ahead()).dates).toEqual([]);
+    await change({ do: 'add', title: 'Pilot', due: inDays(20) });
+    expect((await ahead()).dates).toHaveLength(1);
+    await change({ do: 'cancel_project', reason: 'Nobody needs it' });
+    expect((await ahead()).dates).toEqual([]);
   });
 });

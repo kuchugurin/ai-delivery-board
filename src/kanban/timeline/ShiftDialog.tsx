@@ -1,7 +1,5 @@
 // Another date for a milestone. The later ones are proposed to go along; a date somebody counts on moves only with a cause, so only then it is asked.
 import { useMemo, useState } from 'react';
-import { CtbRadioGroup, CtbTextField } from '../../design-system';
-import { CAUSES } from '../../domain/board';
 import type { Milestone } from '../../domain/board';
 import { forecastsOf } from '../../domain/outlook';
 import { partsOf } from '../../domain/timeline';
@@ -11,8 +9,9 @@ import { CommandDialog } from './CommandDialog';
 import type { Command } from './CommandDialog';
 import { DayField } from './DayFields';
 import { NO_PICKS, asksCause, dayTrouble, howMany, isWhole, movesOfShift, refusalOf, rowsOfShift, shiftOf, tickedOf, withMoves, wordsOf } from './dialogs';
-import type { Picks } from './dialogs';
+import type { Picks, Why } from './dialogs';
 import { MovesFields, useDraft } from './MovesFields';
+import { WhyFields } from './WhyFields';
 import { forecastWords, shiftWords } from './words';
 import styles from './dialogs.module.css';
 
@@ -31,8 +30,7 @@ export function ShiftDialog({ command, milestone: m, to: put, onDraft }: ShiftDi
   /** The last whole day that will do: the rest of the window speaks of it, and does not jump while a year is typed. */
   const [good, setGood] = useState(typed);
   const [picks, setPicks] = useState<Picks>(NO_PICKS);
-  const [cause, setCause] = useState<string | null>(null);
-  const [reason, setReason] = useState('');
+  const [why, setWhy] = useState<Why>({ cause: null, reason: '', day: today });
 
   // The date it has now may be behind already, and nobody has to be told so before they have done anything.
   const troubleOf = (day: string) => (day === m.due ? null : dayTrouble(day, now));
@@ -50,7 +48,7 @@ export function ShiftDialog({ command, milestone: m, to: put, onDraft }: ShiftDi
   const pace = forecastWords(forecast, partsOf(board).get(m.id)?.open.length ?? 0, today);
 
   const asked = asksCause(board, moves, now);
-  const change = shiftOf(moves, asked ? { cause, reason } : null);
+  const change = shiftOf(moves, asked ? why : null);
   const refusal = refusalOf(board, change, now);
   const n = moves.length;
   return (
@@ -74,19 +72,7 @@ export function ShiftDialog({ command, milestone: m, to: put, onDraft }: ShiftDi
         </p>
       )}
       <MovesFields title={t('Move the later ones too', 'Сдвинуть и следующие')} rows={rows} picks={picks} onPick={on(setPicks)} today={today} />
-      {asked ? (
-        <div className={styles.why}>
-          <CtbRadioGroup
-            className={styles.causes}
-            label={t('Why', 'Почему')}
-            orientation="horizontal"
-            items={CAUSES.filter((c) => c.id !== 'pause').map((c) => ({ value: c.id, label: c.title }))}
-            value={cause ?? undefined}
-            onChange={on(setCause)}
-          />
-          <CtbTextField label={t('In a few words, if needed', 'Подробнее, если нужно')} labelHidden placeholder={t('In a few words, if needed', 'Подробнее, если нужно')} value={reason} onChange={on(setReason)} />
-        </div>
-      ) : null}
+      {asked ? <WhyFields why={why} onChange={on(setWhy)} today={today} /> : null}
     </CommandDialog>
   );
 }

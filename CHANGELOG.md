@@ -9,6 +9,24 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## Unreleased
+
+**What is new**
+
+- **The timeline answers whether you are in time, and if not, what would help.** Every milestone has one word: `8 days to spare`, `just in time`, `8 days short`. The forecast lies on
+  the scale under the date. Under a milestone that is short of time there are steps, and each says at once what it would give.
+- **Everything is moved by hand.** A milestone is set by a press on a day, a card is dragged higher, lower and into another milestone, the days of a card are drawn with the mouse. The
+  menu of the right button says what each item does. There is undo (Ctrl+Z), zoom by Ctrl and the wheel, full screen (F) and a window with the legend.
+- **Why a date has moved can be said in your own words.** The list of causes has **Something else**: what happened and on what day. All the moves of a milestone are in its menu,
+  **How it moved**.
+- **All the projects on one scale.** A row for a project: its nearest date, what is late and how much waits for you. What goes on plan is folded into one row.
+- **A sheet for the customer.** One page as a PDF: what is ready, what will be and by what day, what has moved and why. No cards, no costs, no names of agents. You see it before you save
+  it, and any milestone can be left out.
+- The tab Timeline is there for whoever leads the project before the first milestone too. No dates needed - do not open it.
+- Agents see the days you have planned for a card and do not change them.
+
+More: [What will be ready, and when](docs/wiki/en/timeline.md).
+
 ## 0.12.0
 
 **What is new**

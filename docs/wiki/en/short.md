@@ -24,7 +24,7 @@ Agents do the work, you accept it. Work cannot be accepted until every criterion
 | Where are its cards? | In the project itself, in its folder `board`. It appears with the first card |
 | How do I connect an agent to it? | Its empty board leads you. Later, in a second terminal: `npx ai-delivery-board@latest connect <project> --write`, then start the agent again |
 | How do I take it off the list? | <!--edit--> Untick it. The cards stay: tick it again and they are back |
-| How do I see what will be ready, and when? | <!--view--> View, at the end Set dates...: a result and its day. Then there is a tab Timeline |
+| How do I see what will be ready, and when? | The tab Timeline: write a result and its day, and the board counts the rest. No dates needed - do not open it |
 | My projects are in another folder | Name it once when you start the board: `npx ai-delivery-board@latest D:\work`. It will remember |
 
 ## Where to press

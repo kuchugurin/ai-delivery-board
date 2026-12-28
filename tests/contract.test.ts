@@ -79,7 +79,8 @@ describe('the timeline in the contract', () => {
     act(b, { do: 'add', title: 'Pinned', due: '2027-03-10', pinned: true, cards: ['K-002'] });
     act(b, { do: 'add', title: 'Cancelled', due: '2027-04-10' });
     for (const c of b.cards.filter((x) => x.id === 'K-001')) c.stage = 'release';
-    act(b, { do: 'shift', moves: [{ id: 'M-2', from: '2027-03-10', to: '2027-03-24' }, { id: 'M-3', from: '2027-04-10', to: '2027-04-24' }], cause: 'regulator', reason: 'New rules' });
+    act(b, { do: 'shift', moves: [{ id: 'M-2', from: '2027-03-10', to: '2027-03-24' }, { id: 'M-3', from: '2027-04-10', to: '2027-04-24' }], cause: 'other', reason: 'The office was flooded', day: '2027-01-30' });
+    act(b, { do: 'plan', cards: [{ id: 'K-002', from: '2027-02-08', to: '2027-02-12' }] });
     act(b, { do: 'reach', id: 'M-1' });
     act(b, { do: 'cancel', id: 'M-3', reason: 'Nobody asked for it' });
     act(b, { do: 'pause', from: '2027-01-04', to: '2027-01-10', reason: 'Holidays' });
@@ -97,8 +98,9 @@ describe('the timeline in the contract', () => {
     expect(validateBoard(file)).toEqual([]);
     validate(file);
     expect(validate.errors ?? []).toEqual([]);
+    expect(file.cards[1].planned).toEqual({ from: '2027-02-08', to: '2027-02-12' });
     const all = JSON.stringify(file.timeline);
-    for (const field of ['pinned', 'reached', 'cancelled', 'cause', 'reason', 'with', 'by', 'to']) expect(all, field).toContain(`"${field}":`);
+    for (const field of ['pinned', 'reached', 'cancelled', 'cause', 'reason', 'day', 'with', 'by', 'to']) expect(all, field).toContain(`"${field}":`);
   });
 
   it('the schema catches what the board catches in it', () => {
@@ -110,10 +112,12 @@ describe('the timeline in the contract', () => {
     milestones[1].pinned.cards = -1;
     delete milestones[2].cancelled.reason;
     pauses[0].from = 4;
-    expect(validateBoard(broken).join('; ')).toMatch(/milestone.*milestones\[0\].*milestones\[1\].*milestones\[2\].*pauses/);
+    milestones[1].shifts[0].day = 'on Monday';
+    broken.cards[1].planned = { from: '2027-02-08' };
+    expect(validateBoard(broken).join('; ')).toMatch(/planned.*milestone.*milestones\[0\].*milestones\[1\].*milestones\[2\].*pauses/);
     validate(broken);
     const paths = (validate.errors ?? []).map((e) => e.instancePath);
-    for (const path of ['/cards/2/milestone', '/timeline/milestones/0', '/timeline/milestones/1/due', '/timeline/milestones/1/pinned/cards', '/timeline/milestones/2/cancelled', '/timeline/pauses/0/from']) expect(paths).toContain(path);
+    for (const path of ['/cards/1/planned', '/timeline/milestones/1/shifts/0/day', '/cards/2/milestone', '/timeline/milestones/0', '/timeline/milestones/1/due', '/timeline/milestones/1/pinned/cards', '/timeline/milestones/2/cancelled', '/timeline/pauses/0/from']) expect(paths).toContain(path);
   });
 
   it('has the same limits as the code', () => {

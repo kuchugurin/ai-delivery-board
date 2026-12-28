@@ -104,6 +104,8 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
   const [tenant, setTenant] = useState<string | null>(null);
   const [cardFromUrl, setCardFromUrl] = useState(readCardFromUrl);
   useEffect(dropCardFromUrl, []);
+  /** Whose timeline was opened from the scale of all the projects, and at which milestone. */
+  const [timelineOf, setTimelineOf] = useState<{ readonly project: string; readonly milestone: string } | null>(null);
   const [aside, setAside] = useState(DONE.aside);
   useEffect(() => void (DONE.aside = aside), [aside]);
   const [asked, setAsked] = useState(DONE.asked);
@@ -181,10 +183,16 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
     if (tenant !== null) setAsked((was) => (was?.name === tenant ? was : null));
     // Moved to another project: the card from the address has done its job and does not open on return.
     if (tenant !== null && cardFromUrl !== null && tenant !== cardFromUrl.project) setCardFromUrl(null);
-  }, [tenant, tenants, cardFromUrl]);
+    if (tenant !== null && timelineOf !== null && tenant !== timelineOf.project) setTimelineOf(null);
+  }, [tenant, tenants, cardFromUrl, timelineOf]);
 
   const openCard = useCallback((project: string, card: string) => {
     setCardFromUrl({ project, card });
+    setTenant(project);
+  }, []);
+
+  const openTimeline = useCallback((project: string, milestone: string) => {
+    setTimelineOf({ project, milestone });
     setTenant(project);
   }, []);
 
@@ -346,7 +354,9 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
           projects={tenants?.tenants.map((x) => x.name) ?? []}
           signedIn={session === 'in'}
           initialCard={cardFromUrl !== null && cardFromUrl.project === tenant ? cardFromUrl.card : null}
+          initialMilestone={timelineOf !== null && timelineOf.project === tenant ? timelineOf.milestone : null}
           onChanged={loadTenants}
+          onOpenTimeline={(tenants?.tenants.filter((x) => x.listed && x.has_board).length ?? 0) > 1 ? openTimeline : undefined}
           onOpenCard={openCard}
           onConnect={connect}
         >

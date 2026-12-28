@@ -58,7 +58,7 @@ export const forecastHint = (): string =>
   );
 
 /** Why there is no day, for somebody who looks for it. An empty string: there is nothing to say. */
-function silence(f: Forecast): string {
+export function silence(f: Forecast): string {
   if (f.why === 'young') {
     return t(
       'The board names a day two weeks after the first card is accepted. Cards accepted outside of milestones do not count.',
@@ -80,14 +80,12 @@ function silence(f: Forecast): string {
 const daysBetween = (from: string, to: string, today: string): string =>
   from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}-${dayShort(to, today)}` : `${dayShort(from, today)} - ${dayShort(to, today)}`;
 
-/** One cell of the table. `open`: how many cards are not accepted yet. */
-export function forecastCell(f: Forecast | undefined, open: number, today: string): string {
-  if (f === undefined) return '';
-  if (f.why === 'handed_over') return t(`Left to accept: ${open}`, `Осталось принять: ${open}`);
-  if (f.likely === null) return f.why === 'far' ? t('beyond 9 weeks', 'дальше 9 недель') : '';
+/** Beside its band on the scale. An empty string: there is no band. */
+export function bandWords(f: Forecast | undefined, today: string): string {
+  if (f === undefined || f.likely === null) return '';
   const likely = dayShort(f.likely, today);
-  if (f.safe === null) return t(`${likely} or later`, `${likely} или позже`);
-  return f.safe === f.likely ? likely : daysBetween(f.likely, f.safe, today);
+  const days = f.safe === null ? t(`${likely} or later`, `${likely} или позже`) : f.safe === f.likely ? likely : daysBetween(f.likely, f.safe, today);
+  return t(`forecast ${days}`, `прогноз ${days}`);
 }
 
 /** The same as a sentence, with the reason when there is no day: for a hint and for the window where a date is chosen. */
@@ -111,6 +109,12 @@ function movesOf({ pinned, shifts }: Milestone): readonly Shift[] {
 
 /** So many moves are told one by one. */
 const TOLD = 5;
+/** Why a date moved, as it was said: the cause, the words, the day it happened. */
+export function whyWords({ cause, reason = '', day }: Shift, today: string): string {
+  // With "something else" its words say all there is to say.
+  const words = [cause === undefined || (cause === 'other' && reason !== '') ? '' : causeTitle(cause), reason].filter((x) => x !== '').join(': ');
+  return words === '' || day === undefined ? words : `${words} (${dayLong(day, today)})`;
+}
 /**
  * For our own people, a line for every move of a pinned date: when, who, how far, after which milestone, why. And how much the work has grown since the
  * date was promised.
@@ -120,7 +124,7 @@ export function pinnedLines(board: Pick<Board, 'timeline'>, m: Milestone, cards:
   const moves = movesOf(m);
   const told = moves.slice(-TOLD).map((s) => {
     const along = milestoneOf(board, s.with)?.title;
-    const why = [s.cause === undefined ? '' : causeTitle(s.cause), s.reason ?? ''].filter((x) => x !== '').join(': ');
+    const why = whyWords(s, today);
     return `${dayShort(localDay(s.at), today)}${s.by ? `, ${s.by}` : ''}: ${shiftWords(s.from, s.to)}${along === undefined ? '' : t(` along with "${along}"`, ` вслед за "${along}"`)}${why === '' ? '' : `. ${why}`}`;
   });
   return [
@@ -131,6 +135,9 @@ export function pinnedLines(board: Pick<Board, 'timeline'>, m: Milestone, cards:
 }
 
 // ---------------------------------------------------------------------------------------------- for a letter
+
+/** Why the date is another one by now, for somebody outside: the titles of the causes. "Something else" says nothing to them, and the words beside it are for our own. */
+export const causesOf = (m: Milestone): string[] => [...new Set(movesOf(m).flatMap((s) => (s.cause === undefined || s.cause === 'other' ? [] : [causeTitle(s.cause).toLowerCase()])))];
 
 /** One milestone in a line. */
 function lineOf(board: Board, m: Milestone, today: string): string {
@@ -146,7 +153,7 @@ function lineOf(board: Board, m: Milestone, today: string): string {
   const [all, due] = [open.length + accepted.length, dayLong(m.due, today)];
   const [isReady, isOver] = [all > 0 && open.length === 0, m.due < today];
   const first = m.pinned?.first;
-  const causes = [...new Set(movesOf(m).flatMap((s) => (s.cause === undefined ? [] : [causeTitle(s.cause).toLowerCase()])))].join('; ');
+  const causes = causesOf(m).join('; ');
   return [
     !isOver
       ? t(`"${m.title}": by ${due}.`, `"${m.title}": к ${due}.`)
@@ -159,7 +166,7 @@ function lineOf(board: Board, m: Milestone, today: string): string {
 }
 
 /** The project stands still, and the dates with it. An empty string: it goes on. */
-function pausedWords(board: Board, today: string): string {
+export function pausedWords(board: Board, today: string): string {
   const pause = board.timeline?.cancelled ? null : pauseOn(board, today);
   if (!pause) return '';
   const from = dayLong(pause.from, today);

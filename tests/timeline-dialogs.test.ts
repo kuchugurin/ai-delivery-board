@@ -4,6 +4,7 @@ import { LIMITS, createCard, emptyBoard, moveCard, pauseOn, shelveCard, validate
 import type { Board, Milestone, Pause } from '../src/domain/board';
 import { changeTimeline, dayPlus, partsOf } from '../src/domain/timeline';
 import type { TimelineChange } from '../src/domain/timeline';
+import type { Why } from '../src/kanban/timeline/dialogs';
 import { setLangResolver } from '../src/i18n';
 import {
   NO_PICKS,
@@ -13,6 +14,7 @@ import {
   dayTrouble,
   daysStood,
   editOf,
+  explainOf,
   firstOf,
   freeOf,
   goneWords,
@@ -25,6 +27,7 @@ import {
   pauseDays,
   pauseOf,
   picked,
+  placesOf,
   plannedPauses,
   refusalOf,
   resumeOf,
@@ -172,13 +175,27 @@ describe('another date', () => {
   it('sends a cause only while it is asked, and the rules take what is sent', () => {
     const moves = movesOfShift(milestone('M-1'), '2027-03-15', tickedOf(rowsOfShift(b, milestone('M-1'), '2027-03-15', NOW), new Map([['M-2', true]])));
     expect(shiftOf(moves, null)).toEqual({ do: 'shift', moves });
-    expect(shiftOf(moves, { cause: null, reason: ' ' })).toEqual({ do: 'shift', moves });
-    const change = shiftOf(moves, { cause: 'outside', reason: 'The bank answers in April' });
+    expect(shiftOf(moves, { cause: null, reason: ' ', day: DAY })).toEqual({ do: 'shift', moves });
+    // The day is asked with "something else" only.
+    const change = shiftOf(moves, { cause: 'outside', reason: 'The bank answers in April', day: DAY });
     expect(change).toEqual({ do: 'shift', moves, cause: 'outside', reason: 'The bank answers in April' });
     act(change);
     expect(dues()).toEqual(['2027-03-15', '2027-03-25', '2027-04-06', '2027-03-25']);
     expect(milestone('M-3').shifts).toEqual([{ at: NOW, from: '2027-04-01', to: '2027-04-06', cause: 'outside', with: 'M-1' }]);
     expect(validateBoard(b)).toEqual([]);
+  });
+
+  it('"something else" needs its words and its day, and the button waits for them', () => {
+    const [moves, say] = [movesOfShift(milestone('M-2'), '2027-03-22', []), (why: Why) => refusalOf(b, shiftOf(moves, why), NOW)?.code ?? null];
+    expect([say({ cause: null, reason: '', day: DAY }), say({ cause: 'other', reason: '', day: DAY }), say({ cause: 'other', reason: 'The stand broke', day: '' }), say({ cause: 'other', reason: 'The stand broke', day: DAY })]).toEqual(['cause_required', 'reason_required', 'day_required', null]);
+    act(shiftOf(moves, { cause: 'other', reason: 'The stand broke', day: DAY }));
+    expect(milestone('M-2').shifts.at(-1)).toMatchObject({ cause: 'other', reason: 'The stand broke', day: DAY });
+  });
+
+  it('why a date has moved can be said after it is written', () => {
+    act(shiftOf(movesOfShift(milestone('M-1'), '2027-03-15', []), null));
+    act(explainOf('M-1', { cause: 'client', reason: '', day: DAY }));
+    expect(milestone('M-1').shifts.at(-1)).toMatchObject({ cause: 'client', to: '2027-03-15' });
   });
 
   it('the forecast is asked about the dates that are chosen', () => {
@@ -230,6 +247,16 @@ describe('a milestone', () => {
     const m = add('Pilot', '2027-03-10');
     act({ do: 'reach', id: m.id });
     expect(refusalOf(b, editOf(m, new Set(), { title: 'First city', pinned: false, cards: new Set() }) as TimelineChange, NOW)).toBeNull();
+  });
+});
+
+describe('what has to be done by a day', () => {
+  it('those of this milestone, those of none, those of the others; the accepted ones are not asked about', () => {
+    const [own, loose, other] = [card('Own'), card('Loose'), card('Of another one')];
+    add('Pilot', '2027-03-10', { cards: [own, card('Done', 'release')] });
+    add('Shop', '2027-03-20', { cards: [other] });
+    expect(placesOf(b, 'M-1').map((g) => [g.id, g.lines.map((l) => [l.id, l.elsewhere])])).toEqual([['own', [[own, null]]], ['loose', [[loose, null]]], ['others', [[other, 'Shop']]]]);
+    expect(placesOf(b, 'M-1', 'loose').map((g) => g.id)).toEqual(['loose']);
   });
 });
 

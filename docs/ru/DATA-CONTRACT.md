@@ -113,6 +113,7 @@ API. Документ - договор между доской и проекта
 | `pull_requests` | до 20 целых, необязательное | номера pull request'ов, которые сами карточку не называют (§9) |
 | `fixes` | `K-001` или `null`, необязательное | карточка той же доски, чей дефект эта исправляет |
 | `milestone` | `M-1` или `null`, необязательное | контрольная точка, в которую входит карточка (§13) |
+| `planned` | `{from, to}`, необязательное | дни вперёд, которые наметил для неё человек, первый и последний; пишут их только сроки (§13) |
 | `questions` | `Question[]`, до 50, необязательное | что агенты спросили у человека об этой карточке, старые первыми (правило 14) |
 | `former_criteria` | `{text, result?, at, by?}[]`, необязательное | критерии, которые человек изменил или убрал после того, как карточку приняли; старые первыми (правило 6). `at` - когда, `by` - кто, если на доске несколько человек. Пишет только доска |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, необязательное | чего ждали от задачи, когда карточка впервые вошла в Build. Доска пишет его один раз, прислать его нельзя (§12) |
@@ -279,6 +280,7 @@ API. Документ - договор между доской и проекта
 | `GET /api/folders` | | `{folders: [{name, connect, git, changed, itself}], elsewhere}` - папки корня, сначала те, где работали последними. `connect` - команда, которая подключает агентов проекта к этой доске (в Windows знак `?` в ней стоит вместо одного знака, который терминал прочёл бы по-своему), `changed` - последний след работы в папке, `itself` - это код самой доски, `elsewhere` - команда, которая запускает доску на другом корне; у доски из кода `null` |
 | `PATCH /api/tenants/<проект>` | `{listed: true \| false}` | добавить в выпадающий список или убрать; доска и доступ по API не меняются. Ответ - как у `GET /api/tenants` |
 | `GET /api/tenants/<проект>/first-steps` | | `{first_steps: {begun, made, told, mine, claude_md, git, caller}}` - что нужно странице пустой доски. `made` - сколько карточек на ней когда-либо завели; `told` - в чьих настройках в этом проекте стоит адрес этой доски (`claude`, `codex`, `cursor`, `opencode`); `mine` - эти настройки спрятаны от git, они для одного человека; `claude_md`, `git` - есть ли в папке `CLAUDE.md` и лежит ли она в репозитории; `caller` - агент, который последним обращался к коннектору проекта, `{name, at, asked}`, `asked` - уже вызвал инструмент; через час молчания `null`. Живёт в памяти, не в файле |
+| `GET /api/dates` | | что впереди во всех проектах списка: `{today, dates: [{project, dates: [{id, title, due, standing, open, forecast}], waits, lead}], unread: [{name, why}]}`. Только точки, до которых ещё идут, ближайшая первой; проекта без них здесь нет. `open` - сколько её карточек не принято; `forecast` - `{likely, safe, why, late}`; `waits` - сколько там ждёт человека. Текстов карточек нет |
 | `GET /api/tenants/<проект>/board` | | `{board, meta, git, claims}`; `claims` - занятые карточки: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<проект>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
 | `POST /api/tenants/<проект>/import` | `{cards: [{title, …, stage?, fixes?, milestone?}], milestones?: [{title, due, pinned?}]}` | 201 `{board, meta, git, claims}`; только человек, до 300 карточек, всё или ничего (см. Карточки и Excel) |
@@ -325,7 +327,7 @@ API. Документ - договор между доской и проекта
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_db`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 
@@ -686,7 +688,8 @@ GitHub не ответил, остаётся последнее известно
 | `reached` | `{at, on}`, необязательное | человек сказал, что точка пройдена; `on` - в какой день |
 | `cancelled` | `{at, reason}`, необязательное | этого не будет; её карточки остаются при ней |
 
-`Shift` - `{at, from, to, cause?, reason?, with?, by?}`. `cause` - причина из списка ниже, `reason` - она же словами человека. `with` - точка,
+`Shift` - `{at, from, to, cause?, reason?, day?, with?, by?}`. `cause` - причина из списка ниже, `reason` - она же словами человека, `day` - в какой день это
+случилось, тоже с его слов. `with` - точка,
 которую сдвигали, когда эта сдвинулась вместе с ней. `by`, кто сдвинул, пишет только доска, на которой несколько человек.
 
 `Pause` - `{at, from, to?, reason}`: `from` и `to` - её первый и последний день. Без `to` она длится, пока человек не продолжит проект.
@@ -700,6 +703,7 @@ GitHub не ответил, остаётся последнее известно
 | `harder` | сложнее, чем думали |
 | `priority` | другое важнее |
 | `outside` | внешние обстоятельства |
+| `other` | другое: само оно ни о чём не говорит, поэтому вместе с ним приходят `reason` и `day` |
 | `pause` | пауза проекта; эту причину пишет только доска |
 
 - У дней нет ни времени, ни часового пояса; "сегодня" - день на компьютере, где работает доска.
@@ -718,7 +722,9 @@ GitHub не ответил, остаётся последнее известно
 |---|---|---|---|
 | `add` | `title`, `due`, `pinned?`, `cards?` | заводит точку. `cards` - номера карточек с доски или из архива; из прежней точки они уходят | `too_many_milestones`: в работе уже 50 точек или всего их 500 |
 | `edit` | `id`, `title?`, `pinned?`, `add?`, `take?` | другое название; дату закрепить (`true`) или открепить (`false`); добавить карточки (`add`) и убрать (`take`). У даты, которая уже закреплена, остаётся первое закрепление | `milestone_closed`: у пройденной и отменённой нельзя ни добавить карточки, ни закрепить дату |
-| `shift` | `moves`, `cause?`, `reason?` | сдвигает даты | `date_changed`, `same_date`, `cause_required`, `invalid_cause`, `milestone_closed`, `too_many_shifts` |
+| `shift` | `moves`, `cause?`, `reason?`, `day?` | сдвигает даты; вместе с ними едут намеченные дни карточек, которые ещё не начаты | `date_changed`, `same_date`, `cause_required`, `invalid_cause`, `milestone_closed`, `too_many_shifts`; у `other` ещё `reason_required` и `day_required`; `day_ahead`: этого ещё не могло случиться |
+| `explain` | `id`, `cause`, `reason?`, `day?` | говорит, почему дата сдвинулась в последний раз, если тогда этого не сказали; у точек, которые сдвинулись вместе с ней, будет та же причина | `nothing_to_explain`: причина уже есть, точка шла за другой или её не двигали; о причине - как у `shift` |
+| `plan` | `cards`: `[{id, from?, to?}]` | дни вперёд для карточек на доске, в точке они или нет. Без `from` и `to` дни убираются. Весь список или ничего | `card_accepted`; `date_passed`: последний день уже прошёл или прошёл первый, а карточка не начата; `invalid_date`, если кончается раньше, чем началась |
 | `reach` | `id` | точка пройдена: в день, когда приняли последнюю её карточку, а если карточек нет, сегодня | `cards_open`: в тексте отказа до пяти карточек, которые не приняты; `milestone_closed` |
 | `reopen` | `id` | отменяет `reach` или `cancel` | `not_closed`, `too_many_milestones` |
 | `cancel` | `id`, `reason` | этого не будет. Карточки остаются при точке, и агенты их не начинают | `milestone_closed` |
@@ -753,6 +759,8 @@ GitHub не ответил, остаётся последнее известно
   тот же день или позже, на столько же дней; для паузы - все, что стоят на её первый день или позже, на её длину. Сдвиг на более ранний день никого за собой не тянет.
 - Дату, на которую никто не рассчитывает, можно примерять: сдвиги за один день без причины и без слов - это одна строка в `shifts`, а если дата вернулась, то ни одной.
 - У дат, сдвинутых через `pause` и `resume`, записаны причина `pause` и слова, которыми человек объяснил паузу.
+- **Намеченные дни карточек едут вместе** с датой их точки, на столько же дней, но не в прошлое; у карточек, которые уже не в Inbox, они остаются. Это только то, что задумал человек:
+  прогноз о них не знает, агента они ни к чему не обязывают, `updated_at` карточки не меняется. На сервере их ставит тот, кто принимает там работу.
 
 ### Что узнаёт агент
 
@@ -764,7 +772,7 @@ GitHub не ответил, остаётся последнее известно
   называет день, к которому получится.
 - `list_cards` даёт `milestone`, а если точка отменена, то и `stopped` с причиной. `query` ищет и по номеру, и по названию точки, в том числе по их
   части: M-3 найдёт и M-30.
-- `get_card` даёт `milestone` в виде `{id, title, due}`, а в `next_stage` - отказ, который там ждёт.
+- `get_card` даёт `milestone` в виде `{id, title, due}`, `planned` как на карточке, а в `next_stage` - отказ, который там ждёт.
 - `create_card` советует назвать точку, если новая карточка ни в какой не стоит. Карточка, которая чинит другую (`fixes`), попадает в её точку сама, если та в работе и
   не сказано иначе.
 

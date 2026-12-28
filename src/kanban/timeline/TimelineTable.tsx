@@ -1,43 +1,77 @@
-// The timeline as a table: its fourth column is a scale of days. Lines of the months and of today go through all the rows, a staircase goes from node to node.
+// The timeline as a table: its fourth column is a scale of days. Lines of the days and of today go through all the rows, the way goes from node to node.
 //
-// BY HAND: a node is carried to another day, a card to another milestone, the empty scale sideways. While a node is carried the scale stays as it is and only the tried days
-// change; at the edge of the window it goes on by itself, so that a date can go further than what is seen.
+// BY HAND: a node is carried to another day, a card to another turn or another milestone, the days of a card are drawn and pulled, the empty scale goes sideways. While something is
+// carried the scale stays as it is and only the tried days change; at the edge of the window it goes on by itself, so that a date can go further than what is seen.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, ReactNode, RefObject } from 'react';
-import { CtbFieldInfo, CtbIcon } from '../../design-system';
-import { LIMITS, goesOn, milestoneOf } from '../../domain/board';
+import type { CSSProperties, FocusEvent, KeyboardEvent, MutableRefObject, PointerEvent, RefObject } from 'react';
+import { CtbIcon, CtbTextField } from '../../design-system';
+import { LIMITS, goesOn, isAccepted, milestoneOf } from '../../domain/board';
 import type { Board, Card, Milestone } from '../../domain/board';
 import type { Forecast } from '../../domain/outlook';
-import { dayOfMilestone, dayPlus, daysTo } from '../../domain/timeline';
+import { dayOfMilestone, dayPlus, daysTo, isBegun } from '../../domain/timeline';
 import { lang, t } from '../../i18n';
 import kanban from '../Kanban.module.css';
-import { daysOf, firstDays } from './plan';
+import { plansWith } from './dialogs';
+import { daysOf, firstDays, placeInColumn, plannedDays, queued } from './plan';
 import type { Plan, Stop } from './plan';
-import { dayAt, labelsOf, rangeOf, spanOf, stillHolds, ticksOf, xOf } from './scale';
-import type { Axis, Label, Range, Tick } from './scale';
-import { CardRow, EARLIER, FoldRow, Group, LOOSE, acceptedOf, sideFor } from './TimelineRows';
-import type { Does, Hands, Seen, Sheet } from './TimelineRows';
+import { dayAt, rangeOf, spanOf, widthOf, xOf } from './scale';
+import type { Axis } from './scale';
+import { Head, Lines, useFrame } from './TimelineFrame';
+import { CardRow, FoldRow, Group, LOOSE, OFF, PASSED, PassedNodes, acceptedOf, sideFor } from './TimelineRows';
+import type { Days, Does, Edge, Hands, Seen, Sheet } from './TimelineRows';
 import type { TimeScale } from './useTimeScale';
 import { pull, useHand } from './useHand';
 import type { Point } from './useHand';
 import type { Trying } from './useTrial';
-import { dayLong, dayShort, forecastCell, forecastHint, shiftWords } from './words';
+import { stepsOf, verdictOf } from './verdict';
+import type { Step } from './verdict';
+import { dayLong, dayShort, shiftWords } from './words';
 import styles from './Timeline.module.css';
 
-/** The window of the scale is kept in days from here: it stays where it is when the scale begins with another day. */
-const ZERO = '1970-01-01';
 /** A node that is moved by the keys stays so far from the edge of the window. */
 const EDGE = 48;
 /** How fast the page goes on under a hand at its edge, in pixels a millisecond: a day can still be met, and three hundred rows do not take a minute. */
 const [SIDEWAYS, DOWN] = [0.2, 0.8];
+const NO_PLANS: ReadonlyMap<string, Days> = new Map();
+const NO_STEPS: readonly Step[] = [];
 
+/** Where a card in the hand would come to stand. */
+export interface Landing {
+  /** The milestone that takes it, or LOOSE. */
+  readonly over: string;
+  /** What it stands before in its own column (placeInColumn); `undefined`: it stays where it is there. */
+  readonly before: string | null | undefined;
+  /** At which row, on the screen. */
+  readonly mark: { readonly id: string; readonly low: boolean } | null;
+}
 interface Carried {
   readonly card: Card;
-  /** The milestone under the pointer that takes it, or LOOSE; `null`: it cannot be put here. */
-  readonly over: string | null;
+  /** `null`: it cannot be put here. */
+  readonly to: Landing | null;
   readonly at: Point;
   /** Let go, and not written yet. */
   readonly put?: boolean;
+}
+interface Drawn {
+  readonly id: string;
+  readonly days: Days;
+}
+
+/** What the rows ask the page for. */
+export interface Asks {
+  readonly reach: (m: Milestone) => void;
+  readonly menu: (m: Milestone | null, anchor: Element) => void;
+  /** Where the milestone goes: the same as the first item of its menu. */
+  readonly rename: (id: string | null) => void;
+  readonly renamed: (id: string, title: string) => void;
+  readonly help: (m: Milestone, step: Step) => void;
+  readonly choose: (m: Milestone) => void;
+  readonly newCard: (milestone: string | null) => void;
+  readonly move: (card: Card, to: Landing) => Promise<void>;
+  readonly plan: (card: string, days: Days) => Promise<void>;
+  /** The day of a new milestone, and its name when it is written. */
+  readonly begin: (day: string | null) => void;
+  readonly make: (title: string, day: string) => Promise<boolean>;
 }
 
 export interface TimelineTableProps {
@@ -49,6 +83,8 @@ export interface TimelineTableProps {
   readonly said: ReadonlyMap<string, Forecast>;
   /** Which rows are unfolded. */
   readonly open: Pick<ReadonlySet<string>, 'has'>;
+  /** Something is searched for. */
+  readonly isFound: boolean;
   readonly lead: boolean;
   readonly scale: TimeScale;
   readonly trying: Trying;
@@ -56,61 +92,43 @@ export interface TimelineTableProps {
   /** Whose words have just been copied: a milestone, or `''` for the whole plan. */
   readonly copied: string | null;
   readonly does: Does;
-  readonly reach: (m: Milestone) => void;
-  /** `null`: the menu of the whole plan. */
-  readonly menu: (m: Milestone | null, anchor: Element) => void;
-  readonly move: (card: Card, milestone: string | null) => Promise<void>;
+  readonly asks: Asks;
+  /** Whose name is written anew, whose field for a new card is open, the day of a new milestone. */
+  readonly naming: string | null;
+  readonly adding: string | null;
+  readonly fresh: string | null;
+  /** The width of the first column, and how it is remembered. */
+  readonly title: number;
+  readonly onTitle: (wide: number, isDone: boolean) => void;
   /** What scrolls. */
   readonly page: RefObject<HTMLDivElement>;
+  /** The days as they are on the screen, for a press that is not made here. */
+  readonly axisRef: MutableRefObject<Axis | null>;
 }
 
-export function TimelineTable({ board, plan, today, calm, said, open, lead, scale, trying, held, copied, does, reach, menu, move, page }: TimelineTableProps) {
+export function TimelineTable({ board, plan, today, calm, said, open, isFound, lead, scale, trying, held, copied, does, asks, naming, adding, fresh, title, onTitle, page, axisRef }: TimelineTableProps) {
   const { trial } = trying;
   const table = useRef<HTMLDivElement>(null);
   const cell = useRef<HTMLDivElement>(null);
   const chip = useRef<HTMLDivElement>(null);
-  const wide = useWide(cell);
   const hand = useHand();
   const [carried, setCarried] = useState<Carried | null>(null);
+  const [drawn, setDrawn] = useState<Drawn | null>(null);
 
-  const showEarlier = plan.earlier.length > 0 && open.has(EARLIER);
-  const stops = showEarlier ? plan.all : plan.stops;
+  const showPassed = plan.passed.length > 0 && open.has(PASSED);
+  const { stops } = plan;
 
   // ---- the days of the scale. Those that are tried are not among them, or the scale would go away from under the hand.
   const wanted = useMemo(() => {
-    // Of all the cards, and not only of those that are unfolded: the scale would go sideways under the eyes with every press on a row.
-    const cards = stops.flatMap((s) => s.cards);
-    const late = [...calm.values()].flatMap((f) => (f.late ? [f.likely, f.safe] : [])).filter((day) => day !== null);
-    return rangeOf([...stops.flatMap(daysOf), ...late, ...firstDays(cards), ...(open.has(LOOSE) ? firstDays(plan.loose) : [])], today);
-  }, [stops, plan, open, calm, today]);
-  const [kept, setKept] = useState({ range: wanted, rounds: scale.rounds });
-  const range: Range = kept.rounds === scale.rounds && stillHolds(kept.range, wanted) ? kept.range : wanted;
-  if (range !== kept.range || kept.rounds !== scale.rounds) setKept({ range, rounds: scale.rounds });
-
-  const { show, tell, view } = scale;
-  const fitted = wide / range.days;
-  const px = Math.max(fitted, view?.px ?? 0);
-  const first = daysTo(ZERO, range.first);
-  const all = Math.round(range.days * px);
-  const pan = Math.round(Math.min(trial === null ? Math.max(0, all - wide) : Infinity, Math.max(0, ((view?.left ?? first) - first) * px)));
-  const axis = useMemo<Axis>(() => ({ ...range, px }), [range, px]);
-  const now = xOf(axis, today);
+    const safe = [...calm.values()].flatMap((f) => [f.likely, f.safe]).filter((day) => day !== null);
+    return rangeOf([...plan.all.flatMap(daysOf), ...safe], today);
+  }, [plan, calm, today]);
+  // Of all the cards, and not only of those that are unfolded: the scale would go sideways under the eyes with every press on a row.
+  const others = useMemo(() => [...plan.all.flatMap((s) => [...firstDays(s.cards), ...plannedDays(s.cards)]), ...firstDays(plan.loose), ...plannedDays(plan.loose)].sort(), [plan]);
+  const frame = useFrame(scale, { table, cell, wanted, earliest: others[0], today, isHeld: trial !== null || drawn !== null });
+  const { axis, now, pan, wide, showFrom, slide, takeScale } = frame;
+  axisRef.current = axis;
   const seen: Seen = { from: pan, wide };
-  useLayoutEffect(() => {
-    if (wide > 0) tell({ px, fitted, left: first + pan / px, days: wide / px, today: daysTo(ZERO, today) + 0.5 });
-  }, [tell, px, fitted, first, pan, wide, today]);
-  useLayoutEffect(() => () => tell(null), [tell]);
-  // On every film, and not as a variable on the table: the browser would count the style of everything in it anew. After every render, for the rows that have just come.
-  useLayoutEffect(() => table.current?.querySelectorAll<HTMLElement>('[data-timeline-film]').forEach((film) => (film.style.translate = `${-pan}px 0`)));
-  /** The scale was whole when a date was taken; it is whole again when that is over. */
-  const wasWhole = useRef(false);
-  useLayoutEffect(() => {
-    if (trial !== null || !wasWhole.current) return;
-    wasWhole.current = false;
-    show(null);
-  }, [trial, show]);
-
-  const hasForecast = plan.all.some((s) => (s.standing === 'accepted' && lead) || forecastCell(calm.get(s.m.id), s.parts.open.length, today) !== '');
   const [language, pauses] = [lang(), board.timeline?.pauses];
   const sheet = useMemo<Sheet>(
     () => ({
@@ -119,55 +137,70 @@ export function TimelineTable({ board, plan, today, calm, said, open, lead, scal
       now,
       // One without an end has lasted until now; how long it will last nobody knows.
       pauses: (pauses ?? []).filter((p) => p.to !== undefined || p.from <= today).map((p) => ({ ...spanOf(axis, p.from, p.to ?? today), ...(p.to === undefined ? { wide: now - spanOf(axis, p.from, today).x } : {}), hint: `${t('Pause', 'Пауза')}: ${p.reason}` })),
-      forecast: hasForecast,
       lang: language,
     }),
-    [axis, today, now, pauses, hasForecast, language],
+    [axis, today, now, pauses, language],
   );
-  const ticks = wide > 0 ? ticksOf(axis, pan, wide).map((k) => ({ ...k, x: k.x - pan })) : [];
 
   // ---- where everything stands, with the days that are tried
-  const tried = new Map(trial?.moves.map((x) => [x.id, x.to]));
+  const moves = trial?.moves;
+  const tried = new Map(moves?.map((x) => [x.id, x.to]));
   const dayNow = (m: Milestone): string => tried.get(m.id) ?? dayOfMilestone(m);
-  const way = stops.filter((s) => s.standing !== 'cancelled');
-  const lineTo = (s: Stop | undefined) => (s === undefined ? null : s.standing === 'reached' ? 'walked' : 'ahead');
+  const plans = useMemo(() => {
+    const along = moves?.length ? plansWith(board, moves, today) : NO_PLANS;
+    return drawn === null ? along : new Map([...along, [drawn.id, drawn.days]]);
+  }, [board, moves, today, drawn]);
+  /** What would help is said while nothing is tried, and stays as it is as long as something is: the rows must not jump under the hand. */
+  const steps = useMemo(() => {
+    if (!lead) return new Map<string, readonly Step[]>();
+    return new Map(
+      plan.stops
+        .filter((s) => open.has(s.m.id) && verdictOf(s.m, s.standing, calm.get(s.m.id), today, lead)?.needsHelp)
+        .map((s) => [s.m.id, stepsOf(board, s.m, s.parts, today)]),
+    );
+  }, [board, plan, open, calm, today, lead]);
+  const lastPassed = plan.passed.at(-1);
 
   // ---- by hand
-  const showFrom = (x: number) => show({ px, left: first + x / px });
-  const slide = (x: number) => showFrom(Math.min(all - wide, Math.max(0, x)));
   const furthest = dayPlus(today, LIMITS.yearsAhead * 365);
   const clamp = (day: string): string => (day < today ? today : day > furthest ? furthest : day);
+  /** A date that waits for its cause is moved on by the hand; anything else waits until it is told. */
+  const isBusy = (m: Milestone | null): boolean => trial !== null && !(trial.by === 'bar' && trial.id === m?.id);
 
-  const takeNode = (event: PointerEvent, m: Milestone) => {
-    if (trial !== null || cell.current === null) return;
+  /** Follows the pointer over the days, and goes on at the edges of the window. `set`: another day, or the end of it. */
+  const overDays = (event: PointerEvent, from: string, set: (day: string) => void, put: () => void, back: () => void) => {
+    if (cell.current === null) return;
     const box = cell.current.getBoundingClientRect();
     // It is held where it was taken, and does not jump under the pointer.
-    const grab = event.clientX - box.left + pan - xOf(axis, m.due);
-    let [from, to] = [pan, m.due];
+    const grab = event.clientX - box.left + pan - xOf(axis, from);
+    let left = pan;
     hand(event, {
       move: ({ x }, ms) => {
-        wasWhole.current = view === null;
         const on = pull(x, box.left, box.right);
-        if (on !== 0) showFrom((from = Math.max(0, from + on * ms * SIDEWAYS)));
-        to = clamp(dayAt(axis, x - box.left + from - grab));
-        trying.tryOn(m, to, 'hand');
+        if (on !== 0) showFrom((left = Math.max(0, left + on * ms * SIDEWAYS)));
+        set(dayAt(axis, x - box.left + left - grab));
         return on !== 0;
       },
-      drop: () => trying.put(m, to),
+      drop: put,
       back: () => {
-        show(view);
-        trying.letGo();
+        scale.show(scale.view);
+        back();
       },
     });
   };
+  const takeNode = (event: PointerEvent, m: Milestone) => {
+    if (isBusy(m)) return;
+    event.stopPropagation();
+    let to = dayNow(m);
+    overDays(event, to, (day) => trying.tryOn(m, (to = clamp(day)), 'hand'), () => trying.put(m, to), trying.letGo);
+  };
   const keys = (event: KeyboardEvent, m: Milestone) => {
     const mine = trial?.by === 'keys' && trial.id === m.id;
-    const day = (mine ? trial.moves[0]?.to : undefined) ?? m.due;
+    const day = (trial?.id === m.id ? trial.moves.find((x) => x.id === m.id)?.to : undefined) ?? m.due;
     const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (by !== undefined) {
       event.preventDefault();
-      if (trial !== null && !mine) return;
-      if (!mine) wasWhole.current = view === null;
+      if (!mine && isBusy(m)) return;
       const to = clamp(dayPlus(day, event.shiftKey ? 7 * by : by));
       trying.tryOn(m, to, 'keys');
       const x = xOf(axis, to);
@@ -180,6 +213,67 @@ export function TimelineTable({ board, plan, today, calm, said, open, lead, scal
     }
   };
 
+  /** Days of a card that somebody has pulled to a place where they cannot be. */
+  const inOrder = (card: Card, was: Days, edge: Edge, by: number): Days => {
+    if (edge === 'to' || isBegun(card)) return { from: was.from, to: [dayPlus(was.to, by), was.from, today].sort().at(-1) as string };
+    const from = clamp(dayPlus(was.from, by));
+    return edge === 'from' ? { from: from > was.to ? was.to : from, to: was.to } : { from, to: dayPlus(from, daysTo(was.from, was.to)) };
+  };
+  const putDays = (card: Card, next: Days) => {
+    setDrawn({ id: card.id, days: next });
+    void asks.plan(card.id, next).then(() => setDrawn(null));
+  };
+  const takeDays = (event: PointerEvent, card: Card, edge: Edge) => {
+    // A finger scrolls the page.
+    if (event.pointerType === 'touch' || isBusy(null) || drawn !== null || cell.current === null) return;
+    event.stopPropagation();
+    const box = cell.current.getBoundingClientRect();
+    const start = clamp(dayAt(axis, event.clientX - box.left + pan));
+    const was = card.planned ?? { from: start, to: start };
+    let next = was;
+    overDays(
+      event,
+      start,
+      (day) => {
+        const [a, b] = [start, clamp(day)].sort() as [string, string];
+        next = edge === 'new' ? { from: isBegun(card) ? today : a, to: b } : inOrder(card, was, edge, daysTo(start, day));
+        setDrawn((now) => (now?.id === card.id && now.days.from === next.from && now.days.to === next.to ? now : { id: card.id, days: next }));
+      },
+      () => (edge !== 'new' && next.from === was.from && next.to === was.to ? setDrawn(null) : putDays(card, next)),
+      () => setDrawn(null),
+    );
+  };
+  const daysByKeys = (event: KeyboardEvent, card: Card) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (by === undefined || card.planned === undefined || drawn !== null) return;
+    event.preventDefault();
+    const next = inOrder(card, card.planned, event.shiftKey ? 'to' : 'whole', by);
+    if (next.from !== card.planned.from || next.to !== card.planned.to) putDays(card, next);
+  };
+
+  /** Where the card would stand if it was let go here; `null`: it stays where it is. */
+  const landing = (card: Card, home: string, { x, y }: Point): Landing | null => {
+    const under = document.elementFromPoint(x, y);
+    const over = under?.closest('[data-timeline-group]')?.getAttribute('data-timeline-group') ?? null;
+    if (over === null || (over !== LOOSE && !goesOn(milestoneOf(board, over)))) return null;
+    const isHome = over === home;
+    if (isAccepted(card.stage) || 'shelf' in card) return isHome ? null : { over, before: undefined, mark: null };
+    const queue = queued(board.cards.filter((c) => !isAccepted(c.stage) && c.id !== card.id && (milestoneOf(board, c.milestone)?.id ?? LOOSE) === over));
+    const row = under?.closest('[data-timeline-card]');
+    const i = queue.findIndex((c) => c.id === row?.getAttribute('data-timeline-card'));
+    const box = row?.getBoundingClientRect();
+    if (isHome && row?.getAttribute('data-timeline-card') === card.id) return null;
+    const isFolded = !open.has(over);
+    // Over the head of a milestone it goes to the end of its queue, and there its own place on the board is good enough.
+    if (i < 0 || !box || isFolded) return isHome ? null : { over, before: undefined, mark: null };
+    const at = y > box.top + box.height / 2 ? i + 1 : i;
+    const before = placeInColumn(board, queue, card, at);
+    if (isHome && before === undefined) return null;
+    const mates = queue.filter((c) => c.stage === card.stage);
+    const next = queue.slice(at).find((c) => c.stage === card.stage);
+    const mark = next ? { id: next.id, low: false } : mates.length > 0 ? { id: (mates.at(-1) as Card).id, low: true } : null;
+    return { over, before, mark };
+  };
   const takeCard = (event: PointerEvent, card: Card) => {
     // A finger scrolls the page.
     if (event.pointerType === 'touch' || carried !== null) return;
@@ -187,14 +281,10 @@ export function TimelineTable({ board, plan, today, calm, said, open, lead, scal
     // Out of one that is over it goes only through its menu: there is no way back into it, and a hand slips.
     if (from !== undefined && !goesOn(from)) return;
     const home = from?.id ?? LOOSE;
-    const under = ({ x, y }: Point): string | null => {
-      const id = document.elementFromPoint(x, y)?.closest('[data-timeline-group]')?.getAttribute('data-timeline-group') ?? null;
-      return id === null || id === home || (id !== LOOSE && !goesOn(milestoneOf(board, id))) ? null : id;
-    };
     hand(event, {
       move: (at, ms) => {
-        const over = under(at);
-        setCarried((was) => (was !== null && was.over === over ? was : { card, over, at }));
+        const to = landing(card, home, at);
+        setCarried((was) => (was !== null && JSON.stringify(was.to) === JSON.stringify(to) ? was : { card, to, at }));
         if (chip.current) chip.current.style.translate = `${at.x}px ${at.y}px`;
         const box = page.current?.getBoundingClientRect();
         const on = box ? pull(at.y, box.top, box.bottom) : 0;
@@ -202,10 +292,10 @@ export function TimelineTable({ board, plan, today, calm, said, open, lead, scal
         return on !== 0;
       },
       drop: (at) => {
-        const over = under(at);
-        if (over === null) return setCarried(null);
-        setCarried({ card, over, at, put: true });
-        void move(card, over === LOOSE ? null : over).then(() => setCarried(null));
+        const to = landing(card, home, at);
+        if (to === null) return setCarried(null);
+        setCarried({ card, to, at, put: true });
+        void asks.move(card, to).then(() => setCarried(null));
       },
       back: () => setCarried(null),
     });
@@ -213,65 +303,93 @@ export function TimelineTable({ board, plan, today, calm, said, open, lead, scal
   /** The keyboard may come to a node that is out of the window. */
   const showNode = (event: FocusEvent) => {
     const m = milestoneOf(board, event.target.getAttribute('data-timeline-node'));
-    const x = m === undefined ? pan : xOf(axis, m.due);
+    if (m === undefined || trial !== null) return;
+    const x = xOf(axis, m.due);
     if (x < pan || x > pan + wide) slide(x - wide / 2);
-  };
-  /** The empty scale, when not all of it is seen. */
-  const takeScale = (event: PointerEvent) => {
-    const at = event.target as Element;
-    if (event.pointerType === 'touch' || all <= wide || at.closest('[data-timeline-scale]') === null || at.closest('button, [data-timeline-take]') !== null) return;
-    hand(event, {
-      move: ({ x }) => {
-        slide(pan + event.clientX - x);
-        return false;
-      },
-      drop: () => undefined,
-      back: () => slide(pan),
-    });
   };
 
   // The rows get the same functions on every render, and are not drawn anew because of them.
-  const latest = useRef<{ readonly hands: Hands; readonly wheel: (by: number) => boolean } | null>(null);
+  const latest = useRef<{ readonly hands: Hands; readonly wheel: (e: WheelEvent) => boolean } | null>(null);
   useLayoutEffect(() => {
     latest.current = {
-      hands: { takeNode, keys, takeCard, reach, menu, leave: () => (trial?.by === 'keys' ? trying.letGo() : undefined), ask: (m) => (trial?.by === 'server' ? undefined : trying.ask({ kind: 'shift', id: m.id })) },
-      wheel: (by) => {
-        if (all > wide) slide(pan + by);
-        return all > wide;
+      hands: {
+        takeNode,
+        keys,
+        takeCard,
+        takeDays,
+        daysByKeys,
+        leave: () => (trial?.by === 'keys' ? trying.letGo() : undefined),
+        // A press on a date opens its menu: the first things there move it.
+        ask: (m, anchor) => (isBusy(null) ? undefined : asks.menu(m, anchor)),
+        reach: asks.reach,
+        menu: asks.menu,
+        rename: asks.rename,
+        renamed: asks.renamed,
+        help: asks.help,
+        choose: asks.choose,
+        newCard: asks.newCard,
       },
+      wheel: frame.wheel,
     };
   });
-  const hands = useMemo<Hands | null>(
-    () =>
-      !lead
-        ? null
-        : {
-            takeNode: (e, m) => latest.current?.hands.takeNode(e, m),
-            keys: (e, m) => latest.current?.hands.keys(e, m),
-            leave: () => latest.current?.hands.leave(),
-            ask: (m) => latest.current?.hands.ask(m),
-            reach: (m) => latest.current?.hands.reach(m),
-            menu: (m, anchor) => latest.current?.hands.menu(m, anchor),
-            takeCard: (e, card) => latest.current?.hands.takeCard(e, card),
-          },
-    [lead],
-  );
+  const hands = useMemo<Hands | null>(() => {
+    if (!lead) return null;
+    const of = <K extends keyof Hands>(name: K) => ((...sent: Parameters<Hands[K]>) => (latest.current?.hands[name] as ((...x: Parameters<Hands[K]>) => void) | undefined)?.(...sent)) as Hands[K];
+    return { takeNode: of('takeNode'), keys: of('keys'), leave: of('leave'), ask: of('ask'), reach: of('reach'), menu: of('menu'), takeCard: of('takeCard'), takeDays: of('takeDays'), daysByKeys: of('daysByKeys'), rename: of('rename'), renamed: of('renamed'), help: of('help'), choose: of('choose'), newCard: of('newCard') };
+  }, [lead]);
   useEffect(() => {
     const el = table.current;
     if (!el) return;
-    // Not through React: it listens passively, and the browser would go to the page before.
-    const onWheel = (e: WheelEvent) => {
-      const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
-      if (by !== 0 && latest.current?.wheel(e.deltaMode === 1 ? by * 16 : by)) e.preventDefault();
-    };
+    // Not through React: it listens passively, and the browser would go to the page before, or make the whole of it larger.
+    const onWheel = (e: WheelEvent) => (latest.current?.wheel(e) ? e.preventDefault() : undefined);
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  const home = carried === null ? null : (milestoneOf(board, carried.card.milestone)?.id ?? LOOSE);
-  const [over, inHand] = [carried?.over ?? null, carried?.card ?? null];
+  const [home, to, inHand] = [carried === null ? null : (milestoneOf(board, carried.card.milestone)?.id ?? LOOSE), carried?.to ?? null, carried?.card ?? null];
+  const over = to !== null && to.over !== home ? to.over : null;
   const loose = plan.loose.length + (over === LOOSE ? 1 : 0) - (over !== null && home === LOOSE ? 1 : 0);
   const moved = trial?.moves.find((x) => x.id === trial.id);
+
+  const groupOf = (s: Stop, before: Stop | undefined, goesDown: boolean) => {
+    const { id } = s.m;
+    const [day, isOff] = [dayNow(s.m), s.standing === 'cancelled'];
+    const text = dayShort(day, today);
+    // The first way of all begins with the work itself.
+    const begun = firstDays(s.cards)[0];
+    const from = isOff ? null : before ? xOf(axis, dayNow(before.m)) : Math.min(now, begun === undefined ? now : xOf(axis, begun));
+    const m = tried.has(id) ? { ...s.m, due: day } : s.m;
+    return (
+      <Group
+        key={id}
+        stop={s}
+        sheet={sheet}
+        said={said.get(id)}
+        verdict={verdictOf(m, s.standing, said.get(id), today, lead)}
+        steps={steps.get(id) ?? NO_STEPS}
+        day={day}
+        text={text}
+        side={sideFor(s.m, day, text, sheet, seen)}
+        moved={trial?.id === id ? 'held' : tried.has(id) ? 'along' : undefined}
+        from={from}
+        up={before !== undefined}
+        on={goesDown}
+        open={open.has(id)}
+        openAccepted={open.has(acceptedOf(id))}
+        plans={plans}
+        away={home === id ? inHand : null}
+        leaving={home === id && over !== null ? inHand : null}
+        coming={over === id ? inHand : null}
+        mark={to?.over === id ? to.mark : null}
+        naming={naming}
+        adding={adding === id}
+        held={held}
+        copied={copied === id}
+        does={does}
+        hands={hands}
+      />
+    );
+  };
 
   return (
     <>
@@ -280,64 +398,60 @@ export function TimelineTable({ board, plan, today, calm, said, open, lead, scal
         role="table"
         aria-label={t('Milestones and their days', 'Контрольные точки и их дни')}
         className={styles.table}
-        data-forecast={hasForecast ? '' : undefined}
-        data-wider={all > wide ? '' : undefined}
         data-past={pan > 0 ? '' : undefined}
-        data-carrying={trial?.by === 'hand' ? 'node' : inHand !== null && !carried?.put ? 'card' : undefined}
-        style={{ '--now': `${now}px` } as CSSProperties}
+        data-carrying={trial?.by === 'hand' || drawn !== null ? 'node' : inHand !== null && !carried?.put ? 'card' : undefined}
+        style={{ '--now': `${now}px`, '--title': `${title}px` } as CSSProperties}
         onPointerDown={takeScale}
         onFocus={showNode}
       >
-        <Head cell={cell} labels={labelsOf(ticks, now - pan, t('today', 'сегодня'), wide)} forecast={hasForecast}>
+        <Head cell={cell} names={[t('Milestone', 'Контрольная точка'), t('Accepted', 'Принято')]} frame={frame} title={title} onTitle={onTitle}>
           {lead ? (
-            <button type="button" className={kanban.rowMenu} aria-label={t('Actions with the plan', 'Действия с планом')} aria-haspopup="menu" data-timeline-menu="" onClick={(e) => menu(null, e.currentTarget)}>
+            <button type="button" className={kanban.rowMenu} aria-label={t('Actions with the plan', 'Действия с планом')} aria-haspopup="menu" data-timeline-menu="" onClick={(e) => asks.menu(null, e.currentTarget)}>
               <CtbIcon name={copied === '' ? 'check' : 'more'} size="sm" />
             </button>
           ) : null}
         </Head>
         <div className={styles.body}>
-          <Lines ticks={ticks} now={now - pan} wide={wide} />
-          {plan.earlier.length > 0 ? (
+          <Lines frame={frame} />
+          {plan.passed.length > 0 ? (
             <div role="rowgroup">
-              <FoldRow row={EARLIER} title={t('Reached earlier:', 'Пройдено раньше:')} count={plan.earlier.length} open={showEarlier} sheet={sheet} does={does} />
+              <FoldRow row={PASSED} title={t('Reached ·', 'Пройдено ·')} count={plan.passed.length} open={showPassed} sheet={sheet} does={does}>
+                {showPassed ? null : <PassedNodes stops={plan.passed} sheet={sheet} goesDown={stops.length > 0} />}
+              </FoldRow>
             </div>
           ) : null}
-          {stops.map((s) => {
-            const [id, i] = [s.m.id, way.indexOf(s)];
-            const before = i > 0 ? way[i - 1] : undefined;
-            const from = before ? xOf(axis, dayNow(before.m)) : null;
-            const day = dayNow(s.m);
-            const text = dayShort(day, today);
-            return (
-              <Group
-                key={id}
-                stop={s}
-                sheet={sheet}
-                said={said.get(id)}
-                day={day}
-                text={text}
-                side={sideFor(s.m, day, text, from, sheet, seen)}
-                moved={trial?.id === id ? 'held' : tried.has(id) ? 'along' : undefined}
-                from={from}
-                on={i < 0 ? null : lineTo(way[i + 1])}
-                open={open.has(id)}
-                openAccepted={open.has(acceptedOf(id))}
-                away={home === id ? inHand : null}
-                leaving={home === id && over !== null ? inHand : null}
-                coming={over === id ? inHand : null}
-                held={held}
-                copied={copied === id}
-                does={does}
-                hands={hands}
-              />
-            );
-          })}
+          {showPassed ? plan.passed.map((s, i) => groupOf(s, plan.passed[i - 1], i + 1 < plan.passed.length || stops.length > 0)) : null}
+          {stops.map((s, i) => groupOf(s, s.standing === 'cancelled' ? undefined : i > 0 ? stops[i - 1] : lastPassed, s.standing !== 'cancelled' && i + 1 < stops.length && stops[i + 1]?.standing !== 'cancelled'))}
+          {hands !== null && !isFound ? <Fresh day={fresh} sheet={sheet} asks={asks} /> : null}
           {plan.loose.length > 0 || inHand !== null ? (
             <div role="rowgroup" data-timeline-group={LOOSE}>
               <FoldRow row={LOOSE} title={t('No milestone ·', 'Без точки ·')} count={loose} open={open.has(LOOSE)} drop={over === LOOSE} tried={loose !== plan.loose.length} sheet={sheet} does={does} />
-              {open.has(LOOSE) ? plan.loose.map((card) => <CardRow key={card.id} card={card} line={null} ahead={false} away={inHand?.id === card.id} sheet={sheet} does={does} hands={hands} />) : null}
+              {open.has(LOOSE)
+                ? plan.loose.map((card) => (
+                    <CardRow
+                      key={card.id}
+                      card={card}
+                      turn={undefined}
+                      line={undefined}
+                      due={undefined}
+                      planned={plans.get(card.id) ?? card.planned}
+                      away={inHand?.id === card.id}
+                      mark={to?.over === LOOSE && to.mark?.id === card.id ? (to.mark.low ? 'low' : 'top') : undefined}
+                      naming={naming === card.id}
+                      sheet={sheet}
+                      does={does}
+                      hands={hands}
+                    />
+                  ))
+                : null}
             </div>
           ) : null}
+          {plan.off.length > 0 ? (
+            <div role="rowgroup">
+              <FoldRow row={OFF} title={t('Cancelled ·', 'Отменено ·')} count={plan.off.length} open={open.has(OFF)} sheet={sheet} does={does} />
+            </div>
+          ) : null}
+          {open.has(OFF) ? plan.off.map((s) => groupOf(s, undefined, false)) : null}
           {sheet.pauses.length > 0 ? (
             <div className={styles.lines} aria-hidden="true">
               <div>
@@ -361,57 +475,108 @@ export function TimelineTable({ board, plan, today, calm, said, open, lead, scal
   );
 }
 
-/** The width of the column with the scale. */
-function useWide(cell: RefObject<HTMLDivElement>): number {
-  const [wide, setWide] = useState(0);
-  useLayoutEffect(() => {
-    const el = cell.current;
-    if (!el) return;
-    setWide(el.clientWidth);
-    const watch = new ResizeObserver(() => setWide(el.clientWidth));
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [cell]);
-  return wide;
-}
-
-function Head({ cell, labels, forecast, children }: { readonly cell: RefObject<HTMLDivElement>; readonly labels: readonly Label[]; readonly forecast: boolean; readonly children: ReactNode }) {
+/** The row in which a new milestone is made: a press on the day it is needed by, and its name. */
+function Fresh({ day, sheet, asks }: { readonly day: string | null; readonly sheet: Sheet; readonly asks: Asks }) {
+  const { axis, today, now } = sheet;
+  const [over, setOver] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [saving, setSaving] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const isOpen = day !== null;
+  useEffect(() => {
+    if (!isOpen) return setTitle('');
+    form.current?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen]);
+  // Another press on the scale is another day for the same words.
+  useEffect(() => {
+    if (day !== null) form.current?.querySelector('input')?.focus({ preventScroll: true });
+  }, [day]);
+  const dayUnder = (e: PointerEvent): string | null => {
+    const film = e.currentTarget.querySelector('[data-timeline-film]');
+    const at = film === null ? '' : dayAt(axis, e.clientX - film.getBoundingClientRect().left);
+    return at < today ? null : at;
+  };
+  const send = async () => {
+    if (day === null || title.trim() === '' || saving) return;
+    setSaving(true);
+    const isMade = await asks.make(title.trim(), day);
+    setSaving(false);
+    if (isMade) asks.begin(null);
+  };
+  const shown = day ?? over;
+  const hint = isOpen ? t('press another day to change it', 'нажмите другой день, чтобы изменить') : t('press the day the result is needed by', 'нажмите на день, к которому нужен результат');
   return (
-    <div role="rowgroup" className={styles.head}>
-      <div role="row">
-        <div role="columnheader">{t('Milestone', 'Контрольная точка')}</div>
-        <div role="columnheader">{t('Cards', 'Карточки')}</div>
-        {forecast ? (
-          <div role="columnheader">
-            {t('Forecast', 'Прогноз')}
-            <CtbFieldInfo label={t('Forecast', 'Прогноз')} meaning={forecastHint()} />
-          </div>
+    <div role="row" className={styles.row} data-fresh="" data-open={isOpen ? '' : undefined}>
+      <div role="cell" className={styles.title}>
+        {day === null ? (
+          <button type="button" className={styles.fold} data-inner="" data-timeline-new="" onClick={() => asks.begin(dayPlus(today, 14))}>
+            <CtbIcon name="plus" size="sm" />
+            <span className={styles.name}>{t('New milestone', 'Новая точка')}</span>
+          </button>
+        ) : (
+          <form
+            ref={form}
+            className={styles.rename}
+            data-timeline-fresh-form=""
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send();
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.stopPropagation();
+              asks.begin(null);
+            }}
+          >
+            <CtbTextField label={t(`What will be ready by ${dayLong(day, today)}`, `Что будет готово к ${dayLong(day, today)}`)} labelHidden placeholder={t(`What will be ready by ${dayLong(day, today)}?`, `Что будет готово к ${dayLong(day, today)}?`)} value={title} onChange={setTitle} />
+          </form>
+        )}
+      </div>
+      <div role="cell" className={styles.freshKeys}>
+        {isOpen ? (
+          <>
+            <button type="button" className={styles.link} disabled={title.trim() === '' || saving} onClick={() => void send()}>
+              {t('Set it', 'Поставить')}
+            </button>
+            <button type="button" className={styles.link} onClick={() => asks.begin(null)}>
+              {t('Cancel', 'Отмена')}
+            </button>
+          </>
         ) : null}
-        <div role="columnheader" aria-label={t('Date', 'Дата')} ref={cell} className={styles.scale} data-timeline-scale="">
-          {labels.map((l) => (
-            <span key={`${l.kind}:${l.x}`} className={styles.label} data-kind={l.kind} style={{ insetInlineStart: l.x }} aria-hidden="true">
-              {l.text}
+      </div>
+      <div
+        role="cell"
+        className={styles.scale}
+        data-timeline-scale=""
+        data-timeline-fresh=""
+        onPointerMove={(e) => setOver(e.pointerType === 'touch' ? null : dayUnder(e))}
+        onPointerLeave={() => setOver(null)}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const at = dayUnder(e);
+          if (at === null) return;
+          // The field takes the focus, and the release of this press must not take it away.
+          e.preventDefault();
+          asks.begin(at);
+        }}
+      >
+        <div className={styles.film} data-timeline-film="">
+          {shown === null ? null : (
+            <>
+              <span className={styles.node} data-moved={isOpen ? 'held' : 'along'} style={{ insetInlineStart: xOf(axis, shown) }} />
+              <span className={styles.day} data-moved="held" data-side="right" style={{ insetInlineStart: xOf(axis, shown) }}>
+                {dayShort(shown, today)}
+              </span>
+            </>
+          )}
+          {shown === null || (isOpen && over === null) ? (
+            <span className={styles.hint} data-always="" style={{ insetInlineStart: isOpen && day !== null ? xOf(axis, day) + widthOf(dayShort(day, today)) + 32 : now + 14 }}>
+              {hint}
             </span>
-          ))}
-        </div>
-        <div role="columnheader" aria-label={t('Actions', 'Действия')} className={styles.more}>
-          {children}
+          ) : null}
         </div>
       </div>
-    </div>
-  );
-}
-
-/** The months, the weeks and today: drawn once for all the rows, from the head to the last of them. */
-function Lines({ ticks, now, wide }: { readonly ticks: readonly Tick[]; readonly now: number; readonly wide: number }) {
-  return (
-    <div className={styles.lines} aria-hidden="true">
-      <div>
-        {ticks.filter((k) => k.x > 0 && k.x < wide).map((k) => (
-          <i key={`${k.kind}:${k.x}`} data-kind={k.kind} style={{ insetInlineStart: k.x }} />
-        ))}
-        {now >= 0 && now <= wide ? <i data-kind="today" style={{ insetInlineStart: now }} /> : null}
-      </div>
+      <div role="cell" />
     </div>
   );
 }

@@ -111,6 +111,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `pull_requests` | up to 20 integers, optional | numbers of pull requests that do not name the card themselves (section 9) |
 | `fixes` | `K-001` or `null`, optional | the card of the same board whose defect this one repairs |
 | `milestone` | `M-1` or `null`, optional | the milestone this card is a part of (section 13) |
+| `planned` | `{from, to}`, optional | the days ahead a human has planned for it, the first and the last one included; only the timeline writes it (section 13) |
 | `questions` | `Question[]`, up to 50, optional | what agents have asked the human about this card, the oldest first (rule 14) |
 | `former_criteria` | `{text, result?, at, by?}[]`, optional | criteria that a human has changed or removed once the card had been accepted, the oldest first (rule 6). `at` is when; `by` is who, on a board of several people. Only the board writes it |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, optional | what the work was expected to take when the card entered Build for the first time. The board writes it once; nobody sends it (section 12) |
@@ -274,6 +275,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `GET /api/folders` | | `{folders: [{name, connect, git, changed, itself}], elsewhere}`: the folders of the root, those with fresh work first. `connect` is the command that connects the agents of a project to this board (on Windows `?` in it stands for one sign that a terminal would read in its own way), `changed` is the last sign of work in the folder, `itself`: it is the code of this board, `elsewhere` is the command that starts the board on another root, `null` in a clone |
 | `PATCH /api/tenants/<project>` | `{listed: true \| false}` | show the project in the picker or hide it; access does not change |
 | `GET /api/tenants/<project>/first-steps` | | `{first_steps: {begun, made, told, mine, claude_md, git, caller}}`: what the page of an empty board needs. `made`: how many cards have ever been made on it; `told`: in whose settings in this project the address of this board stands (`claude`, `codex`, `cursor`, `opencode`); `mine`: these settings are kept out of git, for one person; `claude_md`, `git`: whether the folder has a `CLAUDE.md` and is in a repository; `caller`: the agent that called the connector of this project last, `{name, at, asked}`, `asked` once it has used a tool, `null` after an hour of silence. Kept in memory, not in a file |
+| `GET /api/dates` | | what lies ahead in all the projects of the list: `{today, dates: [{project, dates: [{id, title, due, standing, open, forecast}], waits, lead}], unread: [{name, why}]}`. Only milestones that go on, the nearest first; a project without them is not here. `open`: how many of its cards are not accepted; `forecast`: `{likely, safe, why, late}`; `waits`: how much waits for the human there. No text of a card |
 | `GET /api/tenants/<project>/board` | | `{board, meta, git, claims}`; `claims` are the held cards: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<project>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
 | `POST /api/tenants/<project>/import` | `{cards: [{title, …, stage?, fixes?, milestone?}], milestones?: [{title, due, pinned?}]}` | 201 `{board, meta, git, claims}`; human only, up to 300 cards, all of it or nothing (see Cards and Excel) |
@@ -320,7 +322,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_db`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 
@@ -649,8 +651,8 @@ A milestone has no list of its cards: they are the ones that name it in `milesto
 | `reached` | `{at, on}`, optional | a human said that it is done; `on` is the day it was |
 | `cancelled` | `{at, reason}`, optional | it will not be done; its cards stay with it |
 
-`Shift` is `{at, from, to, cause?, reason?, with?, by?}`. `cause` is one of the list below and `reason` the same in the words of the human. `with` is
-the milestone that was moved, when this one went along with it. `by`, who moved it, is written only by a board with several people.
+`Shift` is `{at, from, to, cause?, reason?, day?, with?, by?}`. `cause` is one of the list below and `reason` the same in the words of the human. `day` is
+the day it happened, by their words. `with` is the milestone that was moved, when this one went along with it. `by`, who moved it, is written only by a board with several people.
 
 `Pause` is `{at, from, to?, reason}`: `from` and `to` are its first and its last day. Without `to` it lasts until a human lets the project go on.
 
@@ -663,6 +665,7 @@ the milestone that was moved, when this one went along with it. `by`, who moved 
 | `harder` | it was harder than we thought |
 | `priority` | other work came first |
 | `outside` | outside circumstances |
+| `other` | something else: it says nothing by itself, so `reason` and `day` come with it |
 | `pause` | a pause of the project; only the board writes it |
 
 - Days have no time and no zone; "today" is the day of the computer the board runs on.
@@ -681,7 +684,9 @@ project. Everything that was sent is checked before anything changes: it is writ
 |---|---|---|---|
 | `add` | `title`, `due`, `pinned?`, `cards?` | makes a milestone. `cards` are ids from the board or the archive; they leave the milestone they were in | `too_many_milestones`: 50 go on, or 500 are kept |
 | `edit` | `id`, `title?`, `pinned?`, `add?`, `take?` | another title; the date is pinned (`true`) or not any more (`false`); cards come (`add`) and go (`take`). A date that is pinned already keeps its first pin | `milestone_closed`: one that is over gets no cards and no pin |
-| `shift` | `moves`, `cause?`, `reason?` | moves dates | `date_changed`, `same_date`, `cause_required`, `invalid_cause`, `milestone_closed`, `too_many_shifts` |
+| `shift` | `moves`, `cause?`, `reason?`, `day?` | moves dates; the planned days of the cards that have not begun go with them | `date_changed`, `same_date`, `cause_required`, `invalid_cause`, `milestone_closed`, `too_many_shifts`; with `other` `reason_required` and `day_required`; `day_ahead`: it cannot have happened yet |
+| `explain` | `id`, `cause`, `reason?`, `day?` | says why the date moved the last time, when nobody has said it then; those that went along get the same cause | `nothing_to_explain`: there is a cause already, it went along with another one, or it has not moved; for the cause as `shift` |
+| `plan` | `cards`: `[{id, from?, to?}]` | the days ahead of cards on the board, in a milestone or not. Without `from` and `to` the days are taken away. All of the list or nothing | `card_accepted`; `date_passed`: the last day is behind, or the first one of a card that has not begun; `invalid_date` when it ends before it begins |
 | `reach` | `id` | it is done: on the day the last of its cards was accepted, or today when it has none | `cards_open`: the message names up to five cards that are not accepted; `milestone_closed` |
 | `reopen` | `id` | takes back `reach` or `cancel` | `not_closed`, `too_many_milestones` |
 | `cancel` | `id`, `reason` | it will not be done. Its cards stay with it, and agents do not begin them | `milestone_closed` |
@@ -717,6 +722,8 @@ In this order, on a board without milestones, on 1 February 2027; K-012 and K-01
   as many days; for a pause all that are due on its first day or after it, by its length. An earlier date pulls nothing.
 - A date nobody counts on may be tried on: moves without a cause and a reason in one day are one line of `shifts`, and none when the date came back.
 - Dates moved by `pause` and `resume` get the cause `pause` and the words by which the human explained the pause.
+- **The planned days of cards go along** with the date of their milestone, by as many days, but not into the past; those of cards out of Inbox stay. They are what the human has in mind and
+  nothing more: the forecast does not know of them, no agent is held to them, and `updated_at` of the card stays as it is. On a server the one who accepts work there plans them.
 
 ### What agents are told
 
@@ -728,7 +735,7 @@ While a project has no timeline, the answers of the connector say nothing of it.
   the date that would.
 - `list_cards` gives `milestone`, and `stopped` with the reason when that milestone is cancelled. `query` finds cards by its id and title too,
   also by a part of them: M-3 finds M-30.
-- `get_card` gives `milestone` as `{id, title, due}`, and in `next_stage` the refusal that waits there.
+- `get_card` gives `milestone` as `{id, title, due}`, `planned` as it is on the card, and in `next_stage` the refusal that waits there.
 - `create_card` advises to name a milestone when the new card is in none. A card that `fixes` another one goes to its milestone by itself, if that goes on and nothing
   else was said.
 

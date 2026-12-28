@@ -174,12 +174,86 @@
     overflow-wrap: anywhere;
   }
 
+  /* --- the bar after a move -------------------------------------------------------------------------------- */
+
+  .bar {
+    --line: color-mix(in srgb, var(--semantic-color-text-primary) 16%, transparent);
+    --under: color-mix(in srgb, var(--semantic-color-text-primary) 5%, transparent);
+    position: fixed;
+    inset-block-end: var(--space-300);
+    inset-inline-start: 50%;
+    z-index: calc(var(--z-window) + 1);
+    display: grid;
+    gap: var(--space-150);
+    max-inline-size: min(860px, calc(100vw - 24px));
+    max-block-size: calc(100vh - 48px);
+    padding: var(--space-150) var(--space-200);
+    overflow: auto;
+    translate: -50% 0;
+    border: var(--border-width-hair) solid var(--semantic-color-border-default);
+    border-radius: var(--radius-md);
+    background: var(--semantic-color-surface-elevated);
+    box-shadow: var(--shadow-md);
+    color: var(--semantic-color-text-primary);
+    font-size: var(--font-size-300);
+  }
+  .barLine {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-75) var(--space-150);
+  }
+  .barLine > .trouble {
+    flex: 1 1 200px;
+  }
+
+  /* --- how a date moved ------------------------------------------------------------------------------------- */
+
+  .log {
+    display: grid;
+    gap: var(--space-150);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .log > li {
+    padding-block-end: var(--space-150);
+    border-block-end: var(--border-width-hair) solid color-mix(in srgb, var(--semantic-color-text-primary) 12%, transparent);
+  }
+  .log > li:last-child {
+    padding: 0;
+    border: 0;
+  }
+  .log strong {
+    margin-inline-end: var(--space-100);
+  }
+  .log p {
+    margin: var(--space-25) 0 0;
+    overflow-wrap: anywhere;
+  }
+
   /* --- why ----------------------------------------------------------------------------------------------- */
 
   .why {
     display: flex;
     flex-direction: column;
     gap: var(--space-100);
+  }
+
+  /* The words, and beside them the day where it is asked. */
+  .said {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-150);
+    align-items: start;
+  }
+  .said > :only-child {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 560px) {
+    .said {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   /* The causes are few and short, so all of them are in sight: chips instead of a column of circles. */

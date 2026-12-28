@@ -7,10 +7,21 @@ import { t } from '../i18n';
 import { useKanban } from './KanbanProvider';
 import styles from './Kanban.module.css';
 
-/** `fields`: what the place already says about the card, such as the section of the row. */
-export function QuickAdd({ fields }: { readonly fields?: Partial<CardFields> }) {
+export interface QuickAddProps {
+  /** What the place already says about the card, such as the section of the row. */
+  readonly fields?: Partial<CardFields>;
+  /** On the button, where there is less room for it. */
+  readonly label?: string;
+  /** Whether the field is open, where somebody else can open it too. */
+  readonly isOpen?: boolean;
+  readonly onOpen?: (open: boolean) => void;
+}
+
+export function QuickAdd({ fields, label, isOpen, onOpen }: QuickAddProps) {
   const { createCard, openDialog } = useKanban();
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = isOpen ?? own;
+  const setOpen = onOpen ?? setOwn;
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -42,7 +53,7 @@ export function QuickAdd({ fields }: { readonly fields?: Partial<CardFields> }) 
     return (
       <CtbButton variant="quiet" size="sm" className={styles.addCard} data-kanban-add-card="" onPress={() => setOpen(true)}>
         <CtbIcon name="plus" size="sm" />
-        {t('Add a card', 'Добавить карточку')}
+        {label ?? t('Add a card', 'Добавить карточку')}
       </CtbButton>
     );
   }

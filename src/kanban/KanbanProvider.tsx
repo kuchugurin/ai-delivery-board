@@ -167,6 +167,8 @@ export interface KanbanContextValue {
   readonly changeTimeline: (change: TimelineChange, shown?: number) => Promise<OperationResult & { readonly milestone?: Milestone }>;
   /** Show the timeline, and one of its milestones when it is named. A project without milestones gets its empty timeline, to begin one. */
   readonly openTimeline: (milestone?: string) => void;
+  /** The milestone of a project on the scale of all of them; `here`: what to do first when it is this one. `null`: there is no other project to look at. */
+  readonly openTimelineOf: ((project: string, milestone: string, here: () => void) => void) | null;
   /** The milestone that was asked for last; `n` tells one asking from the next. */
   readonly askedMilestone: { readonly id: string; readonly n: number } | null;
   readonly shelveCard: (id: string, shelf: ShelfId, reason: string | null) => Promise<OperationResult>;
@@ -250,6 +252,10 @@ export interface KanbanProviderProps {
   readonly can?: Abilities;
   /** The board was written, so the project list should recount cards. */
   readonly onChanged?: () => void;
+  /** The milestone from the address of another project: its timeline is opened as soon as the board is read. */
+  readonly initialMilestone?: string | null;
+  /** A milestone of another project was asked for. Without it the scale of all the projects is not offered: there is one project, or nowhere to go. */
+  readonly onOpenTimeline?: (project: string, milestone: string) => void;
   /** A card of another project was asked for. */
   readonly onOpenCard?: (project: string, id: string) => void;
   /** The limits and the budget are kept on a page of their own: go there with the time that is looked at (Asked in domain/period.ts). */
@@ -261,15 +267,15 @@ export interface KanbanProviderProps {
   readonly children: ReactNode;
 }
 
-export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, can = EVERYTHING, onChanged, onOpenCard, onBudget, onQueue, onConnect, children }: KanbanProviderProps) {
+export function KanbanProvider({ tenant, projects = [], signedIn = true, initialCard = null, initialMilestone = null, can = EVERYTHING, onChanged, onOpenTimeline, onOpenCard, onBudget, onQueue, onConnect, children }: KanbanProviderProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [payload, setPayload] = useState<BoardPayload | null>(null);
   const today = useToday(payload?.zone);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<KanbanTab>('board');
-  const [askedMilestone, setAskedMilestone] = useState<{ readonly id: string; readonly n: number } | null>(null);
+  const [tab, setTab] = useState<KanbanTab>(initialMilestone === null ? 'board' : 'timeline');
+  const [askedMilestone, setAskedMilestone] = useState<{ readonly id: string; readonly n: number } | null>(initialMilestone === null ? null : { id: initialMilestone, n: 1 });
   const openTimeline = useCallback((id?: string) => {
     if (id !== undefined) setAskedMilestone((was) => ({ id, n: (was?.n ?? 0) + 1 }));
     setTab('timeline');
@@ -503,6 +509,18 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
     setNotice(t('The card window has unsaved changes: save or cancel them first.', 'В окне карточки есть несохранённые изменения: сначала сохраните или отмените их.'));
     return false;
   }, []);
+  const openTimelineOf = useMemo(
+    () =>
+      onOpenTimeline === undefined
+        ? null
+        : (project: string, id: string, here: () => void) => {
+            if (project === tenant) {
+              here();
+              openTimeline(id);
+            } else if (mayLeave()) onOpenTimeline(project, id);
+          },
+    [mayLeave, onOpenTimeline, openTimeline, tenant],
+  );
   // Closing the tab or reloading the page: the browser asks in its own words.
   useEffect(() => {
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -748,6 +766,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         return { ...r, milestone };
       },
       openTimeline,
+      openTimelineOf,
       askedMilestone,
       shelveCard: (id, shelf, reason) => decide(board?.cards.find((c) => c.id === id), (v) => api.shelveCard(tenant, v, id, shelf, reason)),
       restoreCard: (id) => decide(shelved(id), (v) => api.restoreCard(tenant, v, id)),
@@ -780,7 +799,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, onConnect, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, unseenActivity, view, visibleCards, write, wrote]);
+  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, onConnect, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, openTimelineOf, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, unseenActivity, view, visibleCards, write, wrote]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

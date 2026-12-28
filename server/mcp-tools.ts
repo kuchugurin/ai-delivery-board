@@ -22,6 +22,7 @@ import {
   findCard,
   haltRefusal,
   hasCriteria,
+  isAccepted,
   isWipStage,
   milestoneOf,
   moveCard,
@@ -242,6 +243,8 @@ async function get(desk: Desk, a: Args): Promise<Json> {
     data_class: card.data_class,
     section: card.section,
     milestone: milestone ? { id: milestone.id, title: milestone.title, due: milestone.due } : null,
+    // The days the human has in mind for it.
+    planned: isAccepted(card.stage) ? null : (card.planned ?? null),
     ok_owner: card.ok_owner,
     date: card.date,
     state: card.state,

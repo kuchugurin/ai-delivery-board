@@ -1,0 +1,28 @@
+/* Whatever is printed (OnPaper.tsx): only it goes to paper, and it goes on for as many pages as it needs. */
+@layer components {
+  .sheet {
+    display: none;
+  }
+
+  @media print {
+    .sheet {
+      display: block;
+    }
+
+    @page {
+      size: A4;
+      margin: 14mm 12mm;
+    }
+
+    :global(html:has([data-paper])),
+    :global(html:has([data-paper]) body) {
+      block-size: auto !important;
+      min-block-size: 0 !important;
+      overflow: visible !important;
+      background: none !important;
+    }
+    :global(body:has(> [data-paper]) > :not([data-paper])) {
+      display: none !important;
+    }
+  }
+}

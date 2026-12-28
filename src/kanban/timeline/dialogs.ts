@@ -1,7 +1,7 @@
 // What the windows of the timeline propose, when they ask for a cause, how they list cards, and what exactly they send. Pure: a window only draws it.
 import { CAUSES, HUMAN_GATE, Refusal, emptyBoard, goesOn, isAccepted, milestoneOf, pauseOn } from '../../domain/board.ts';
 import type { Board, Card, Milestone, Pause, Shift } from '../../domain/board.ts';
-import { changeTimeline, dayPlus, daysTo, inOrder, movesAlong, movesByPause } from '../../domain/timeline.ts';
+import { changeTimeline, dayPlus, daysTo, inOrder, movesAlong, movesByPause, plansAlong } from '../../domain/timeline.ts';
 import type { Move, TimelineChange } from '../../domain/timeline.ts';
 import { count, t } from '../../i18n/index.ts';
 import { EMPTY_FILTER, matchesFilter, valueTitle, valuesOf } from '../view.ts';
@@ -27,7 +27,7 @@ export function refusalOf(board: Board, change: TimelineChange, now: string): Re
 }
 
 /** Not wrong, only not filled in yet: the button waits, and nobody is told off for it. */
-const NOT_YET: ReadonlySet<string> = new Set(['invalid_body', 'title_required', 'reason_required', 'cause_required']);
+const NOT_YET: ReadonlySet<string> = new Set(['invalid_body', 'title_required', 'reason_required', 'cause_required', 'day_required']);
 /** What a window says about its fields before they are sent. */
 export const wordsOf = (refusal: Refusal | null): string | null => (refusal === null || NOT_YET.has(refusal.code) ? null : refusal.message);
 
@@ -112,6 +112,8 @@ export const picked = (picks: Picks, rows: readonly Row[], on: boolean): Picks =
 /** Exactly what is on the screen: the date as it stands there now and the one it becomes. */
 export const tickedOf = (rows: readonly Row[], picks: Picks): Move[] => rows.filter((r) => isTicked(r, picks)).map(({ id, from, to }) => ({ id, from, to }));
 
+/** The days of the cards that would travel with these dates. */
+export const plansWith = (board: Board, moves: readonly Move[], today: string): ReadonlyMap<string, { readonly from: string; readonly to: string }> => new Map(plansAlong(board, moves, today).map((x) => [x.card.id, x.planned]));
 /** The board as it would be with these dates: that is what the forecast is asked about. */
 export function withMoves(board: Board, moves: readonly Move[]): Board {
   if (!board.timeline) return board;
@@ -133,13 +135,19 @@ export interface Why {
   /** One of CAUSES; `null` while none is chosen. */
   readonly cause: string | null;
   readonly reason: string;
+  /** With "something else": the day it happened. */
+  readonly day: string;
 }
+/** Only "something else" has to be told in words and with its day. */
+export const isOther = (cause: string | null): boolean => cause === 'other';
+const reasonOf = ({ cause, reason, day }: Why) => ({ ...(cause === null ? {} : { cause }), ...(reason.trim() === '' ? {} : { reason }), ...(isOther(cause) && day !== '' ? { day } : {}) });
+/** Why a date that is written already has moved. */
+export const explainOf = (id: string, why: Why): TimelineChange => ({ do: 'explain', id, cause: '', ...reasonOf(why) });
 /** `why`: `null` when it is not asked. What was chosen while it was, and is not on the screen any more, is not sent. */
 export const shiftOf = (moves: readonly Move[], why: Why | null): TimelineChange => ({
   do: 'shift',
   moves,
-  ...(why === null || why.cause === null ? {} : { cause: why.cause }),
-  ...(why === null || why.reason.trim() === '' ? {} : { reason: why.reason }),
+  ...(why === null ? {} : reasonOf(why)),
 });
 
 export interface MilestoneForm {
@@ -211,6 +219,22 @@ export function groupsOf(board: Board, own: string | null, query = ''): CardGrou
   return [...ownFirst(sections, (s) => s.cards.some(isOwn)), { id: 'accepted', title: t('Accepted', 'Принятые'), cards: ownFirst(accepted, isOwn) }]
     .map(({ id, title, cards }) => ({ id, title, lines: cards.filter((c) => matchesFilter(c, filter)).map(lineOf) }))
     .filter((g) => g.lines.length > 0);
+}
+
+/** The same for the window that asks what has to be done by a day: this milestone, no milestone, other ones. What is accepted is not asked about. */
+export function placesOf(board: Board, own: string, query = ''): CardGroup[] {
+  const filter = { ...EMPTY_FILTER, query };
+  const [mine, loose, others]: [CardLine[], CardLine[], CardLine[]] = [[], [], []];
+  for (const c of board.cards) {
+    if (isAccepted(c.stage) || !matchesFilter(c, filter)) continue;
+    const at = milestoneOf(board, c.milestone);
+    (at?.id === own ? mine : at === undefined ? loose : others).push({ id: c.id, title: c.title, elsewhere: at === undefined || at.id === own ? null : at.title });
+  }
+  return [
+    { id: 'own', title: t('In this milestone already', 'Уже в этой точке'), lines: mine },
+    { id: 'loose', title: t('In no milestone', 'Без точки'), lines: loose },
+    { id: 'others', title: t('In other milestones', 'В других точках'), lines: others },
+  ].filter((g) => g.lines.length > 0);
 }
 
 /** The first so many lines, and how many are left out: nobody reads a list of a thousand cards, and it is slow to draw. */

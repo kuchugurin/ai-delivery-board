@@ -1,11 +1,10 @@
 // What the timeline shows and in what order: the milestones, the cards of each, what waits and what stands still. The table and the path of a phone are drawn from it.
-import { acceptedAt, goesOn, isAccepted, milestoneOf, openQuestions } from '../../domain/board';
+import { STAGE_IDS, acceptedAt, goesOn, isAccepted, milestoneOf, openQuestions } from '../../domain/board';
 import type { Board, Card, Milestone } from '../../domain/board';
-import { dayOfMilestone, inOrder, partsOf, standingOf, stretchesOf, waitingOf, waitsForHuman } from '../../domain/timeline';
-import type { Parts, Standing } from '../../domain/timeline';
+import { dayOfMilestone, dayPlus, daysTo, inOrder, partsOf, standingOf, stretchesOf, waitingOf, waitsForHuman } from '../../domain/timeline';
+import type { Parts, PlannedCardDays, Standing } from '../../domain/timeline';
 import { t } from '../../i18n';
 import { sinceOf } from '../age';
-import { REACHED } from '../view';
 import { daysWords, localDay } from './words';
 
 export interface Stop {
@@ -20,21 +19,22 @@ export interface Stop {
 export interface Plan {
   /** In the order of their days, the cancelled ones last. */
   readonly all: readonly Stop[];
-  /** Those of them that were reached long ago: one row until somebody wants to see them. */
-  readonly earlier: readonly Stop[];
-  /** The others. */
+  /** Those of them that are reached: one row until somebody wants to see them. */
+  readonly passed: readonly Stop[];
+  /** Those that go on, and those whose work was sent back after they were reached. While something is searched for, all that was found. */
   readonly stops: readonly Stop[];
+  /** Cancelled: one row at the end. */
+  readonly off: readonly Stop[];
   /** On the board, not accepted, in no milestone. */
   readonly loose: readonly Card[];
 }
 
-/** When the work on a card began. One that was accepted without any has the day of that; `null`: not begun. */
-export const begunAt = (card: Card): string | null => stretchesOf(card)[0]?.from ?? (isAccepted(card.stage) ? (acceptedAt(card) ?? card.created_at) : null);
-
-/** By the beginning of the work; what has not begun goes last, as on the board. */
-function listed(cards: readonly Card[]): Card[] {
-  const begun = cards.map((card) => ({ card, at: Date.parse(begunAt(card) ?? '') || Infinity }));
-  return begun.sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map((x) => x.card);
+/** The nearer a card is to being accepted, the earlier its turn; those of one stage go as they stand on the board. */
+const nearness = (card: Card): number => -STAGE_IDS.indexOf(card.stage);
+/** What is done comes first, in the order it was accepted. Then the queue: the order in which the others are to be accepted. */
+export function queued(cards: readonly Card[]): Card[] {
+  const done = cards.filter((c) => isAccepted(c.stage)).map((card) => ({ card, at: Date.parse(acceptedAt(card) ?? '') || 0 }));
+  return [...done.sort((a, b) => a.at - b.at).map((x) => x.card), ...cards.filter((c) => !isAccepted(c.stage)).sort((a, b) => nearness(a) - nearness(b))];
 }
 
 /** `found`: which cards and milestones the search has found; `null` when nothing is searched for. */
@@ -45,13 +45,13 @@ export function planOf(board: Board, found: ((id: string) => boolean) | null): P
     const mine = parts.get(m.id) ?? { open: [], accepted: [] };
     const cards = [...mine.open, ...mine.accepted].filter((c) => found === null || found(c.id));
     if (found !== null && cards.length === 0 && !found(m.id)) return [];
-    return [{ m, parts: mine, standing: standingOf(m, mine), cards: listed(cards), board }];
+    return [{ m, parts: mine, standing: standingOf(m, mine), cards: queued(cards), board }];
   });
-  const reached = stops.filter((s) => s.standing === 'reached');
-  // One that is overdue may stand among them by its day, and it is not folded with them. Nor is one with work that was sent back.
-  const earlier = found === null && reached.length > REACHED.shown ? reached.slice(0, -REACHED.kept).filter((s) => !isAgain(s)) : [];
+  // One with work that was sent back is not folded away: it is open again.
+  const passed = found === null ? stops.filter((s) => s.standing === 'reached' && !isAgain(s)) : [];
+  const off = found === null ? stops.filter((s) => s.standing === 'cancelled') : [];
   const loose = board.cards.filter((c) => !isAccepted(c.stage) && !milestoneOf(board, c.milestone) && (found === null || found(c.id)));
-  return { all: stops, earlier, stops: stops.filter((s) => !earlier.includes(s)), loose: listed(loose) };
+  return { all: stops, passed, stops: stops.filter((s) => !passed.includes(s) && !off.includes(s)), off, loose: queued(loose) };
 }
 
 /** It was reached, and a card of it has been sent back since: the day stays, and the work is open again. */
@@ -70,6 +70,7 @@ export function foldedOf(cards: readonly Card[]): { readonly accepted: readonly 
 
 /** The days that have to be on the scale: of a milestone, and of its cards. */
 export const daysOf = ({ m }: Stop): string[] => [dayOfMilestone(m), ...(m.pinned ? [m.pinned.first] : [])];
+export const plannedDays = (cards: readonly Card[]): string[] => cards.flatMap((c) => (c.planned && !isAccepted(c.stage) ? [c.planned.to] : []));
 export const firstDays = (cards: readonly Card[]): string[] => cards.flatMap((c) => stretchesOf(c).slice(0, 1).map((s) => localDay(s.from)));
 
 // ---------------------------------------------------------------------------------------------- what waits and what stands still
@@ -107,4 +108,40 @@ export function factsOf(stop: Stop, lead: boolean, held: (id: string) => boolean
     waits: n === 0 ? '' : (lead ? t(`waiting for you: ${n}`, `ждут вас: ${n}`) : t(`waiting for a decision: ${n}`, `ждут решения: ${n}`)) + long,
     still: isAgain(stop) ? againWords(parts.open.length) : still === 0 ? '' : t(`no movement for more than ${STILL} days: ${still}`, `без движения больше ${STILL} дней: ${still}`),
   };
+}
+
+// ---------------------------------------------------------------------------------------------- the queue of a milestone
+
+/**
+ * The order of a milestone is that of the board: a card changes its turn among the cards of its own stage, and work that is further goes first in any case. `queue`: the open cards
+ * of the milestone without this one; `at`: how many of them come before it. The answer is what it has to stand before in its column, `null` for the end of it;
+ * `undefined`: nothing has to change there.
+ */
+export function placeInColumn(board: Pick<Board, 'cards'>, queue: readonly Card[], card: Card, at: number): string | null | undefined {
+  const isMate = (c: Card) => c.stage === card.stage && c.id !== card.id;
+  const [before, after] = [queue.slice(0, at).filter(isMate), queue.slice(at).filter(isMate)];
+  if (before.length + after.length === 0) return undefined;
+  const column = board.cards.filter((c) => c.stage === card.stage);
+  const own = column.indexOf(column.find((c) => c.id === card.id) ?? card);
+  const placeOf = (c: Card) => column.findIndex((x) => x.id === c.id);
+  if (before.every((c) => placeOf(c) < own) && after.every((c) => placeOf(c) > own)) return undefined;
+  const next = after[0];
+  if (next !== undefined) return next.id;
+  const last = before.at(-1) as Card;
+  return column.filter((c) => c.id !== card.id)[column.filter((c) => c.id !== card.id).findIndex((c) => c.id === last.id) + 1]?.id ?? null;
+}
+
+/** Whom a card would pass in its milestone, earlier and later; only a card of the same stage can be passed. */
+export function neighbours(queue: readonly Card[], card: Card): { readonly before: Card | undefined; readonly after: Card | undefined } {
+  const mates = queue.filter((c) => c.stage === card.stage);
+  const i = mates.findIndex((c) => c.id === card.id);
+  return { before: i > 0 ? mates[i - 1] : undefined, after: i < 0 ? undefined : mates[i + 1] };
+}
+
+/** The cards that have not begun one after another, up to the date and in equal parts, after the days planned for those that have. A day each at least, and then the last ones end too late: that is seen. */
+export function daysInTurn({ m, parts }: Stop, today: string): PlannedCardDays[] {
+  const [idle, begun] = [parts.open.filter((c) => c.stage === 'inbox'), parts.open.filter((c) => c.stage !== 'inbox')];
+  const first = [today, ...begun.flatMap((c) => (c.planned ? [dayPlus(c.planned.to, 1)] : []))].sort().at(-1) as string;
+  const long = Math.max(1, Math.floor((daysTo(first, m.due) + 1) / Math.max(1, idle.length)));
+  return idle.map((c, i) => ({ id: c.id, from: dayPlus(first, i * long), to: dayPlus(first, (i + 1) * long - 1) }));
 }

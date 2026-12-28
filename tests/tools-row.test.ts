@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync('src/kanban/Kanban.module.css', 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+const rulesOf = (file: string): string => readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = rulesOf('src/kanban/Kanban.module.css');
 /** What is inside the braces that follow `head`, the nested ones with it. */
 function inside(text: string, head: string): string {
   const from = text.indexOf(`${head} {`);
@@ -28,5 +29,16 @@ describe('the search beside the icons of the board', () => {
     expect(bar[0]?.width).toBe(tabs[0]?.width);
     expect(inside(bar[0]?.rules ?? '', '.viewBar')).toMatch(/flex-wrap: wrap;/);
     expect(inside(bar[0]?.rules ?? '', '.viewBar > .viewSearch')).toMatch(/flex: 1 1 7rem;/);
+  });
+});
+
+describe('the tools of the timeline', () => {
+  it('are more than those of the board and take a row of their own from a wider window on, and no other tab does', () => {
+    const own = rulesOf('src/kanban/timeline/Timeline.module.css');
+    const head = own.slice(own.indexOf('@media (max-width: '), own.indexOf(' {', own.indexOf('@media (max-width: ')));
+    const rules = inside(own, head);
+    expect(parseInt(head.slice('@media (max-width: '.length), 10)).toBeGreaterThan(940);
+    expect(inside(rules, ':global([data-ctb-tabs-head]:has([data-timeline-legend]))')).toMatch(/flex-wrap: wrap-reverse;/);
+    expect(rules.match(/data-ctb-tabs-head/g)).toHaveLength(rules.match(/data-timeline-legend/g)?.length ?? 0);
   });
 });

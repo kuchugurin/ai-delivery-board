@@ -6,13 +6,14 @@
 // What the board does not decide for the human:
 //   - which date is a promise. A date moves freely until it is pinned; a pinned one moves only with a cause;
 //   - that a milestone is reached. Its cards have to be accepted first, and then a human says so;
-//   - what else moves. The board proposes, the human ticks, and exactly what they saw on the screen is what is written.
+//   - what else moves. The board proposes, the human ticks, and exactly what they saw on the screen is what is written;
+//   - when a card is worked on. The human may draw its days ahead (`plan`): the forecast does not know of them and no agent is held to them.
 import { t } from '../i18n/index.ts';
 import { AGENT_GATE, CAUSES, LIMITS, Refusal, STAGE_IDS, acceptedAt, cardId, cleanReason, goesOn, importCards, isAccepted, isValidDate, line, openQuestions, pauseOn, requireHuman } from './board.ts';
 import type { Board, Card, Gate, ImportedCard, Milestone, Pause, Shift, StageId, Timeline } from './board.ts';
 
 /** What can be done to a timeline: one command, so there is one door to guard. */
-export const TIMELINE_ACTS = ['add', 'edit', 'shift', 'reach', 'reopen', 'cancel', 'remove', 'pause', 'resume', 'cancel_project', 'restore_project'] as const;
+export const TIMELINE_ACTS = ['add', 'edit', 'shift', 'explain', 'plan', 'reach', 'reopen', 'cancel', 'remove', 'pause', 'resume', 'cancel_project', 'restore_project'] as const;
 export type TimelineAct = (typeof TIMELINE_ACTS)[number];
 
 /** One date that moves, as the human saw it: a date that has become another one meanwhile is not moved. */
@@ -22,12 +23,22 @@ export interface Move {
   readonly to: string;
 }
 
+/** The days one card is planned for, the first and the last one included. Without them it is planned for none. */
+export interface PlannedCardDays {
+  readonly id: string;
+  readonly from?: string;
+  readonly to?: string;
+}
+
 /** What comes from the page. `do` says which of the acts it is; every act takes only what it knows. */
 export type TimelineChange =
   | { readonly do: 'add'; readonly title: string; readonly due: string; readonly pinned?: boolean; readonly cards?: readonly string[] }
   | { readonly do: 'edit'; readonly id: string; readonly title?: string; readonly pinned?: boolean; readonly add?: readonly string[]; readonly take?: readonly string[] }
   /** The first of the moves is the milestone the human moved, the others go along with it. */
-  | { readonly do: 'shift'; readonly moves: readonly Move[]; readonly cause?: string; readonly reason?: string }
+  | { readonly do: 'shift'; readonly moves: readonly Move[]; readonly cause?: string; readonly reason?: string; readonly day?: string }
+  /** Why the date moved the last time, when nobody has said it then. */
+  | { readonly do: 'explain'; readonly id: string; readonly cause: string; readonly reason?: string; readonly day?: string }
+  | { readonly do: 'plan'; readonly cards: readonly PlannedCardDays[] }
   /** It was reached on the day the last of its cards was accepted, or today when it has none. */
   | { readonly do: 'reach' | 'reopen' | 'remove'; readonly id: string }
   | { readonly do: 'cancel'; readonly id: string; readonly reason: string }
@@ -40,7 +51,9 @@ export type TimelineChange =
 const KNOWN: Readonly<Record<TimelineAct, readonly string[]>> = {
   add: ['title', 'due', 'pinned', 'cards'],
   edit: ['id', 'title', 'pinned', 'add', 'take'],
-  shift: ['moves', 'cause', 'reason'],
+  shift: ['moves', 'cause', 'reason', 'day'],
+  explain: ['id', 'cause', 'reason', 'day'],
+  plan: ['cards'],
   reach: ['id'],
   reopen: ['id'],
   cancel: ['id', 'reason'],
@@ -101,6 +114,22 @@ export function movesAlong(board: Pick<Board, 'timeline'>, m: Milestone, to: str
 }
 /** What it proposes to move for a pause: all that were due on its first day or later, by its length. */
 export const movesByPause = (board: Pick<Board, 'timeline'>, from: string, to: string): Move[] => later(board, from, daysTo(from, to) + 1);
+
+/** Its work has begun: what is planned of it then is only the end. */
+export const isBegun = (card: Pick<Card, 'stage'>): boolean => card.stage !== 'inbox';
+/**
+ * The days of the cards that travel with these dates: of those that have not begun, by as many days as their milestone, and not into the past. The page
+ * shows it while a date is tried.
+ */
+export function plansAlong(board: Pick<Board, 'cards'>, moves: readonly Move[], today: string): { readonly card: Card; readonly planned: { from: string; to: string } }[] {
+  const by = new Map(moves.map((x) => [x.id, daysTo(x.from, x.to)]));
+  return board.cards.flatMap((card) => {
+    const [days, was] = [by.get(card.milestone ?? ''), card.planned];
+    if (!days || !was || isBegun(card)) return [];
+    const from = [dayPlus(was.from, days), today].sort()[1] as string;
+    return [{ card, planned: { from, to: dayPlus(was.to, daysTo(was.from, from)) } }];
+  });
+}
 
 /** A line of the log about a card that an act with a milestone has put into it or taken out of it. The line of the act itself tells what was done. */
 export const isAlong = (line: { readonly card: string | null; readonly milestone?: string }): boolean => line.card !== null && line.milestone !== undefined;
@@ -218,18 +247,63 @@ const ACTS: Readonly<Record<TimelineAct, (at: At) => Milestone | null>> = {
   shift(at) {
     const moves = movesNamed(at);
     if (moves.length === 0) throw new Refusal('invalid_body', t('Expected moves: [{id, from, to}].', 'Ожидается moves: [{id, from, to}].'), 400);
-    const cause = causeOf(at.a.cause);
-    const { reason: words } = at.a;
-    const none = words === undefined || words === null || (typeof words === 'string' && words.trim() === '');
-    const reason = none ? undefined : cleanReason(words, () => new Refusal('invalid_reason', t('Write the reason in words.', 'Напишите причину словами.')));
+    const why = whyMoved(at);
+    const { cause } = why;
     const pinned = moves.find(({ m }) => m.pinned);
     if (pinned && cause === undefined) {
       throw new Refusal('cause_required', t(`The date of "${pinned.m.title}" is pinned. Say why it moves.`, `Дата точки "${pinned.m.title}" закреплена. Скажите, почему она сдвигается.`));
     }
     const [{ m }, ...along] = moves;
-    put(m, moves[0].to, { cause, reason }, at.now);
+    takeAlong(at, moves);
+    put(m, moves[0].to, why, at.now);
     for (const x of along) put(x.m, x.to, { cause, with: m.id }, at.now);
     return m;
+  },
+
+  explain(at) {
+    const m = found(at);
+    const last = m.shifts.at(-1);
+    if (!last || !isUnsaid(last) || last.with !== undefined) {
+      throw new Refusal('nothing_to_explain', t(`The last change of the date of "${m.title}" has its cause already, or there was none.`, `У последнего сдвига точки "${m.title}" причина уже есть, или сдвигов не было.`));
+    }
+    const why = whyMoved(at);
+    if (why.cause === undefined) throw new Refusal('cause_required', t(`Say why the date of "${m.title}" has moved.`, `Скажите, почему сдвинулась дата точки "${m.title}".`));
+    say(last, why);
+    // Those that went along with it were moved by the same act, and for the same cause.
+    for (const x of at.tl.milestones) {
+      const its = x.shifts.at(-1);
+      if (its?.with === m.id && its.at === last.at && isUnsaid(its)) say(its, { cause: why.cause });
+    }
+    return m;
+  },
+
+  plan(at) {
+    const { board, a, today } = at;
+    const sent = a.cards;
+    if (!Array.isArray(sent) || sent.length === 0 || sent.length > 5000 || !sent.every(isObj) || new Set(sent.map((x) => x.id)).size !== sent.length) {
+      throw new Refusal('invalid_list', t('cards is a list of {id, from, to}, each card once.', 'cards - список {id, from, to}, каждая карточка один раз.'), 400);
+    }
+    const days = sent.map((x) => {
+      assertKnown(x, ['id', 'from', 'to']);
+      const card = board.cards.find((c) => c.id === x.id);
+      if (!card) throw new Refusal('card_not_found', t(`Not on the board: ${String(x.id).slice(0, 20)}.`, `Нет на доске: ${String(x.id).slice(0, 20)}.`), 404);
+      if (isAccepted(card.stage)) throw new Refusal('card_accepted', t(`${card.id} is accepted already: there is nothing left to plan.`, `${card.id} уже принята: планировать в ней нечего.`));
+      const isNone = (day: unknown) => day === undefined || day === null;
+      if (isNone(x.from) && isNone(x.to)) return { card, planned: undefined };
+      const [from, to] = [dayNamed(at, x.from), dayNamed(at, x.to)];
+      if (to < from) throw new Refusal('invalid_date', t('The last day is before the first one.', 'Последний день раньше первого.'));
+      // The first day may be behind when the work has begun, or when it stood there already and only the end moves.
+      if (to < today || (from < today && !isBegun(card) && from !== card.planned?.from)) {
+        throw new Refusal('date_passed', t('These days have passed. Choose today or later.', 'Эти дни уже прошли. Выберите сегодня или позже.'));
+      }
+      return { card, planned: { from, to } };
+    });
+    // Not a change of the work, so `updated_at` of the cards stays as it is.
+    for (const { card, planned } of days) {
+      if (planned) card.planned = planned;
+      else delete card.planned;
+    }
+    return null;
   },
 
   reach(at) {
@@ -414,17 +488,44 @@ function causeOf(sent: unknown): string | undefined {
   return sent;
 }
 
-function moveByPause(at: At, pause: Pause): void {
-  for (const { m, to } of movesNamed(at)) put(m, to, { cause: 'pause', reason: pause.reason }, at.now);
+/** Why a date moves, as it was sent. "Something else" says nothing by itself: what happened and when has to come with it. */
+function whyMoved(at: At): Pick<Shift, 'cause' | 'reason' | 'day'> {
+  const { a, today } = at;
+  const cause = causeOf(a.cause);
+  const isNone = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+  const reason = isNone(a.reason) ? undefined : cleanReason(a.reason, () => new Refusal('invalid_reason', t('Write the reason in words.', 'Напишите причину словами.')));
+  const day = isNone(a.day) ? undefined : dayNamed(at, a.day);
+  if (day !== undefined && day > today) throw new Refusal('day_ahead', t('This day has not come yet. When did it happen?', 'Этот день ещё не наступил. Когда это случилось?'));
+  if (cause === 'other' && reason === undefined) throw new Refusal('reason_required', t('Say what happened: "something else" tells nothing by itself.', 'Напишите, что случилось: само "Другое" ни о чём не говорит.'));
+  if (cause === 'other' && day === undefined) throw new Refusal('day_required', t('Say on which day it happened.', 'Скажите, в какой день это случилось.'));
+  return { cause, reason, day };
 }
 
+/** The days of the cards go with the dates. Before the dates themselves are moved. */
+function takeAlong({ board, today }: At, moves: readonly { readonly m: Milestone; readonly to: string }[]): void {
+  for (const { card, planned } of plansAlong(board, moves.map(({ m, to }) => ({ id: m.id, from: m.due, to })), today)) card.planned = planned;
+}
+
+function moveByPause(at: At, pause: Pause): void {
+  const moves = movesNamed(at);
+  takeAlong(at, moves);
+  for (const { m, to } of moves) put(m, to, { cause: 'pause', reason: pause.reason }, at.now);
+}
+
+const isUnsaid = (s: Pick<Shift, 'cause' | 'reason' | 'day'>): boolean => s.cause === undefined && s.reason === undefined && s.day === undefined;
+const say = (s: Shift, said: Pick<Shift, 'cause' | 'reason' | 'day' | 'with'>): void => void Object.assign(s, Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)));
+
 /** A date nobody counts on is tried on: several changes of one day are one line, and none at all when the date came back. */
-function put(m: Milestone, to: string, said: Pick<Shift, 'cause' | 'reason' | 'with'>, now: string): void {
+function put(m: Milestone, to: string, said: Pick<Shift, 'cause' | 'reason' | 'day' | 'with'>, now: string): void {
   const last = m.shifts.at(-1);
-  const again = last !== undefined && last.at.slice(0, 10) === now.slice(0, 10) && last.with === said.with && [last, said].every((s) => s.cause === undefined && s.reason === undefined);
+  const again = last !== undefined && last.at.slice(0, 10) === now.slice(0, 10) && last.with === said.with && isUnsaid(last) && isUnsaid(said);
   const from = again ? last.from : m.due;
   if (again) m.shifts.pop();
-  if (from !== to) m.shifts.push({ at: now, from, to, ...Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)) });
+  if (from !== to) {
+    const line: Shift = { at: now, from, to };
+    say(line, said);
+    m.shifts.push(line);
+  }
   m.due = to;
 }
 

@@ -3,38 +3,36 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import { toggled } from '../view';
+import type { View } from './scale';
 
-/** `left`: the day at the left edge of the window, counted from 1970 with its part, so that it stays there when the scale gets other days. */
-export interface View {
-  readonly px: number;
-  readonly left: number;
-}
 /** What is on the screen now. Only the scale itself knows how wide it is. */
 export interface Seen extends View {
-  /** Pixels a day when all of it fits the window. */
-  readonly fitted: number;
+  /** Pixels a day: further and closer than these it does not go. */
+  readonly least: number;
+  readonly most: number;
   /** How many days are in the window. */
   readonly days: number;
   readonly today: number;
 }
 
-/** Pixels a day: closer there is nothing more to see. */
-const CLOSEST = 40;
 const STEP = 1.5;
 
 export interface TimeScale {
-  /** `null`: the whole plan fits the window. */
-  readonly view: View | null;
-  /** Pixels a day now; 0: there is no scale on the screen. */
-  readonly px: number;
-  readonly fits: boolean;
+  /** 'home': today at a fifth of the window; 'whole': all the milestones in it. */
+  readonly view: View | 'home' | 'whole';
+  /** There is a scale on the screen. */
+  readonly isSeen: boolean;
+  readonly furthest: boolean;
   readonly closest: boolean;
   readonly closer: () => void;
   readonly further: () => void;
-  readonly fit: () => void;
-  /** How many times "fit" was asked for: the scale chooses its days anew. */
+  /** So many times closer, and the day counted from 1970 stays where it is. */
+  readonly zoom: (times: number, day?: number) => void;
+  readonly home: () => void;
+  readonly whole: () => void;
+  /** How many times a view of the whole was asked for: the scale chooses its days anew. */
   readonly rounds: number;
-  readonly show: (view: View | null) => void;
+  readonly show: (view: View | 'home' | 'whole') => void;
   /** The scale says what is on the screen. */
   readonly tell: (seen: Seen | null) => void;
   /** Milestones and other rows that are unfolded; `null`: nothing has been chosen yet. */
@@ -45,36 +43,50 @@ export interface TimeScale {
   readonly shown: MutableRefObject<number>;
 }
 
+interface Ends {
+  readonly isSeen: boolean;
+  readonly furthest: boolean;
+  readonly closest: boolean;
+}
+const NOTHING: Ends = { isSeen: false, furthest: true, closest: true };
+const endsOf = (seen: Seen | null): Ends => (seen === null ? NOTHING : { isSeen: true, furthest: seen.px <= seen.least * 1.001, closest: seen.px >= seen.most * 0.999 });
+
 export function useTimeScale(): TimeScale {
-  const [view, show] = useState<View | null>(null);
+  const [view, show] = useState<View | 'home' | 'whole'>('home');
   const [open, setOpen] = useState<ReadonlySet<string> | null>(null);
   const [rounds, setRounds] = useState(0);
-  const [{ px, fitted }, setSize] = useState({ px: 0, fitted: 0 });
+  const [{ isSeen, furthest, closest }, setEnds] = useState(NOTHING);
   const seen = useRef<Seen | null>(null);
   const shown = useRef(0);
   const fold = useCallback((row: string) => setOpen((was) => toggled(was ?? new Set(), row)), []);
   const unfold = useCallback((rows: readonly string[]) => setOpen((was) => new Set([...(was ?? []), ...rows])), []);
   const tell = useCallback((next: Seen | null) => {
     seen.current = next;
-    setSize((was) => (was.px === (next?.px ?? 0) && was.fitted === (next?.fitted ?? 0) ? was : { px: next?.px ?? 0, fitted: next?.fitted ?? 0 }));
+    const ends = endsOf(next);
+    setEnds((was) => (was.isSeen === ends.isSeen && was.furthest === ends.furthest && was.closest === ends.closest ? was : ends));
   }, []);
-  const zoom = useCallback((times: number) => {
+  const zoom = useCallback((times: number, day?: number) => {
     const now = seen.current;
     if (now === null) return;
-    const next = Math.min(CLOSEST, now.px * times);
-    if (next <= now.fitted * 1.01) return show(null);
+    const px = Math.min(now.most, Math.max(now.least, now.px * times));
+    if (px === now.px) return;
     // Today keeps its place while it is in the window; otherwise the middle does.
-    const still = now.today > now.left && now.today < now.left + now.days ? now.today : now.left + now.days / 2;
-    show({ px: next, left: still - ((still - now.left) * now.px) / next });
+    const still = day ?? (now.today > now.left && now.today < now.left + now.days ? now.today : now.left + now.days / 2);
+    const next = { px, left: still - ((still - now.left) * now.px) / px };
+    // The wheel turns faster than the page is drawn: the next step goes on from this one.
+    seen.current = { ...now, ...next, days: (now.days * now.px) / px };
+    show(next);
   }, []);
   const closer = useCallback(() => zoom(STEP), [zoom]);
   const further = useCallback(() => zoom(1 / STEP), [zoom]);
-  const fit = useCallback(() => {
-    show(null);
+  const anew = useCallback((next: 'home' | 'whole') => {
+    show(next);
     setRounds((n) => n + 1);
   }, []);
+  const home = useCallback(() => anew('home'), [anew]);
+  const whole = useCallback(() => anew('whole'), [anew]);
   return useMemo(
-    () => ({ view, px, fits: px <= fitted, closest: px >= CLOSEST, closer, further, fit, rounds, show, tell, open, fold, unfold, shown }),
-    [view, px, fitted, closer, further, fit, rounds, tell, open, fold, unfold],
+    () => ({ view, isSeen, furthest, closest, closer, further, zoom, home, whole, rounds, show, tell, open, fold, unfold, shown }),
+    [view, isSeen, furthest, closest, closer, further, zoom, home, whole, rounds, tell, open, fold, unfold],
   );
 }

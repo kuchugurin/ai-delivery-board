@@ -122,7 +122,8 @@ Something went wrong? See [If something is wrong](docs/wiki/en/first-steps.md#if
   accepted work and how much past it, which cards are dearer than usual, and what the open ones will cost with each agent. When
   one session works on several cards, the split between them is [approximate](docs/DATA-CONTRACT.md#which-card).
 - **Dates, if you need them.** Milestones with a day, a forecast from the pace at which you accept cards, and a pause during which
-  agents begin nothing new. A project without them shows nothing of it: [what will be ready, and when](docs/wiki/en/timeline.md).
+  agents begin nothing new. All your projects on one scale, and a one-page PDF for the customer. No dates needed? Leave the tab
+  alone: [what will be ready, and when](docs/wiki/en/timeline.md).
 - **English and Russian**, switched in the header.
 
 ## No board yet? Start with a table

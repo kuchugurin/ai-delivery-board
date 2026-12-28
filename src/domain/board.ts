@@ -244,6 +244,11 @@ export interface Card {
   fixes?: string | null;
   /** The milestone this card is a part of. Optional. */
   milestone?: string | null;
+  /**
+   * The days ahead a human has planned for it, the first and the last one included. Only the timeline writes it (timeline.ts): the forecast does not know
+   * of it, and no agent is held to it. Optional.
+   */
+  planned?: { from: string; to: string };
   /** What agents have asked the human about this card, the oldest first. Optional. */
   questions?: Question[];
   /**
@@ -325,6 +330,7 @@ export const CAUSES = [
   { id: 'harder', get title() { return t('Harder than we thought', 'Сложнее, чем думали'); } },
   { id: 'priority', get title() { return t('Other work came first', 'Другое важнее'); } },
   { id: 'outside', get title() { return t('Outside circumstances', 'Внешние обстоятельства'); } },
+  { id: 'other', get title() { return t('Something else', 'Другое'); } },
   { id: 'pause', get title() { return t('Pause', 'Пауза'); } },
 ] as const;
 export type CauseId = (typeof CAUSES)[number]['id'];
@@ -337,8 +343,10 @@ export interface Shift {
   to: string;
   /** Always there when the date was pinned. One of CAUSES; a newer board may know more of them, and the file still opens here. */
   cause?: string;
-  /** The same in the words of the human, one line. */
+  /** The same in the words of the human, one line. Always there with `other`, which says nothing by itself. */
   reason?: string;
+  /** The day it happened, by the words of the human. Always there with `other`. */
+  day?: string;
   /** The milestone that was moved, when this one went along with it. */
   with?: string;
   /** Who moved it. Only a board with several people says it. */
@@ -637,6 +645,7 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (c.milestone !== undefined && c.milestone !== null && !(typeof c.milestone === 'string' && MILESTONE_ID_RE.test(c.milestone))) {
     p.push(`${at}.milestone must look like M-1, or be null`);
   }
+  if (c.planned !== undefined && !isPlanned(c.planned)) p.push(`${at}.planned must be {from, to} with two YYYY-MM-DD dates, to not before from, or absent`);
   if (c.questions !== undefined && !(Array.isArray(c.questions) && c.questions.every(isQuestion) && new Set(c.questions.map((q) => q.id)).size === c.questions.length)) {
     p.push(`${at}.questions must be a list of {id, text, options, at, asked_by} with optional advice; a closed one has closed_at and either answer with answered_by, or withdrawn`);
   }
@@ -659,7 +668,8 @@ const isDay = (x: unknown): x is string => typeof x === 'string' && isValidDate(
 const isText = (x: unknown): x is string => typeof x === 'string';
 const isEnding = (x: unknown): boolean => isObj(x) && isText(x.at) && isText(x.reason);
 const isShift = (x: unknown): boolean =>
-  isObj(x) && isText(x.at) && isDay(x.from) && isDay(x.to) && [x.cause, x.reason, x.with, x.by].every((v) => v === undefined || isText(v));
+  isObj(x) && isText(x.at) && isDay(x.from) && isDay(x.to) && [x.cause, x.reason, x.with, x.by].every((v) => v === undefined || isText(v)) && (x.day === undefined || isDay(x.day));
+const isPlanned = (x: unknown): boolean => isObj(x) && isDay(x.from) && isDay(x.to) && x.to >= x.from;
 const isMilestone = (x: unknown): boolean =>
   isObj(x) &&
   isText(x.id) &&

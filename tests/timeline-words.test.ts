@@ -4,7 +4,7 @@ import { emptyBoard } from '../src/domain/board';
 import type { Board, Card, Milestone, Timeline } from '../src/domain/board';
 import type { Forecast } from '../src/domain/outlook';
 import { setLangResolver } from '../src/i18n';
-import { dayLong, dayShort, forecastCell, forecastWords, insteadWords, letterOf, letterOfAll, localDay, pinnedLines, shiftWords } from '../src/kanban/timeline/words';
+import { bandWords, causesOf, dayLong, dayShort, forecastWords, insteadWords, letterOf, letterOfAll, localDay, pinnedLines, shiftWords, whyWords } from '../src/kanban/timeline/words';
 
 const today = '2026-12-27';
 const speak = (l: 'en' | 'ru') => setLangResolver(() => l);
@@ -55,36 +55,54 @@ describe('days', () => {
 
 describe('the forecast', () => {
   const both = said({ likely: '2027-03-18', safe: '2027-04-02' });
-  it('a cell says from one day to another, a sentence says what they are', () => {
+  it('a band says from one day to another, a sentence says what they are', () => {
     speak('ru');
-    expect(forecastCell(both, 3, today)).toBe('18 мар - 2 апр');
-    expect(forecastCell(said({ likely: '2027-01-12', safe: '2027-01-26' }), 3, today)).toBe('12-26 янв');
+    expect(bandWords(both, today)).toBe('прогноз 18 мар - 2 апр');
+    expect(bandWords(said({ likely: '2027-01-12', safe: '2027-01-26' }), today)).toBe('прогноз 12-26 янв');
     expect(forecastWords(both, 3, today)).toBe('По темпу: к 18 марта, с запасом - к 2 апреля.');
     speak('en');
-    expect(forecastCell(both, 3, today)).toBe('18 Mar - 2 Apr');
-    expect(forecastCell(said({ likely: '2027-01-12', safe: '2027-01-26' }), 3, today)).toBe('12-26 Jan');
+    expect(bandWords(both, today)).toBe('forecast 18 Mar - 2 Apr');
+    expect(bandWords(said({ likely: '2027-01-12', safe: '2027-01-26' }), today)).toBe('forecast 12-26 Jan');
     expect(forecastWords(both, 3, today)).toBe('At this pace: by 18 March, to be safe - by 2 April.');
   });
 
   it('one day when both are the same, and an open end when the safe one is too far', () => {
     speak('ru');
-    expect(forecastCell(said({ likely: '2027-01-05', safe: '2027-01-05' }), 1, today)).toBe('5 янв');
-    expect(forecastCell(said({ likely: '2027-02-05', why: 'far' }), 9, today)).toBe('5 февр или позже');
+    expect(bandWords(said({ likely: '2027-01-05', safe: '2027-01-05' }), today)).toBe('прогноз 5 янв');
+    expect(bandWords(said({ likely: '2027-02-05', why: 'far' }), today)).toBe('прогноз 5 февр или позже');
   });
 
-  it('without a day the cell is empty, and the sentence says why', () => {
+  it('without a day there is no band, and the sentence says why', () => {
     speak('ru');
     for (const why of ['young', 'few', 'paused'] as const) {
-      expect(forecastCell(said({ why }), 2, today)).toBe('');
+      expect(bandWords(said({ why }), today)).toBe('');
       expect(forecastWords(said({ why }), 2, today)).not.toBe('');
     }
-    expect(forecastCell(said({ why: 'far' }), 40, today)).toBe('дальше 9 недель');
+    expect(bandWords(said({ why: 'far' }), today)).toBe('');
+    expect(forecastWords(said({ why: 'far' }), 40, today)).toContain('девять недель');
     expect(forecastWords(said({ why: 'nothing_open' }), 0, today)).toBe('');
-    expect(forecastCell(said({ why: 'handed_over' }), 3, today)).toBe('Осталось принять: 3');
+    expect(bandWords(said({ why: 'handed_over' }), today)).toBe('');
+    expect(forecastWords(said({ why: 'handed_over' }), 3, today)).toBe('Осталось принять: 3.');
     speak('en');
     // Whoever reads it may not be the one who accepts.
-    expect([forecastCell(said({ why: 'handed_over' }), 3, today), forecastWords(said({ why: 'handed_over' }), 3, today)]).toEqual(['Left to accept: 3', 'Left to accept: 3.']);
-    expect([forecastCell(undefined, 1, today), forecastWords(undefined, 1, today)]).toEqual(['', '']);
+    expect(forecastWords(said({ why: 'handed_over' }), 3, today)).toBe('Left to accept: 3.');
+    expect([bandWords(undefined, today), forecastWords(undefined, 1, today)]).toEqual(['', '']);
+  });
+});
+
+describe('why a date moved', () => {
+  const shift = (cause: string | undefined, reason?: string, day?: string) => ({ at: '2026-12-20T10:00:00+05:00', from: '2026-12-25', to: '2027-01-02', ...(cause === undefined ? {} : { cause }), ...(reason === undefined ? {} : { reason }), ...(day === undefined ? {} : { day }) });
+  it('the cause and the words beside it; something else is said by its words and its day', () => {
+    speak('ru');
+    expect(whyWords(shift('others', 'банк подключал оплату'), today)).toBe('Ждали других: банк подключал оплату');
+    expect(whyWords(shift('client'), today)).toBe('Попросил заказчик');
+    expect(whyWords(shift('other', 'сломался стенд', '2026-12-19'), today)).toBe('сломался стенд (19 декабря)');
+    expect(whyWords(shift(undefined), today)).toBe('');
+  });
+  it('nobody outside is told "something else", nor its words', () => {
+    const m = stop('M-1', 'Shop', '2027-01-02', { pinned: { at: '2026-12-01T10:00:00+05:00', first: '2026-12-25', cards: 1 }, shifts: [shift('other', 'the stand broke', '2026-12-19'), shift('client'), shift('client')] });
+    expect(causesOf(m)).toEqual(['the client asked']);
+    expect(letterOf(board([m], [['M-1', 'build']]), m, today)).not.toMatch(/stand|else/);
   });
 });
 

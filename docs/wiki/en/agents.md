@@ -123,7 +123,7 @@ message in the chat. You read it in the card window under **Agent's report**. [M
 
 Only in a project with [milestones](timeline.md). The board names the nearest ones in its first answer, with their dates and how much is accepted. It tells the agent to put
 a new card into the milestone it is a part of, to take the cards of the nearest one first and, if a date will not hold, to say so early: a question on the card, with the
-date that would. The dates themselves are yours: an agent cannot move them.
+date that would. The dates themselves are yours: an agent cannot move them. The days you have planned for a card it sees and does not change.
 
 While the project is paused or cancelled, the agent hears of it and of your reason before anything else, and it begins no new cards. It is the same with the cards of a
 cancelled milestone. A card that is already in Build it may finish and hand over in Verify.

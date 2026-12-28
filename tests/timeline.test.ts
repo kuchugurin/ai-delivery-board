@@ -28,7 +28,7 @@ const add = (title: string, due: string, more: Partial<Extract<TimelineChange, {
 const milestone = (id: string): Milestone => b.timeline?.milestones.find((m) => m.id === id) as Milestone;
 const dues = () => b.timeline?.milestones.map((m) => m.due);
 /** Move the first one, and the others along with it, from the dates they have now. */
-const shift = (to: Record<string, string>, more: { cause?: string; reason?: string } = {}, now = NOW, gate: Gate = HUMAN) =>
+const shift = (to: Record<string, string>, more: { cause?: string; reason?: string; day?: string } = {}, now = NOW, gate: Gate = HUMAN) =>
   act({ do: 'shift', moves: Object.entries(to).map(([id, day]) => ({ id, from: milestone(id)?.due ?? DAY, to: day })), ...more }, now, gate);
 const card = (id: string): Card => [...b.cards, ...b.archive, ...b.trash].find((c) => c.id === id) as Card;
 /** A card that a human has brought to this stage. */
@@ -343,6 +343,43 @@ describe('the day of a milestone', () => {
     expect(milestone('M-1').pinned).toBeUndefined();
   });
 
+  it('something else says nothing by itself: what happened and when has to come with it', () => {
+    add('Pilot', '2027-03-20', { pinned: true });
+    add('Launch', '2027-04-20');
+    const to = { 'M-1': '2027-03-27', 'M-2': '2027-04-27' };
+    expect(code(() => shift(to, { cause: 'other' }))).toBe('reason_required');
+    expect(code(() => shift(to, { cause: 'other', reason: '  ' }))).toBe('reason_required');
+    expect(code(() => shift(to, { cause: 'other', reason: 'The office was flooded' }))).toBe('day_required');
+    expect(code(() => shift(to, { cause: 'other', reason: 'The office was flooded', day: '2027-03-02' }))).toBe('day_ahead');
+    expect(code(() => shift(to, { cause: 'other', reason: 'The office was flooded', day: 'on Monday' }))).toBe('invalid_date');
+    expect(dues()).toEqual(['2027-03-20', '2027-04-20']);
+    shift(to, { cause: 'other', reason: 'The office was flooded', day: DAY });
+    // The words stay with the one that was moved.
+    expect(milestone('M-1').shifts).toEqual([{ at: NOW, from: '2027-03-20', to: '2027-03-27', cause: 'other', reason: 'The office was flooded', day: DAY }]);
+    expect(milestone('M-2').shifts).toEqual([{ at: NOW, from: '2027-04-20', to: '2027-04-27', cause: 'other', with: 'M-1' }]);
+    expect(validateBoard(b)).toEqual([]);
+  });
+
+  it('why it moved can be said afterwards, once, and those that went along get the same cause', () => {
+    add('Pilot', '2027-03-20');
+    add('Launch', '2027-04-20');
+    expect(code(() => act({ do: 'explain', id: 'M-1', cause: 'client' }))).toBe('nothing_to_explain');
+    shift({ 'M-1': '2027-03-27', 'M-2': '2027-04-27' });
+    expect(code(() => act({ do: 'explain', id: 'M-1', cause: '' }))).toBe('cause_required');
+    expect(code(() => act({ do: 'explain', id: 'M-1', cause: 'pause' }))).toBe('invalid_cause');
+    expect(code(() => act({ do: 'explain', id: 'M-1', cause: 'other', reason: 'Flood' }))).toBe('day_required');
+    // It went along: the one it followed is the one to ask about.
+    expect(code(() => act({ do: 'explain', id: 'M-2', cause: 'client' }))).toBe('nothing_to_explain');
+    act({ do: 'explain', id: 'M-1', cause: 'client', reason: 'After the holidays' }, at('2027-03-02'));
+    expect(milestone('M-1').shifts).toEqual([{ at: NOW, from: '2027-03-20', to: '2027-03-27', cause: 'client', reason: 'After the holidays' }]);
+    expect(milestone('M-2').shifts).toEqual([{ at: NOW, from: '2027-04-20', to: '2027-04-27', with: 'M-1', cause: 'client' }]);
+    expect(code(() => act({ do: 'explain', id: 'M-1', cause: 'others' }))).toBe('nothing_to_explain');
+    expect(dues()).toEqual(['2027-03-27', '2027-04-27']);
+    // It is said: another try of the same day is another line.
+    shift({ 'M-1': '2027-03-20' });
+    expect(milestone('M-1').shifts).toHaveLength(2);
+  });
+
   it('the board proposes all that stand after it, by as many days, and nothing for an earlier day', () => {
     add('Pilot', '2027-03-14');
     add('Before it', '2027-03-10');
@@ -408,6 +445,64 @@ describe('the day of a milestone', () => {
     expect(code(() => shift({ 'M-2': '2027-05-01' }))).toBe('milestone_closed');
     expect(code(() => shift({ 'M-1': '2027-05-01', 'M-2': '2027-06-01' }))).toBe('milestone_closed');
     expect(dues()).toEqual(['2027-03-14', '2027-04-20']);
+  });
+});
+
+describe('the days a card is planned for', () => {
+  const plan = (id: string, from?: string, to?: string, now = NOW, gate: Gate = HUMAN) => act({ do: 'plan', cards: [{ id, from, to }] }, now, gate);
+
+  it('are drawn by the human, in a milestone or not, and taken away again', () => {
+    const [one, two] = [make(), make()];
+    const before = card(one).updated_at;
+    act({ do: 'plan', cards: [{ id: one, from: DAY, to: '2027-03-05' }, { id: two, from: '2027-03-06', to: '2027-03-06' }] }, at(DAY, '13:00'));
+    expect([card(one).planned, card(two).planned]).toEqual([{ from: DAY, to: '2027-03-05' }, { from: '2027-03-06', to: '2027-03-06' }]);
+    // It is not a change of the work, and a board without milestones has no timeline because of it.
+    expect([card(one).updated_at, b.timeline]).toEqual([before, undefined]);
+    expect(validateBoard(b)).toEqual([]);
+    plan(one);
+    expect('planned' in card(one)).toBe(false);
+    expect(code(() => plan(two, '2027-03-07', '2027-03-08', NOW, CODEX))).toBe('human_only');
+    expect(code(() => updateCard(b, two, { planned: { from: DAY, to: DAY } }, NOW, CODEX))).toBe('unknown_field');
+  });
+
+  it('are not in the past, unless the work has begun or only the end is moved', () => {
+    const [idle, begun, done] = [make(), make('build'), make('release')];
+    expect(code(() => plan(idle, '2027-02-28', '2027-03-05'))).toBe('date_passed');
+    expect(code(() => plan(idle, '2027-03-05', '2027-03-04'))).toBe('invalid_date');
+    expect(code(() => plan(idle, '2027-03-05'))).toBe('invalid_date');
+    expect(code(() => plan(idle, '2027-03-05', '2047-03-05'))).toBe('date_out_of_range');
+    expect(code(() => plan(done, '2027-03-05', '2027-03-06'))).toBe('card_accepted');
+    expect(code(() => plan('K-999', '2027-03-05', '2027-03-06'))).toBe('card_not_found');
+    expect(code(() => act({ do: 'plan', cards: [] }))).toBe('invalid_list');
+    expect(code(() => act({ do: 'plan', cards: [{ id: idle }, { id: idle }] }))).toBe('invalid_list');
+    plan(begun, '2027-02-20', '2027-03-05');
+    plan(idle, DAY, '2027-03-03');
+    plan(idle, DAY, '2027-03-09', at('2027-03-04')); // it stood there already
+    expect(code(() => plan(idle, '2027-03-02', '2027-03-09', at('2027-03-04')))).toBe('date_passed');
+    expect(code(() => plan(idle, DAY, '2027-03-03', at('2027-03-04')))).toBe('date_passed');
+    expect(card(idle).planned).toEqual({ from: DAY, to: '2027-03-09' });
+  });
+
+  it('go with the date of their milestone while the work has not begun, and never into the past', () => {
+    const [idle, soon, begun, other] = [make(), make(), make('build'), make()];
+    add('Pilot', '2027-03-20', { cards: [idle, soon, begun] });
+    act({ do: 'plan', cards: [{ id: idle, from: '2027-03-10', to: '2027-03-12' }, { id: soon, from: '2027-03-02', to: '2027-03-04' }, { id: begun, from: DAY, to: '2027-03-08' }, { id: other, from: '2027-03-10', to: '2027-03-12' }] });
+    const days = () => [idle, soon, begun, other].map((id) => `${card(id).planned?.from.slice(5)} ${card(id).planned?.to.slice(5)}`);
+    shift({ 'M-1': '2027-03-27' });
+    expect(days()).toEqual(['03-17 03-19', '03-09 03-11', '03-01 03-08', '03-10 03-12']);
+    shift({ 'M-1': '2027-03-15' });
+    expect(days()).toEqual(['03-05 03-07', '03-01 03-03', '03-01 03-08', '03-10 03-12']);
+    // A pause that is known beforehand moves them too.
+    act({ do: 'pause', reason: 'Holidays', from: '2027-03-08', to: '2027-03-14', moves: [{ id: 'M-1', from: '2027-03-15', to: '2027-03-22' }] });
+    expect(days()).toEqual(['03-12 03-14', '03-08 03-10', '03-01 03-08', '03-10 03-12']);
+  });
+
+  it('say nothing to the forecast', () => {
+    const id = make();
+    add('Pilot', '2027-03-20', { cards: [id] });
+    const before = forecastsOf(b, DAY);
+    plan(id, '2027-03-02', '2027-03-25');
+    expect(forecastsOf(b, DAY)).toEqual(before);
   });
 });
 

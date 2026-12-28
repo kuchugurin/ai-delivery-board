@@ -15,6 +15,7 @@ import type { SinceReturn } from '../../server/activity';
 import type { HandOver } from '../../server/hand-overs';
 import type { Guard, PullRef, PullsReport } from '../../server/pulls';
 import type { EconomicsReport, HarnessId } from '../domain/economics';
+import type { ProjectDates } from '../domain/dates';
 import type { Book, BookWork } from '../domain/spending';
 import type { CollectReport } from '../../server/usage/collect';
 import type { SignInWays } from '../../server/sign-in';
@@ -37,6 +38,15 @@ export interface BoardPayload {
 
 /** The last commits of the pull requests that were on the screen: number -> commit. Work is accepted together with the code the person saw. */
 export type SeenCode = Readonly<Record<string, string>>;
+
+/** What lies ahead in all the projects the person sees. */
+export interface DatesPayload {
+  /** The day the forecasts are counted from. */
+  readonly today: string;
+  readonly dates: readonly ProjectDates[];
+  /** Projects whose board could not be read. */
+  readonly unread: ReadonlyArray<{ readonly name: string; readonly why: string }>;
+}
 
 export interface TenantsPayload {
   readonly projects_root: string;
@@ -124,6 +134,7 @@ export const api = {
   setListed: (tenant: string, listed: boolean) => request<TenantsPayload>('PATCH', tenantPath(tenant), { listed }),
   folders: () => request<FoldersPayload>('GET', '/api/folders'),
   firstSteps: (tenant: string) => request<{ readonly first_steps: FirstSteps }>('GET', `${tenantPath(tenant)}/first-steps`),
+  dates: () => request<DatesPayload>('GET', '/api/dates'),
   board: (tenant: string) => request<BoardPayload>('GET', `${tenantPath(tenant)}/board`),
   createCard: (tenant: string, version: number, card: CardPatch) =>
     request<BoardPayload & { readonly card: Card }>('POST', `${tenantPath(tenant)}/cards`, { base_version: version, card }),

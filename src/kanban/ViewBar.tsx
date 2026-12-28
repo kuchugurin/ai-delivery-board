@@ -1,7 +1,6 @@
 // The tools of the workspace, in one row with the tabs. The search is one for all of them and keeps the right corner; the
 // icons before it belong to the open tab. Nothing stands over the board itself: what is needed now and then is behind an icon.
-import { useState } from 'react';
-import { CtbButton, CtbCheckbox, CtbIcon, CtbIconButton, CtbPopover, CtbRadioGroup, CtbTextField } from '../design-system';
+import { CtbCheckbox, CtbIcon, CtbIconButton, CtbPopover, CtbRadioGroup, CtbTextField } from '../design-system';
 import { hasTimeline } from '../domain/timeline';
 import { t } from '../i18n';
 import { CanvasViewControls } from '../workspace/CanvasViewControls';
@@ -9,24 +8,21 @@ import { FloatingToolbar } from '../workspace/FloatingToolbar';
 import { CardsFileButton } from './CardsFile';
 import { ColoursPopover } from './ColoursPopover';
 import { FilterPopover } from './FilterPopover';
-import { OPEN_TAB, keepFocus } from './focus';
 import { useKanban } from './KanbanProvider';
 import { WaitingButton } from './queue/QueueHere';
 import { EMPTY_FILTER, FACTS, conditionsOf, filterIsActive, groupOf, groupingsOf } from './view';
 import type { GroupBy } from './view';
 import { ZOOM_MAX, ZOOM_MIN } from './useZoom';
 import type { Zoom } from './useZoom';
-import { WEEKS_FROM } from './timeline/scale';
-import { TimelineDialogs } from './timeline/TimelineDialogs';
-import type { TimelineDialog } from './timeline/TimelineDialogs';
-import type { TimeScale } from './timeline/useTimeScale';
+import { TimelineTools } from './timeline/TimelineTools';
+import type { Desk } from './timeline/useDesk';
 import styles from './Kanban.module.css';
-import timeline from './timeline/Timeline.module.css';
 
-export function ViewBar({ zoom, scale, onExcel }: { readonly zoom: Zoom; readonly scale: TimeScale; readonly onExcel: (anchor: Element | null) => void }) {
+export function ViewBar({ zoom, desk, onExcel }: { readonly zoom: Zoom; readonly desk: Desk; readonly onExcel: (anchor: Element | null) => void }) {
   const { board, tab, filter, setFilter, visibleCards, openDialog, can } = useKanban();
   const cards = tab === 'board' || tab === 'register';
   const all = board?.cards.length ?? 0;
+  const isAcross = tab === 'timeline' && desk.across;
   return (
     <FloatingToolbar label={t('Tools', 'Инструменты')} quiet className={styles.viewBar}>
       <WaitingButton />
@@ -62,59 +58,17 @@ export function ViewBar({ zoom, scale, onExcel }: { readonly zoom: Zoom; readonl
         </>
       ) : null}
       {tab === 'register' ? <GroupsPopover /> : null}
-      {tab === 'timeline' ? <TimelineTools scale={scale} /> : null}
+      {tab === 'timeline' ? <TimelineTools desk={desk} /> : null}
       <CtbTextField
         label={t('Search', 'Поиск')}
         labelHidden
         type="search"
         className={styles.viewSearch}
-        placeholder={board !== null && hasTimeline(board) ? t('Find a card or a milestone', 'Найти карточку или точку') : t('Find a card', 'Найти карточку')}
-        value={filter.query}
-        onChange={(query) => setFilter({ ...filter, query })}
+        placeholder={isAcross ? t('Find a project', 'Найти проект') : board !== null && hasTimeline(board) ? t('Find a card or a milestone', 'Найти карточку или точку') : t('Find a card', 'Найти карточку')}
+        value={isAcross ? desk.finding : filter.query}
+        onChange={(query) => (isAcross ? desk.find(query) : setFilter({ ...filter, query }))}
       />
     </FloatingToolbar>
-  );
-}
-
-const NEW: TimelineDialog = { kind: 'new' };
-
-/** An empty timeline has its own button in the middle, and a narrow window has no scale to look at closer. */
-function TimelineTools({ scale }: { readonly scale: TimeScale }) {
-  const { board, can, openTimeline } = useKanban();
-  const [asked, setAsked] = useState(false);
-  const isEmpty = (board?.timeline?.milestones ?? []).length === 0;
-  const sets = can.write && can.lead && !isEmpty;
-  return (
-    <>
-      {sets ? (
-        <CtbButton variant="quiet" size="sm" data-timeline-new="" onPress={() => setAsked(true)}>
-          <CtbIcon name="plus" size="sm" />
-          {t('New milestone', 'Новая точка')}
-        </CtbButton>
-      ) : null}
-      {scale.px > 0 && !isEmpty ? (
-        <>
-          {sets ? <span className={styles.viewLine} aria-hidden="true" /> : null}
-          <CanvasViewControls
-            label={t('Zoom', 'Масштаб')}
-            scaleLabel={scale.px >= WEEKS_FROM ? t('weeks', 'недели') : t('months', 'месяцы')}
-            onZoomOut={scale.further}
-            onZoomIn={scale.closer}
-            onFit={scale.fit}
-            zoomOutDisabled={scale.fits}
-            zoomInDisabled={scale.closest}
-            hooks={{ zoom: 'data-timeline-zoom', in: 'data-timeline-closer', out: 'data-timeline-further', fit: 'data-timeline-fit' }}
-          />
-        </>
-      ) : null}
-      <TimelineDialogs
-        dialog={asked ? NEW : null}
-        onClose={(made) => {
-          setAsked(false);
-          if (made !== undefined) openTimeline(made);
-        }}
-      />
-    </>
   );
 }
 
@@ -137,7 +91,7 @@ function GroupsPopover() {
 }
 
 function ViewPopover() {
-  const { board, can, view, setView, openTimeline } = useKanban();
+  const { board, view, setView } = useKanban();
   if (board === null) return null;
   return (
     <CtbPopover placement="bottom end" triggerVariant="icon" triggerLabel={t('View: rows, card faces', 'Вид: строки, карточки')} trigger={<CtbIcon name="view" size="sm" />}>
@@ -151,20 +105,6 @@ function ViewPopover() {
             </CtbCheckbox>
           ))}
         </fieldset>
-        {can.write && can.lead && !hasTimeline(board) ? (
-          <CtbButton
-            variant="quiet"
-            size="sm"
-            className={timeline.begin}
-            data-kanban-set-dates=""
-            onPress={() => {
-              openTimeline();
-              keepFocus('[data-timeline-first]', OPEN_TAB);
-            }}
-          >
-            {t('Set dates…', 'Поставить сроки…')}
-          </CtbButton>
-        ) : null}
       </div>
     </CtbPopover>
   );

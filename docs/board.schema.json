@@ -105,6 +105,12 @@
         },
         "fixes": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/cardId" }], "description": "Optional. The card of the same board whose defect this one repairs." },
         "milestone": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/milestoneId" }], "description": "Optional. The milestone this card is a part of (§13)." },
+        "planned": {
+          "type": "object",
+          "required": ["from", "to"],
+          "properties": { "from": { "$ref": "#/$defs/date" }, "to": { "$ref": "#/$defs/date" } },
+          "description": "Optional. The days ahead a human has planned for it, the first and the last one included (§13)."
+        },
         "questions": {
           "type": "array",
           "maxItems": 50,
@@ -255,8 +261,9 @@
         "at": { "type": "string" },
         "from": { "$ref": "#/$defs/date" },
         "to": { "$ref": "#/$defs/date" },
-        "cause": { "type": "string", "description": "Always there when the date was pinned: client, regulator, others, more_work, harder, priority, outside, or pause, which only the board writes. A newer board may know more of them." },
-        "reason": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Optional. The same in the words of the human." },
+        "cause": { "type": "string", "description": "Always there when the date was pinned: client, regulator, others, more_work, harder, priority, outside, other, or pause, which only the board writes. A newer board may know more of them." },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Optional. The same in the words of the human. Always there with other, except at a milestone that only went along." },
+        "day": { "$ref": "#/$defs/date", "description": "Optional. The day it happened, by the words of the human. With other as reason." },
         "with": { "$ref": "#/$defs/milestoneId", "description": "Optional. The milestone that was moved, when this one went along with it." },
         "by": { "type": "string", "description": "Optional. Who moved it. Only a board with several people says it." }
       }

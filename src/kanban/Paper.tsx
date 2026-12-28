@@ -119,7 +119,7 @@ function Lines({ table }: { readonly table: Table }) {
 
 export function Paper({ report }: { readonly report: Report }) {
   return (
-    <article className={styles.paper} lang={lang()} data-paper="">
+    <article className={styles.paper} lang={lang()}>
       <header>
         <h1>{report.title}</h1>
         <p>

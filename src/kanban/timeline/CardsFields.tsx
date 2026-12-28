@@ -6,7 +6,7 @@ import { CtbCheckbox, CtbTextField } from '../../design-system';
 import type { Board } from '../../domain/board';
 import { t } from '../../i18n';
 import { firstOf, freeOf, groupsOf, ticks } from './dialogs';
-import type { CardLine } from './dialogs';
+import type { CardGroup, CardLine } from './dialogs';
 import styles from './dialogs.module.css';
 
 /** With fewer cards they are all in sight anyway. */
@@ -38,11 +38,13 @@ interface CardsFieldsProps {
   readonly own: string | null;
   readonly ticked: Ticked;
   readonly onTick: Dispatch<SetStateAction<Ticked>>;
+  /** By what the list goes; by the sections of the board when nothing is said. */
+  readonly groups?: (board: Board, own: string, query: string) => CardGroup[];
 }
 
-export function CardsFields({ board, own, ticked, onTick }: CardsFieldsProps) {
+export function CardsFields({ board, own, ticked, onTick, groups }: CardsFieldsProps) {
   const [query, setQuery] = useState('');
-  const { shown, more } = useMemo(() => firstOf(groupsOf(board, own, query), LINES), [board, own, query]);
+  const { shown, more } = useMemo(() => firstOf(groups === undefined || own === null ? groupsOf(board, own, query) : groups(board, own, query), LINES), [board, own, query, groups]);
   const total = board.cards.length + board.archive.length;
   if (total === 0) return null;
   const search = t('Find a card', 'Найти карточку');

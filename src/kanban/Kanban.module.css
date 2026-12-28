@@ -18,6 +18,22 @@
     min-block-size: 0;
   }
 
+  /* The timeline on the whole screen: the header and the tabs are under it. Menus and windows open over it as they do over the page. */
+  .workspace[data-full] {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-window) - 1);
+    background: var(--semantic-color-canvas);
+    padding-block-start: var(--space-100);
+  }
+  .workspace[data-full] [role='tablist'] {
+    display: none;
+  }
+  .workspace[data-full] .viewBar {
+    flex: 1 1 auto;
+    padding-block-end: var(--space-100);
+  }
+
   /* The page "Waiting for you" lies over the board. Under it everything stays where it was scrolled to, and nothing of it is read or pressed. */
   .under {
     visibility: hidden;

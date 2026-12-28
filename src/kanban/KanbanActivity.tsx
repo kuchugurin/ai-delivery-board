@@ -48,6 +48,8 @@ const verbs = (): Record<string, string> => ({
   timeline_add: t('added the milestone', 'новая точка'),
   timeline_edit: t('edited the milestone', 'правка точки'),
   timeline_shift: t('moved the date', 'сдвиг даты'),
+  timeline_explain: t('said why the date moved', 'причина сдвига'),
+  timeline_plan: t('planned the days of cards', 'дни карточек'),
   timeline_reach: t('marked the milestone as reached', 'отметка "пройдена"'),
   timeline_reopen: t('reopened the milestone', 'возврат точки в работу'),
   timeline_cancel: t('cancelled the milestone', 'отмена точки'),
