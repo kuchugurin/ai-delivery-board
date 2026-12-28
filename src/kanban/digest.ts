@@ -40,10 +40,13 @@ const isSilent = (e: ActivityEntry): boolean => e.action === 'ack' || isAlong(e)
 /** An edit can carry a new stage as well ("added criteria and moved to Discovery"), and for a reader that is a move. */
 const movedTo = (e: ActivityEntry): string | null => ((e.action === 'move' || e.action === 'update') && e.from !== null && e.from !== e.to ? e.to : null);
 
+/** What a person calls it: a move within the column is a change of order, and with the cards a file can bring dates. */
+export const actionOf = (e: ActivityEntry): string => (e.action === 'move' && e.from === e.to ? 'reorder' : e.action === 'import' && e.fields.includes('milestones') ? 'import_dates' : e.action);
+
 function stepOf(e: ActivityEntry): { action: string; to: string | null } {
   const to = movedTo(e);
   if (to !== null) return { action: 'move', to };
-  return { action: e.action === 'move' ? 'reorder' : e.action, to: null };
+  return { action: e.action === 'move' ? 'reorder' : actionOf(e), to: null };
 }
 
 /** `entries` come newest first, and so do the stories. `seen`: the number of the last entry the person has seen. */

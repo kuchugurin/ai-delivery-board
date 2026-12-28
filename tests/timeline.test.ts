@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { LIMITS, MILESTONE_ID_RE, STAGE_IDS, createCard, deleteCard, emptyBoard, importCards, moveCard, restoreCard, shelveCard, takeRefusal, updateCard, validateBoard, wipCount } from '../src/domain/board';
 import type { Board, Card, Gate, Milestone } from '../src/domain/board';
 import { forecastsOf } from '../src/domain/outlook';
-import { acceptedOn, changeTimeline, dayPlus, daysTo, hasTimeline, inOrder, milestonesForAgents, movesAlong, movesByPause, partsOf, standingOf, stretchesOf } from '../src/domain/timeline';
+import { acceptedOn, changeTimeline, dayPlus, daysTo, hasTimeline, importPlan, inOrder, milestonesForAgents, movesAlong, movesByPause, partsOf, standingOf, stretchesOf } from '../src/domain/timeline';
 import type { TimelineChange } from '../src/domain/timeline';
 import { AGENT, HUMAN } from './helpers';
 
@@ -220,6 +220,78 @@ describe('a card and its milestone', () => {
     act({ do: 'reach', id: 'M-1' });
     for (const id of [one, two]) restoreCard(b, id, NOW, HUMAN);
     expect([card(one).milestone, card(two).milestone]).toEqual([undefined, 'M-2']);
+  });
+});
+
+describe('a plan from a file', () => {
+  const plan = (milestones: unknown, cards: unknown, gate: Gate = HUMAN) => importPlan(b, { cards, milestones }, NOW, gate);
+  const criteria = [{ text: 'works', done: false }];
+
+  it('brings its milestones and the cards that come into them, and leaves those of the board as they were', () => {
+    const own = add('Ours', '2027-04-01', { pinned: true, cards: [make()] });
+    const before = structuredClone(b);
+    const made = plan(
+      [{ title: 'Later', due: '2027-05-01' }, { title: 'Today', due: DAY }],
+      [{ title: 'One', milestone: 1 }, { title: 'Two', milestone: own.id }, { title: 'Three' }, { title: 'Four', milestone: 0, stage: 'build', criteria }],
+    );
+    expect(made.map((c) => [c.id, c.milestone, c.stage])).toEqual([['K-002', 'M-3', 'inbox'], ['K-003', 'M-1', 'inbox'], ['K-004', undefined, 'inbox'], ['K-005', 'M-2', 'build']]);
+    expect(b.timeline?.milestones.slice(1)).toEqual([
+      { id: 'M-2', title: 'Later', due: '2027-05-01', created_at: NOW, shifts: [] },
+      { id: 'M-3', title: 'Today', due: DAY, created_at: NOW, shifts: [] },
+    ]);
+    expect(milestone(own.id)).toEqual(before.timeline?.milestones[0]);
+    expect(b.cards.find((c) => c.id === 'K-001')).toEqual(before.cards[0]);
+    expect(validateBoard(b)).toEqual([]);
+  });
+
+  it('a pinned date is held against the work that came with it', () => {
+    plan([{ title: 'Promised', due: '2027-05-01', pinned: true }, { title: 'Loose', due: '2027-05-02', pinned: false }], [{ title: 'One', milestone: 0 }, { title: 'Two', milestone: 0 }, { title: 'Three', milestone: 1 }]);
+    expect(milestone('M-1').pinned).toEqual({ at: NOW, first: '2027-05-01', cards: 2 });
+    expect('pinned' in milestone('M-2')).toBe(false);
+  });
+
+  it('can be dates alone or cards alone, and nothing is no plan', () => {
+    expect(plan([{ title: 'Alpha', due: '2027-05-01' }], [])).toEqual([]);
+    expect(dues()).toEqual(['2027-05-01']);
+    for (const none of [undefined, []]) expect(plan(none, [{ title: 'One' }]).map((c) => c.id), String(none)).toHaveLength(1);
+    for (const none of [undefined, []]) expect(code(() => plan(none, [])), String(none)).toBe('invalid_import');
+  });
+
+  it('is refused by the rules of a milestone and says which one', () => {
+    const one = { title: 'Alpha', due: '2027-05-01' };
+    const cards = [{ title: 'One' }];
+    for (const [sent, why] of [
+      ['x', 'invalid_list'], [['x'], 'invalid_list'], [{ ...one }, 'invalid_list'],
+      [[{ ...one, due: '2027-02-28' }], 'date_passed'], [[{ ...one, due: '2027-02-30' }], 'invalid_date'], [[{ ...one, due: '2047-02-28' }], 'date_out_of_range'],
+      [[{ due: one.due }], 'title_required'], [[{ ...one, title: ' - ' }], 'title_required'], [[{ ...one, title: 'x'.repeat(LIMITS.milestone + 1) }], 'title_too_long'],
+      // A file does not say that a milestone is over, and does not choose its number.
+      [[{ ...one, reached: DAY }], 'unknown_field'], [[{ ...one, cancelled: 'x' }], 'unknown_field'], [[{ ...one, id: 'M-9' }], 'unknown_field'], [[{ ...one, do: 'remove' }], 'unknown_field'], [[{ ...one, pinned: 'yes' }], 'invalid_body'],
+      [Array.from({ length: LIMITS.milestones + 1 }, () => one), 'too_many_milestones'],
+    ] as const) {
+      b = emptyBoard();
+      expect(code(() => plan(sent, cards)), JSON.stringify(sent).slice(0, 80)).toBe(why);
+    }
+    b = emptyBoard();
+    expect(() => plan([one, { ...one, title: 'Beta', due: '2027-02-28' }], cards)).toThrow('"Beta": This day has passed');
+  });
+
+  it('a card names a milestone of the file by its place, and there is no other place', () => {
+    for (const place of [1, -1, 0.5]) expect(code(() => plan([{ title: 'Alpha', due: '2027-05-01' }], [{ title: 'One', milestone: place }])), String(place)).toBe('invalid_milestone');
+    b = emptyBoard();
+    expect(code(() => plan([], [{ title: 'One', milestone: 0 }]))).toBe('invalid_milestone');
+  });
+
+  it('a repair comes where the broken card is, unless the file says it is in none', () => {
+    const first = add('Alpha', '2027-05-01');
+    const broken = make('build', NOW, { milestone: first.id });
+    expect(plan([], [{ title: 'By itself', fixes: broken }, { title: 'Said', fixes: broken, milestone: null }]).map((c) => c.milestone)).toEqual([first.id, undefined]);
+  });
+
+  it('is brought by a human only', () => {
+    for (const gate of [AGENT, CODEX]) {
+      expect(code(() => plan([{ title: 'Alpha', due: '2027-05-01' }], [{ title: 'One' }], gate))).toBe('human_only');
+      expect(code(() => plan([{ title: 'Alpha', due: '2027-05-01' }], [], gate))).toBe('human_only');
+    }
   });
 });
 

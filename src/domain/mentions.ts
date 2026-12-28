@@ -3,6 +3,8 @@ import type { Board, Card } from './board';
 import { cardIdOf, recordInline } from './record';
 
 const OLD_NUMBER = /(?<![\w-])t(\d+)(?![\w-])/g;
+/** The number a card had before the board: "t12", or "Works, t12" when it came from a sheet of Excel. */
+const oldNumber = (c: Card): string => /(?:^|, )(t\d+)$/.exec(c.source?.ref ?? '')?.[1] ?? '';
 /** So many cards must have kept their old number before a bare `t5` is read as a card and not as a word. */
 const PROOF = 3;
 
@@ -14,9 +16,9 @@ const PROOF = 3;
 export function cardsNamedIn(text: string, board: Pick<Board, 'cards' | 'archive' | 'trash'>, tenant: string): Card[] {
   const all: Card[] = [...board.cards, ...board.archive, ...board.trash];
   const byId = new Map(all.map((c) => [c.id, c]));
-  const byOld = new Map(all.flatMap((c) => (c.source ? [[c.source.ref, c] as const] : [])));
-  const numbered = all.filter((c) => /^t\d+$/.test(c.source?.ref ?? ''));
-  const kept = numbered.filter((c) => cardIdOf((c.source?.ref ?? '').slice(1)) === c.id).length;
+  const numbered = all.filter((c) => oldNumber(c) !== '');
+  const byOld = new Map(numbered.map((c) => [oldNumber(c), c]));
+  const kept = numbered.filter((c) => cardIdOf(oldNumber(c).slice(1)) === c.id).length;
   const sameNumbers = kept >= PROOF && kept > numbered.length / 2;
 
   const found: (Card | undefined)[] = [];

@@ -8,8 +8,8 @@
 //   - that a milestone is reached. Its cards have to be accepted first, and then a human says so;
 //   - what else moves. The board proposes, the human ticks, and exactly what they saw on the screen is what is written.
 import { t } from '../i18n/index.ts';
-import { AGENT_GATE, CAUSES, LIMITS, Refusal, STAGE_IDS, acceptedAt, cardId, cleanReason, goesOn, isAccepted, isValidDate, line, openQuestions, pauseOn, requireHuman } from './board.ts';
-import type { Board, Card, Gate, Milestone, Pause, Shift, StageId, Timeline } from './board.ts';
+import { AGENT_GATE, CAUSES, LIMITS, Refusal, STAGE_IDS, acceptedAt, cardId, cleanReason, goesOn, importCards, isAccepted, isValidDate, line, openQuestions, pauseOn, requireHuman } from './board.ts';
+import type { Board, Card, Gate, ImportedCard, Milestone, Pause, Shift, StageId, Timeline } from './board.ts';
 
 /** What can be done to a timeline: one command, so there is one door to guard. */
 export const TIMELINE_ACTS = ['add', 'edit', 'shift', 'reach', 'reopen', 'cancel', 'remove', 'pause', 'resume', 'cancel_project', 'restore_project'] as const;
@@ -124,14 +124,51 @@ export function changeTimeline(board: Board, sent: unknown, now: string, gate: G
   }
   const act = sent.do as TimelineAct;
   const { do: _do, ...rest } = sent;
-  const unknown = Object.keys(rest).filter((k) => rest[k] !== undefined && !KNOWN[act].includes(k));
-  if (unknown.length > 0) throw new Refusal('unknown_field', t(`Unknown fields: ${unknown.sort().join(', ')}.`, `Неизвестные поля: ${unknown.sort().join(', ')}.`), 400);
+  assertKnown(rest, KNOWN[act]);
   const tl: Timeline = board.timeline ?? { next_milestone: 1, milestones: [], pauses: [] };
   const about = ACTS[act]({ board, tl, a: rest, now, today: now.slice(0, 10) });
   // One that has given out no number and stops nothing is none.
   if (tl.next_milestone === 1 && !hasTimeline({ timeline: tl })) delete board.timeline;
   else board.timeline = tl;
   return about;
+}
+
+function assertKnown(sent: Readonly<Record<string, unknown>>, known: readonly string[]): void {
+  const unknown = Object.keys(sent).filter((k) => sent[k] !== undefined && !known.includes(k));
+  if (unknown.length > 0) throw new Refusal('unknown_field', t(`Unknown fields: ${unknown.sort().join(', ')}.`, `Неизвестные поля: ${unknown.sort().join(', ')}.`), 400);
+}
+
+/** A milestone from a file. */
+export interface ImportedMilestone {
+  readonly title: string;
+  readonly due: string;
+  readonly pinned?: boolean;
+}
+/** A card from a file: `milestone` can be the place of a milestone in the same file, from 0. */
+export type PlannedCard = Omit<ImportedCard, 'milestone'> & { readonly milestone?: string | number | null };
+
+/**
+ * A plan from a file that a person has looked through: its milestones, then its cards (importCards), all of it or nothing. It only adds: the milestones
+ * that are there keep their dates, and none of them is reached or cancelled by a file.
+ */
+export function importPlan(board: Board, sent: unknown, now: string, gate: Gate = AGENT_GATE): Card[] {
+  const { cards, milestones = [] } = isObj(sent) ? sent : {};
+  if (!Array.isArray(milestones) || !milestones.every(isObj)) throw new Refusal('invalid_list', t('milestones is a list of {title, due}.', 'milestones - список {title, due}.'), 400);
+  const made = milestones.map((m) => {
+    assertKnown(m, ['title', 'due', 'pinned']);
+    try {
+      return (changeTimeline(board, { title: m.title, due: m.due, do: 'add' }, now, gate) as Milestone).id;
+    } catch (e) {
+      if (!(e instanceof Refusal) || typeof m.title !== 'string') throw e;
+      throw new Refusal(e.code, `"${m.title.slice(0, 80)}": ${e.message}`, e.status);
+    }
+  });
+  const placed = (c: unknown): unknown => (isObj(c) && typeof c.milestone === 'number' ? { ...c, milestone: made[c.milestone] ?? String(c.milestone) } : c);
+  // A plan can begin with its dates.
+  const born = made.length > 0 && Array.isArray(cards) && cards.length === 0 ? [] : importCards(board, Array.isArray(cards) ? cards.map(placed) : cards, now, gate);
+  // A pinned date remembers how much work there was, so it is pinned when the work has come.
+  milestones.forEach((m, i) => pinnedOf(m) && changeTimeline(board, { do: 'edit', id: made[i], pinned: true }, now, gate));
+  return born;
 }
 
 interface At {

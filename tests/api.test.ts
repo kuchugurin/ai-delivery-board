@@ -146,7 +146,29 @@ describe('writing to the project file', () => {
     r = await human('POST', `${t('alpha')}/import`, { base_version: 0, cards });
     expect([r.status, r.data.board.version, r.data.board.cards.map((c: { id: string; stage: string }) => `${c.id} ${c.stage}`).sort()]).toEqual([201, 1, ['K-001 build', 'K-002 inbox']]);
     expect((await human('POST', `${t('alpha')}/import`, { base_version: 0, cards })).status).toBe(409);
-    expect((await call('GET', `${t('alpha')}/activity`)).data.activity.entries.filter((e: { action: string; refused: string | null }) => e.action === 'import' && !e.refused)).toHaveLength(1);
+    expect((await call('GET', `${t('alpha')}/activity`)).data.activity.entries.filter((e: { action: string; refused: string | null }) => e.action === 'import' && !e.refused).map((e: { fields: string[] }) => e.fields)).toEqual([['cards']]);
+  });
+
+  it('a plan from a file: the milestones and the cards of it, or nothing of both', async () => {
+    const [cards, milestones] = [[{ title: 'a', milestone: 0 }, { title: 'b' }], [{ title: 'Beta', due: '2099-01-15' }]];
+    const far = new Date().getFullYear() + 5;
+    const dated = milestones.map((m) => ({ ...m, due: `${far}-01-15` }));
+    let r = await human('POST', `${t('alpha')}/import`, { base_version: 0, cards, milestones });
+    expect([r.status, r.data.error.code]).toEqual([422, 'date_out_of_range']);
+    r = await human('POST', `${t('alpha')}/import`, { base_version: 0, cards: [...cards, { title: 'c', milestone: 1 }], milestones: dated });
+    expect([r.status, r.data.error.code, r.data.error.message.slice(0, 4)]).toEqual([422, 'invalid_milestone', '"c":']);
+    expect([r.data.board.cards, r.data.board.timeline, existsSync(boardFile('alpha'))]).toEqual([[], undefined, false]);
+    r = await call('POST', `${t('alpha')}/import`, { cards, milestones: dated });
+    expect([r.status, r.data.error.code]).toEqual([403, 'human_only']);
+    r = await human('POST', `${t('alpha')}/import`, { base_version: 0, cards, milestones: dated });
+    expect([r.status, r.data.board.version]).toEqual([201, 1]);
+    expect(r.data.board.timeline.milestones).toMatchObject([{ id: 'M-1', title: 'Beta', due: `${far}-01-15` }]);
+    expect(r.data.board.cards.map((c: { title: string; milestone?: string }) => [c.title, c.milestone]).sort()).toEqual([['a', 'M-1'], ['b', undefined]]);
+    expect((await human('POST', `${t('alpha')}/import`, { base_version: 0, cards: [], milestones: dated })).status).toBe(409);
+    r = await human('POST', `${t('alpha')}/import`, { base_version: 1, cards: [], milestones: dated });
+    expect([r.status, r.data.board.version, r.data.board.timeline.milestones.length, r.data.board.cards.length]).toEqual([201, 2, 2, 2]);
+    // The log says what a file has brought, and nothing of what is written there.
+    expect((await call('GET', `${t('alpha')}/activity`)).data.activity.entries.filter((e: { refused: string | null }) => !e.refused).map((e: { action: string; fields: string[] }) => [e.action, e.fields])).toEqual([['import', ['milestones']], ['import', ['cards', 'milestones']]]);
   });
 
   it('a stale version is a 409, and the file is untouched', async () => {

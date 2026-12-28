@@ -101,6 +101,9 @@ export function timelineFacts(sent: unknown): { readonly action: string; readonl
   };
 }
 
+/** The same of a file: the names of the lists it has brought. */
+export const importFacts = (sent: Readonly<Record<string, unknown>>): readonly string[] => ['cards', 'milestones'].filter((k) => Array.isArray(sent[k]) && sent[k].length > 0);
+
 /** Which card is in which milestone. */
 export const tiesOf = (b: Board): ReadonlyMap<string, string | null> => new Map([...b.cards, ...b.archive, ...b.trash].map((c) => [c.id, c.milestone ?? null]));
 /**

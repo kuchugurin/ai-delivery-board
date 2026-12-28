@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ActivityEntry } from '../server/activity';
-import { chainOf, digest, refusalWords, refusalsIn, ruleHints, tally } from '../src/kanban/digest';
+import { actionOf, chainOf, digest, refusalWords, refusalsIn, ruleHints, tally } from '../src/kanban/digest';
 
 let n = 0;
 const entry = (over: Partial<ActivityEntry>): ActivityEntry => ({
@@ -79,6 +79,13 @@ describe('stories', () => {
       [null, 'M-3', false, []],
     ]);
     expect(new Set(stories.map((s) => s.key)).size).toBe(4);
+  });
+  it('a file that has brought dates is told apart from one with cards alone', () => {
+    const lines = log({ action: 'import', card: null, fields: ['cards'] }, { action: 'import', card: null, fields: ['cards', 'milestones'] }, { action: 'import', card: null, fields: ['milestones'] });
+    expect(lines.map(actionOf)).toEqual(['import_dates', 'import_dates', 'import']);
+    expect(digest(lines, 0)[0]?.steps).toEqual([{ action: 'import', to: null, times: 1 }, { action: 'import_dates', to: null, times: 2 }]);
+    // Every step has words of its own on the page.
+    expect(readFileSync('src/kanban/KanbanActivity.tsx', 'utf8')).toMatch(/^ {2}import_dates: t\(/m);
   });
   it('a milestone with ten cards is one story and not eleven', () => {
     const you = { actor: 'human' as const, agent: null };

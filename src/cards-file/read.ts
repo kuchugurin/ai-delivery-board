@@ -6,6 +6,10 @@ export interface BookCell {
   readonly text: string;
   /** The value comes from a formula: nobody typed it. */
   readonly counted: boolean;
+  /** A date that is shown without its day: somebody typed a month, and Excel has made it the first day of it. */
+  readonly month?: true;
+  /** The time of the day, 08:47:37, where a date has one. Excel keeps it as a part of the day. */
+  readonly time?: string;
 }
 export interface BookRow {
   readonly n: number;
@@ -13,11 +17,25 @@ export interface BookRow {
   readonly level: number;
   /** By the number of the column, from 0. */
   readonly cells: ReadonlyMap<number, BookCell>;
+  /** What a cell says that is merged over several rows and begins above this one. */
+  readonly above?: ReadonlyMap<number, BookCell>;
 }
 export interface BookSheet {
   readonly name: string;
   readonly rows: readonly BookRow[];
 }
+
+/** How the name of a column is compared: without case, signs and extra spaces. */
+export const same = (x: string): string => x.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}№#]+/gu, ' ').trim();
+/** How a title is compared: with its signs, unlike the name of a column. */
+export const plainTitle = (x: string): string => x.toLowerCase().replaceAll('ё', 'е').split(/\s+/).join(' ').trim();
+/** A name of anything: a task on a sheet of tasks, a milestone on a sheet of milestones. */
+export const PLAIN: ReadonlySet<string> = new Set(['Name', 'Title', 'Название', 'Наименование'].map(same));
+/** What a task is called in other programs and in plans made by hand. The surest name first: a kind of work can stand beside the work itself. */
+export const TASK_NAMES: readonly string[] = [
+  'Task name', 'Summary', 'Work item', 'Наименование задачи', 'Название задачи', 'Наименование работ', 'Наименование работы', 'Название работы',
+  'Activity', 'Subject', 'User story', 'Работа', 'Работы', 'Мероприятие', 'Мероприятия', 'Вид работ', 'Виды работ', 'Наименование',
+].map(same);
 
 /** A small file can hold a very big one. */
 const MOST = 200 * 1024 * 1024;
@@ -116,18 +134,21 @@ function sharedOf(xml: string): string[] {
   }
   return all;
 }
-/** Which of the looks of a cell show a number as a date. */
-function datesOf(xml: string): boolean[] {
-  const own = new Map<number, boolean>();
-  const looks: boolean[] = [];
+/** How a number is shown as a date: with its day, or the month alone. */
+type Shown = 'day' | 'month' | null;
+const shownBy = (code: string): Shown => (/d/i.test(code) ? 'day' : /y/i.test(code) ? 'month' : null);
+/** The looks of a cell, by their numbers. */
+function datesOf(xml: string): Shown[] {
+  const own = new Map<number, Shown>();
+  const looks: Shown[] = [];
   let inside = false;
   for (const { name, about } of tagsOf(xml)) {
-    if (name === 'numFmt') own.set(Number(attribute(about, 'numFmtId')), /[dy]/i.test((attribute(about, 'formatCode') ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')));
+    if (name === 'numFmt') own.set(Number(attribute(about, 'numFmtId')), shownBy((attribute(about, 'formatCode') ?? '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')));
     else if (name === 'cellXfs') inside = true;
     else if (name === '/cellXfs') inside = false;
     else if (name === 'xf' && inside) {
       const id = Number(attribute(about, 'numFmtId') ?? 0);
-      looks.push(own.get(id) ?? ((id >= 14 && id <= 17) || id === 22));
+      looks.push(own.has(id) ? (own.get(id) ?? null) : id === 17 ? 'month' : (id >= 14 && id <= 16) || id === 22 ? 'day' : null);
     }
   }
   return looks;
@@ -138,12 +159,15 @@ const columnOf = (at: string): number => [...at].reduce((n, x) => (x >= 'A' && x
 
 interface Around {
   readonly shared: readonly string[];
-  readonly dates: readonly boolean[];
+  readonly dates: readonly Shown[];
   /** The day number 0 of this book, in days since 1970. */
   readonly zero: number;
 }
+/** Merged cells of a real book do not lie on one another, so together they are not longer than its columns. */
+const MOST_MERGED = 1_000_000;
 function rowsOf(xml: string, { shared, dates, zero }: Around): BookRow[] {
   const rows: BookRow[] = [];
+  const merged: string[] = [];
   let [n, level, column, kind, look] = [0, 0, -1, '', 0];
   let cells = new Map<number, BookCell>();
   let [value, inline, counted, aloud] = ['', '', false, false];
@@ -153,6 +177,7 @@ function rowsOf(xml: string, { shared, dates, zero }: Around): BookRow[] {
       level = Number(attribute(about, 'outlineLevel') ?? 0);
       [cells, column] = [new Map(), -1];
     } else if (name === '/row') rows.push({ n, level, cells });
+    else if (name === 'mergeCell') merged.push(attribute(about, 'ref') ?? '');
     else if (name === 'c') {
       const at = attribute(about, 'r');
       column = at === null ? column + 1 : columnOf(at);
@@ -164,12 +189,33 @@ function rowsOf(xml: string, { shared, dates, zero }: Around): BookRow[] {
     else if (name === '/rPh') aloud = false;
     else if (name === 't' && !aloud) inline += plain(text);
     else if (name === '/c') {
-      let said = kind === 's' ? (shared[Number(value)] ?? '') : kind === 'inlineStr' ? inline : kind === 'e' ? '' : value;
-      if (kind === 'n' && value !== '' && dates[look] && Number(value) > 0 && Number(value) < 200_000) said = new Date((Math.floor(Number(value)) + zero) * 86_400_000).toISOString().slice(0, 10);
-      if (said.trim() !== '') cells.set(column, { text: said, counted });
+      // A book that is saved as "Strict" writes its dates as they are read.
+      let said = kind === 's' ? (shared[Number(value)] ?? '') : kind === 'inlineStr' ? inline : kind === 'e' ? '' : kind === 'd' ? value.slice(0, 10) : value;
+      const isDate = kind === 'n' && value !== '' && dates[look] != null && Number(value) > 0 && Number(value) < 200_000;
+      if (isDate) said = new Date((Math.floor(Number(value)) + zero) * 86_400_000).toISOString().slice(0, 10);
+      const seconds = isDate ? Math.round((Number(value) % 1) * 86_400) : 0;
+      const time = seconds > 0 && seconds < 86_400 ? { time: new Date(seconds * 1000).toISOString().slice(11, 19) } : {};
+      if (said.trim() !== '') cells.set(column, { text: said, counted, ...((isDate || kind === 'd') && dates[look] === 'month' && said.endsWith('-01') ? { month: true } : {}), ...time });
     }
   }
-  return rows;
+  return merged.length === 0 ? rows : spread(rows, merged);
+}
+/** `merged`: such as B2:B4. The rows after the first get what stands in it. */
+function spread(rows: readonly BookRow[], merged: readonly string[]): BookRow[] {
+  const places = new Map(rows.map((r, i) => [r.n, i]));
+  const end = rows.at(-1)?.n ?? 0;
+  const above = new Map<number, Map<number, BookCell>>();
+  let left = MOST_MERGED;
+  for (const ref of merged) {
+    const [, letters = '', from = '', to = ''] = /^([A-Z]+)(\d+):[A-Z]+(\d+)$/.exec(ref) ?? [];
+    const column = columnOf(letters);
+    const cell = rows[places.get(Number(from)) ?? -1]?.cells.get(column);
+    for (let n = Number(from) + 1; cell && n <= Math.min(Number(to), end) && left > 0; n += 1, left -= 1) {
+      const place = places.get(n);
+      if (place !== undefined) above.set(place, (above.get(place) ?? new Map<number, BookCell>()).set(column, cell));
+    }
+  }
+  return rows.map((r, i) => (above.has(i) ? { ...r, above: above.get(i) as ReadonlyMap<number, BookCell> } : r));
 }
 
 /** The sheets a person can see, in their order. */
@@ -184,7 +230,7 @@ export async function readBook(file: Uint8Array<ArrayBuffer>): Promise<BookSheet
     const target = attribute(about, 'Target') ?? '';
     where.set(attribute(about, 'Id') ?? '', target.startsWith('/') ? target.slice(1) : `xl/${target}`);
   }
-  const around: { shared: string[]; dates: boolean[]; zero: number } = { shared: sharedOf(await read('xl/sharedStrings.xml')), dates: datesOf(await read('xl/styles.xml')), zero: -25_569 };
+  const around: { shared: string[]; dates: Shown[]; zero: number } = { shared: sharedOf(await read('xl/sharedStrings.xml')), dates: datesOf(await read('xl/styles.xml')), zero: -25_569 };
   const sheets: BookSheet[] = [];
   for (const { name, about } of tagsOf(book)) {
     if (name === 'workbookPr' && /^(1|true)$/.test(attribute(about, 'date1904') ?? '')) around.zero = -24_107;

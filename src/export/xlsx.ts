@@ -38,13 +38,13 @@ const STYLES = `${HEAD}<styleSheet xmlns="${MAIN}"><numFmts count="2"><numFmt nu
 
 /** 0 is A, 26 is AA. */
 export const letterOf = (i: number): string => (i < 26 ? '' : letterOf(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
-/** Days since the end of 1899: how Excel keeps a date. */
-const serial = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000 + 25_569;
+/** Days since the end of 1899: how Excel keeps a date. The time is a part of the day; in the cell only the day is seen. */
+const serial = (at: string): number => Date.parse(`${at.length > 10 ? at : `${at}T00:00:00`}Z`) / 86_400_000 + 25_569;
 const cell = (at: string, x: Cell, kind: Kind, look: Look): string => {
   const style = styleOf(look, kind);
   if (x === null || x === '') return look === 'plain' || look === 'lines' ? '' : `<c r="${at}" s="${style}"/>`;
   if (typeof x === 'number') return `<c r="${at}" s="${style}"><v>${Math.round(x * 1e6) / 1e6}</v></c>`;
-  if (kind === 'day' && look !== 'head' && /^\d{4}-\d\d-\d\d$/.test(x)) return `<c r="${at}" s="${style}"><v>${serial(x)}</v></c>`;
+  if (kind === 'day' && look !== 'head' && /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d)?$/.test(x)) return `<c r="${at}" s="${style}"><v>${serial(x)}</v></c>`;
   return `<c r="${at}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${text(x)}</t></is></c>`;
 };
 const row = (n: number, cells: string, high?: number): string => `<row r="${n}"${high ? ` ht="${high}" customHeight="1"` : ''}>${cells}</row>`;
@@ -70,14 +70,28 @@ const linesIn = (title: string, wide: number): number => {
   }
   return lines;
 };
-function sheetOf(x: Table): string {
+/** The cells of a column of another sheet, as many as anybody fills in. */
+const cellsOf = (sheet: string, column: number): string => {
+  const letter = letterOf(column);
+  return `'${sheet.replaceAll("'", "''")}'!$${letter}$2:$${letter}$500`;
+};
+/** `book`: the tables of the workbook and the names of their sheets, for the cells that are chosen from another one. */
+function sheetOf(x: Table, book: readonly (readonly [Table, string])[] = []): string {
   const wide = x.columns.map((c, i) => widthOf(c, x, i));
   const high = 15 * Math.max(...x.columns.map((c, i) => linesIn(c.title, (wide[i] ?? 10) - 2))) + 4;
   const line = (n: number, cells: readonly Cell[], look: Look) => row(n, x.columns.map((c, i) => cell(`${letterOf(i)}${n}`, cells[i] ?? null, c.kind, look)).join(''));
   const last = letterOf(x.columns.length - 1);
   // Texts in lines: then every cell of the row begins at its top.
   const tall = x.columns.some((c) => c.wide);
-  const chosen = x.columns.flatMap((c, i) => (c.choices ? [`<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${letterOf(i)}2:${letterOf(i)}2000"><formula1>"${text(c.choices.join(','))}"</formula1></dataValidation>`] : []));
+  const listOf = (from: NonNullable<Column['choices']>): string | null => {
+    if (!('table' in from)) return `"${from.join(',')}"`;
+    const [there, name] = book.find(([y]) => y.id === from.table) ?? [];
+    return there && name ? cellsOf(name, there.columns.findIndex((c) => c.id === from.column)) : null;
+  };
+  const chosen = x.columns.flatMap(({ choices }, i) => {
+    const list = choices ? listOf(choices) : null;
+    return choices && list ? [`<dataValidation type="list" allowBlank="1" showErrorMessage="${'table' in choices ? 0 : 1}" sqref="${letterOf(i)}2:${letterOf(i)}2000"><formula1>${text(list)}</formula1></dataValidation>`] : [];
+  });
   return `${HEAD}<worksheet xmlns="${MAIN}">${FIT}<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${widths(wide)}<sheetData>${row(1, x.columns.map((c, i) => cell(`${letterOf(i)}1`, c.title, c.kind, 'head')).join(''), high)}${x.rows.map((r, i) => line(i + 2, r, tall ? 'lines' : 'plain')).join('')}${x.total ? line(x.rows.length + 2, x.total, 'total') : ''}</sheetData>${x.rows.length > 0 ? `<autoFilter ref="A1:${last}${x.rows.length + 1}"/>` : ''}${chosen.length > 0 ? `<dataValidations count="${chosen.length}">${chosen.join('')}</dataValidations>` : ''}${pageOf('landscape')}</worksheet>`;
 }
 function summaryOf(r: Report): string {
@@ -114,13 +128,16 @@ function namesOf(titles: readonly string[]): string[] {
 
 export async function xlsxOf(r: Report, first: string): Promise<Uint8Array<ArrayBuffer>> {
   const tables = [...r.tables, r.work];
-  return bookOf([first, ...tables.map((x) => x.title)], [summaryOf(r), ...tables.map(sheetOf)]);
+  return bookOf(namesOf([first, ...tables.map((x) => x.title)]), [summaryOf(r), ...tables.map((x) => sheetOf(x))]);
 }
 /** A book of tables alone. */
-export const xlsxOfTables = (tables: readonly Table[]): Promise<Uint8Array<ArrayBuffer>> => bookOf(tables.map((x) => x.title), tables.map(sheetOf));
+export function xlsxOfTables(tables: readonly Table[]): Promise<Uint8Array<ArrayBuffer>> {
+  const names = namesOf(tables.map((x) => x.title));
+  const book = tables.map((x, i) => [x, names[i] ?? ''] as const);
+  return bookOf(names, tables.map((x) => sheetOf(x, book)));
+}
 
-function bookOf(titles: readonly string[], sheets: readonly string[]): Promise<Uint8Array<ArrayBuffer>> {
-  const names = namesOf(titles);
+function bookOf(names: readonly string[], sheets: readonly string[]): Promise<Uint8Array<ArrayBuffer>> {
   const each = (of: (n: number) => string) => sheets.map((_, i) => of(i + 1)).join('');
   return zipOf([
     ['[Content_Types].xml', `${HEAD}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${each((n) => `<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)}</Types>`],

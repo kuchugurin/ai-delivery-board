@@ -14,6 +14,11 @@ No dates in your project? Then do nothing. Until the first milestone there is no
    shows none: set the milestone and add the cards later.
 3. Later cards go into it from the menu of a card, **Into a milestone**, or in the form of the card. Agents are told to do the same with the cards they create.
 
+**Is the plan in a table already?** Press **Excel** above the board and **Import from Excel**. **Empty table** in that window gives you a workbook with two sheets to
+fill in: the tasks, and the milestones with their days. A table of your own will do as well: call the sheet with the dates "Milestones". Before anything is written
+you see every milestone and every card that will be added, which sheets they are taken from, and any mistake by its row and column. A file only adds: a milestone
+that is on the board already keeps its date. **Export to Excel** puts the milestones into the file too.
+
 Every menu opens the same way: the sign `...` on the right, on a card, in the row of a milestone and over the list of milestones.
 
 To see the cards by milestone, press **View** on the board or **Groups of the list** in the list and choose **Milestone**. Milestones go by date; those that are

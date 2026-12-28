@@ -85,7 +85,9 @@ All of this changes only what you see, and only in this browser.
 
 The button **Excel** above the board exports the cards as a table and imports them from one: from the [workbook](../../excel/ai-delivery-board-en.xlsx?raw=true),
 from a table of another board, or from your own. First you see every task of the file, where it will stand and why not where the file says; what is
-ticked becomes new cards. Nothing on the board changes, and a file accepts nothing. No table yet? "Empty table" in the same window gives one to fill in.
+ticked becomes new cards. Tasks are read from one sheet; if more than one would do, you choose it in the window. Nothing on the board changes, and a file accepts
+nothing. No table yet? "Empty table" in the same window gives one to fill in.
+A plan with dates comes the same way: see [What will be ready, and when](timeline.md#begin).
 
 ## Once a week
 

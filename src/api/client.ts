@@ -1,7 +1,7 @@
 // The board API client, the only way to the network in the app. The answer is either data or an `ApiError` with a sentence
 // for the screen and, when a write is refused, the fresh board from the file. Writes carry the session of the signed-in human.
-import type { Board, Card, CardPatch, ImportedCard, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
-import type { TimelineChange } from '../domain/timeline';
+import type { Board, Card, CardPatch, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
+import type { ImportedMilestone, PlannedCard, TimelineChange } from '../domain/timeline';
 import { lang, t } from '../i18n';
 import type { DeviceAnswer, NewDevice } from './device';
 import { askToSignIn, keepSession, sessionToken } from './session';
@@ -127,7 +127,8 @@ export const api = {
   board: (tenant: string) => request<BoardPayload>('GET', `${tenantPath(tenant)}/board`),
   createCard: (tenant: string, version: number, card: CardPatch) =>
     request<BoardPayload & { readonly card: Card }>('POST', `${tenantPath(tenant)}/cards`, { base_version: version, card }),
-  importCards: (tenant: string, version: number, cards: readonly ImportedCard[]) => request<BoardPayload>('POST', `${tenantPath(tenant)}/import`, { base_version: version, cards }),
+  importPlan: (tenant: string, version: number, cards: readonly PlannedCard[], milestones: readonly ImportedMilestone[]) =>
+    request<BoardPayload>('POST', `${tenantPath(tenant)}/import`, { base_version: version, cards, ...(milestones.length > 0 ? { milestones } : {}) }),
   updateCard: (tenant: string, version: number, id: string, patch: CardPatch, reason?: string, seen?: SeenCode) =>
     request<BoardPayload>('PATCH', cardPath(tenant, id), { base_version: version, patch, reason, seen }),
   moveCard: (tenant: string, version: number, id: string, stage: StageId, beforeId: string | null, reason?: string, seen?: SeenCode) =>

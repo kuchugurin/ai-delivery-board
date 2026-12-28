@@ -33,17 +33,84 @@
     font-size: var(--font-size-200);
   }
 
+  /* A long name of the button takes a line of its own on a phone. */
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-100);
+  }
+
+  .mistakes {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-100);
+    margin-block-end: var(--space-200);
+    font-size: var(--font-size-200);
+  }
+
+  .mistakes p,
+  .mistakes ul {
+    margin: 0;
+  }
+
+  .sheets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-150) var(--space-200);
+    margin-block-end: var(--space-150);
+  }
+
+  .sheets > * {
+    flex: 0 1 260px;
+    min-inline-size: 0;
+  }
+
+  .unread {
+    margin: 0 0 var(--space-150);
+    font-size: var(--font-size-200);
+    overflow-wrap: anywhere;
+  }
+
+  .mistakes ul {
+    padding: 0;
+    list-style: none;
+    color: var(--semantic-color-status-critical-fg);
+    overflow-wrap: anywhere;
+  }
+
+  /* The same columns for both tables, so that they stand one under the other. */
   .list {
+    --import-columns: 20px minmax(160px, 5fr) minmax(80px, 2fr) 90px minmax(120px, 4fr);
+
     max-block-size: 52vh;
     overflow: auto;
     font-size: var(--font-size-200);
     line-height: 18px;
   }
 
+  .list[data-dated] {
+    --import-columns: 20px minmax(160px, 5fr) minmax(90px, 3fr) minmax(80px, 2fr) 90px minmax(120px, 4fr);
+  }
+
+  .list > p {
+    margin: 0 0 var(--space-100);
+  }
+
+  .dates + .cards {
+    margin-block-start: var(--space-300);
+  }
+
+  .dates .head > :last-child,
+  .dates .row > :last-child {
+    grid-column: 4 / -1;
+  }
+
   .head,
   .row {
     display: grid;
-    grid-template-columns: 20px minmax(160px, 5fr) minmax(80px, 2fr) 90px minmax(120px, 4fr);
+    grid-template-columns: var(--import-columns);
     align-items: start;
     gap: var(--space-150);
     padding: 7px var(--space-50);
@@ -83,9 +150,11 @@
 
     .row {
       grid-template-columns: 20px 1fr;
+      row-gap: 0;
     }
 
-    .row > :not(:first-child) {
+    .row > :not(:first-child),
+    .dates .row > :last-child {
       grid-column: 2;
     }
 

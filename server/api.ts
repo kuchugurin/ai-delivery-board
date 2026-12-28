@@ -32,7 +32,6 @@ import {
   REPORT_PARTS,
   ackJournal,
   createCard,
-  importCards,
   deleteCard,
   findCard,
   localIso,
@@ -46,10 +45,10 @@ import {
   withdrawQuestion,
 } from '../src/domain/board.ts';
 import type { Actor, Board, Card } from '../src/domain/board.ts';
-import { changeTimeline } from '../src/domain/timeline.ts';
+import { changeTimeline, importPlan } from '../src/domain/timeline.ts';
 import { langOfHeader, setLangResolver, t } from '../src/i18n/index.ts';
 import type { Lang } from '../src/i18n/index.ts';
-import { agentOf, assertLogWritable, authorsOf, identity, readActivity, sinceReturnOf, timelineFacts, tracesOf } from './activity.ts';
+import { agentOf, assertLogWritable, authorsOf, identity, importFacts, readActivity, sinceReturnOf, timelineFacts, tracesOf } from './activity.ts';
 import type { AgentIdentity } from './activity.ts';
 import { Claims } from './claims.ts';
 import { askGitHub } from './exposure.ts';
@@ -279,7 +278,7 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
     new RegExp(`^${T}/import$`),
     async (ctx) => {
       const b = await ctx.body();
-      const { board } = write(by(ctx), { action: 'import', base: version(b, ctx.query) }, (w, gate) => importCards(w, b.cards, now(), gate));
+      const { board } = write(by(ctx), { action: 'import', fields: importFacts(b), base: version(b, ctx.query) }, (w, gate) => importPlan(w, b, now(), gate));
       return [201, await payload(ctx.store, ctx.options, ctx.args[0] ?? '', board)];
     },
   ],

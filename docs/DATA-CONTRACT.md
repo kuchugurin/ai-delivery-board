@@ -276,7 +276,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `GET /api/tenants/<project>/first-steps` | | `{first_steps: {begun, made, told, mine, claude_md, git, caller}}`: what the page of an empty board needs. `made`: how many cards have ever been made on it; `told`: in whose settings in this project the address of this board stands (`claude`, `codex`, `cursor`, `opencode`); `mine`: these settings are kept out of git, for one person; `claude_md`, `git`: whether the folder has a `CLAUDE.md` and is in a repository; `caller`: the agent that called the connector of this project last, `{name, at, asked}`, `asked` once it has used a tool, `null` after an hour of silence. Kept in memory, not in a file |
 | `GET /api/tenants/<project>/board` | | `{board, meta, git, claims}`; `claims` are the held cards: `{by, since, last_write, reason}` |
 | `POST /api/tenants/<project>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
-| `POST /api/tenants/<project>/import` | `{cards: [{title, …, stage?, fixes?}]}` | 201 `{board, meta, git, claims}`; human only, up to 300 cards, all of them or none (see Cards and Excel) |
+| `POST /api/tenants/<project>/import` | `{cards: [{title, …, stage?, fixes?, milestone?}], milestones?: [{title, due, pinned?}]}` | 201 `{board, meta, git, claims}`; human only, up to 300 cards, all of it or nothing (see Cards and Excel) |
 | `PATCH /api/tenants/<project>/cards/<id>` | `{patch: {…fields, stage?}, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
 | `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
 | `POST …/cards/<id>/shelve` | `{shelf: "archive" \| "trash", reason?}` | `{…, card}` |
@@ -333,17 +333,38 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 
 The page makes and reads the file itself, in the browser; the server gets cards and not a file.
 
-- **Taken away** is what the board shows, with a filter only its cards: a sheet of tasks with the columns of the
-  [workbook](excel/ai-delivery-board-en.xlsx), and a sheet of returns when there were any. The spend is not in it.
-- **Read** is the table with the most known columns, on any sheet that is not hidden, in English or Russian and in any order. Only the title must be
-  there. Rows folded under a heading take it as their section. Values counted by a formula are not read, except the number, the title, the criteria, the
-  section and the stage.
+- **Taken away** is what the board shows, with a filter only its cards: a sheet of tasks with the columns of the [workbook](excel/ai-delivery-board-en.xlsx), a
+  sheet of milestones when there are any, with a filter only those of its cards, and a sheet of returns when there were any. The spend is not in it. Of
+  milestones with one name the later ones get a number, `Beta (2)`: a card finds its own by the name. `Created` keeps the time too; Excel shows the day.
+- **Read** is one sheet of tasks, in English or Russian and with its columns in any order; a hidden sheet is not looked at. Only the title must be there. A sheet
+  with our name for it, such as `What to do`, `Task` or `Name`, goes before one with a name from another program or from a plan made by hand, such as `Summary` or
+  `Task name`. Of several it is the one with the most known columns, and of equal ones the first. Rows folded under a heading take it as their section. A row
+  without a title is left out, and the window names it. Values counted by a formula are not read, except the number, the title, the criteria, the section, the
+  milestone and the stage, and a day in a column of your own. A day that is still to come is not when the task was created: it goes into the record.
+- **Milestones** (section 13) are on another sheet with two columns: what will be ready and by what day. Either the sheet is called `Milestones` or `Checkpoints`,
+  and then the first column may be a plain `Name`; or that column is called so, and the sheet has no tasks. A sheet that is called so and has tasks too is one of
+  milestones when each of them stands there once. The day is a date of Excel, also a counted one, `2027-01-15` or `15.01.2027`; a month alone is a mistake. A
+  number with a letter is a part of the title, `M1. Beta`. A task names its milestone in the column `Milestone`: by the title, by the number or by the name
+  without it; a merged cell names it for all its rows. "Yes" and "no" in this column name none, and `1` is a number when a milestone of the file has it. A file
+  may have the tasks alone, the milestones alone or both.
+- **Where another sheet would do as well**, the window shows which ones are read, and a person chooses others, or none. The sheets that are not read are named
+  there, and so are a column that is missing and the columns a milestone has no place for.
 - **What a card has no place for** goes into its record: who does it, how it is checked, what was got, your own columns.
-- **A task becomes a new card** by the rules of a new card, and is moved to the stage of the file by the rules of a move. Where they say no, it stays in
-  Inbox. Nothing is accepted by a file: a task that is accepted in it comes to Inbox, and only if you tick it. The marks of checked criteria do not come along.
-- **What is on the board does not change.** A task is known by its title, or by `source`: the name of the file and the number in it, unless the file
-  says another source. A known one is not ticked.
-- In `POST …/import`, `fixes` is the id of a card or the place of an earlier card in the same list, from 0.
+- **A task becomes a new card** by the rules of a new card, and is moved to the stage of the file by the rules of a move. Where they say no, it stays in Inbox.
+  Nothing is accepted by a file: a task that is accepted in it comes to Inbox, and only if you tick it. The marks of checked criteria do not come along.
+- **A milestone becomes a new one** by the rules of a new milestone. One that is over in the file is not ticked, and comes as one that goes on if you tick it.
+- **What is on the board does not change.** A task is known by its title, or by `source`: the name of the file, the name of the sheet and the number on it,
+  `Works, 14`, unless the file says another source; before 0.13.0 the sheet was not named. In a table taken away from this very board it is known by its number and
+  the moment it was created, so its title may have changed since. A known one is not ticked, and the window says which card it is; what comes to the board while
+  the window is open loses its tick. A milestone is known by its name: one that goes on keeps its date, whatever the file says, and the cards of the file come
+  into it. It is known also when only its number is another one, `M2. Beta` and `M3. Beta`: such a one is not ticked, and if you tick it, it comes as a new one.
+  `Stage 1. Handover` and `Stage 2. Handover` are two.
+- **A mistake is named by the sheet, the row and the column**, and while a ticked row has one, nothing is imported: a day that has passed or is no date, a
+  milestone that is in the file twice, a task with a milestone that is neither in the file nor on the board. In a file without a sheet of milestones such a name
+  goes into the record of the card.
+- In `POST …/import`, `fixes` is the id of a card or the place of an earlier card in the same list, from 0. `milestone` is the id of a milestone, its place in
+  `milestones` of the same request, from 0, or `null`; without it a card with `fixes` comes into the milestone of the card it repairs. When there are
+  `milestones`, `cards` may be empty.
 
 ## 8. The task record
 
@@ -425,6 +446,7 @@ Every write to the board, every refusal at a gate (403, 422) and every attempt o
 - A change of the timeline is `timeline_` and the name of the act: `timeline_add`, `timeline_shift`. There is no card in it; `milestone` says which one it was
   about, and `fields` are the names of what was sent. Titles, dates and reasons are not logged. A card that it puts into a milestone or takes out of one gets a line of
   its own right after it: `update`, the `card`, `fields: ["milestone"]` and the same `milestone`.
+- A file is one line, `import`; `fields` say what it has brought: `cards`, `milestones`. These cards and milestones get no lines of their own.
 - Not logged: requests that never reach a gate (400, 401, 404, other 409, a foreign `Host` or `Origin`) and refusals in a project
   that has no board yet.
 
@@ -652,7 +674,8 @@ the milestone that was moved, when this one went along with it. `by`, who moved 
 
 `POST /api/tenants/<project>/timeline`: `do` says what is done, the other fields belong to this act, `base_version` is as everywhere. **Only a human**: an agent
 gets 403 `human_only` whatever it has sent, and a line in the log. Only an old `base_version` is answered before that: 409 `stale_version`. In the answer `milestone` is the one it was about, or `null` for a pause and for the whole
-project. Everything that was sent is checked before anything changes: it is written whole or not at all.
+project. Everything that was sent is checked before anything changes: it is written whole or not at all. New milestones also come with a file, `POST …/import`, by the rules of
+`add` (section 7, Cards and Excel).
 
 | `do` | Fields | What it does | It refuses |
 |---|---|---|---|

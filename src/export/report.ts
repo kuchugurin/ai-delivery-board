@@ -17,8 +17,8 @@ export interface Column {
   readonly print?: true;
   /** In a workbook: long texts go into lines in a column of this width. */
   readonly wide?: number;
-  /** In a workbook: what a cell is chosen from. */
-  readonly choices?: readonly string[];
+  /** In a workbook: what a cell is chosen from. A column of another table is an offer only: anything else can be typed as well. */
+  readonly choices?: readonly string[] | { readonly table: string; readonly column: string };
 }
 export interface Table {
   readonly id: string;

@@ -14,8 +14,8 @@ import { ApiError, api } from '../api/client';
 import type { ActivityReport, BoardMeta, BoardPayload, EconomicsReport, GitView, Held, PullRef, PullsReport } from '../api/client';
 import { t } from '../i18n';
 import { ACCEPTED_STAGES, isReturn, milestoneOf } from '../domain/board';
-import type { Board, Card, CardFields, CardPatch, ImportedCard, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
-import type { TimelineChange } from '../domain/timeline';
+import type { Board, Card, CardFields, CardPatch, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
+import type { ImportedMilestone, PlannedCard, TimelineChange } from '../domain/timeline';
 import { EVERYTHING } from './abilities';
 import type { Abilities } from './abilities';
 import { tally } from './digest';
@@ -148,8 +148,8 @@ export interface KanbanContextValue {
 
   readonly reload: () => void;
   /** Only the title is needed; the server fills in the rest. */
-  /** Cards from a file, all of them or none. */
-  readonly importCards: (cards: readonly ImportedCard[]) => Promise<OperationResult>;
+  /** Cards from a file and the milestones they come into, all of it or nothing. */
+  readonly importPlan: (cards: readonly PlannedCard[], milestones: readonly ImportedMilestone[]) => Promise<OperationResult>;
   readonly createCard: (fields: CardPatch & Pick<CardFields, 'title'>) => Promise<OperationResult>;
   /** `reason` is needed when the patch sends the card back (isReturn). */
   readonly updateCard: (id: string, patch: CardPatch, reason?: string) => Promise<OperationResult>;
@@ -673,7 +673,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       openCardOf,
       projects,
       reload,
-      importCards: (cards) => write((v) => api.importCards(tenant, v, cards)),
+      importPlan: (cards, milestones) => write((v) => api.importPlan(tenant, v, cards, milestones)),
       createCard: async (fields) => {
         let made: Card | undefined;
         let milestone: string | undefined;

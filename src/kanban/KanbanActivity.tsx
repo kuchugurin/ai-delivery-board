@@ -10,7 +10,7 @@ import { localIso, placeTitle, stamp } from '../domain/board';
 import type { Place } from '../domain/board';
 import { hasTimeline } from '../domain/timeline';
 import { t, word } from '../i18n';
-import { chainOf, digest, refusalWords, refusalsIn, ruleHints, tally } from './digest';
+import { actionOf, chainOf, digest, refusalWords, refusalsIn, ruleHints, tally } from './digest';
 import type { DigestItem, DigestStep } from './digest';
 import { modelTitle } from './EconomicsBlock';
 import { formatDate } from './KanbanCard';
@@ -25,7 +25,8 @@ type ActivityView = 'cards' | 'refused' | 'log';
 // Russian uses nouns: a past tense would guess the gender of the reader, and a refused step was never done.
 const verbs = (): Record<string, string> => ({
   create: t('created', 'новая карточка'),
-  import: t('imported cards from a file', 'карточки из файла'),
+  import: t('imported a file', 'загрузка из файла'),
+  import_dates: t('imported a file with milestones', 'загрузка из файла, с точками'),
   update: t('edited', 'правка'),
   move: t('moved', 'перенос'),
   reorder: t('changed the order', 'смена порядка'),
@@ -246,7 +247,7 @@ const logColumns = (): CtbTableColumn[] => [
 
 function Log({ entries, titles, searched, intact }: { readonly entries: readonly ActivityEntry[]; readonly titles: ReadonlyMap<string, string>; readonly searched: boolean; readonly intact: boolean }) {
   const what = (e: ActivityEntry): string => {
-    const action = e.action === 'move' && e.from === e.to ? 'reorder' : e.action;
+    const action = actionOf(e);
     const route = e.from !== null && e.to !== null && e.from !== e.to ? `: ${place(e.from)} → ${place(e.to)}` : '';
     // Of a card these are the fields that have changed. Of a milestone they are only the names of what was sent, and say nothing to a person.
     const fields = e.card !== null && e.fields.length > 0 ? ` (${e.fields.join(', ')})` : '';

@@ -20,6 +20,11 @@ describe('cards named in a reason', () => {
     expect(ids('merged into t323 (phone), was t99; (t12)', b)).toEqual(['K-323', 'K-020', 'K-012']);
   });
 
+  it('also when they came from a sheet of Excel, whose name stands before the number', () => {
+    const b = board([card('K-012', 'Works, t12'), card('K-013', 'Works, t13'), card('K-014', 'Works, t14'), card('K-020', 'Works, t99'), card('K-021', 'Part12'), card('K-323')]);
+    expect(ids('merged into t323 (phone), was t99; (t12)', b)).toEqual(['K-323', 'K-020', 'K-012']);
+  });
+
   it('an old number of a card that came under another one is not mixed up with it', () => {
     expect(ids('t20', board(kept))).toEqual([]);
   });

@@ -3,9 +3,10 @@
 import { useRef } from 'react';
 import { CtbButton, CtbIcon, CtbMenu } from '../design-system';
 import { cardsTable, returnsTable } from '../cards-file/cards';
+import { milestonesTable } from '../cards-file/milestones';
 import { fileName } from '../export/report';
-import { count, t } from '../i18n';
-import { saveBook } from './ImportDialog';
+import { t } from '../i18n';
+import { inAll, saveBook } from './ImportDialog';
 import { useKanban } from './KanbanProvider';
 import { filterIsActive } from './view';
 
@@ -44,14 +45,16 @@ export function BringCards() {
 export function CardsFileMenu({ anchor, onClose }: { readonly anchor: Element | null; readonly onClose: () => void }) {
   const { board, tenant, visibleCards, filter, can, openDialog, openShelfView, showNotice } = useKanban();
   const some = filterIsActive(filter);
-  const words = (n: number) => count(n, ['card', 'cards'], ['карточка', 'карточки', 'карточек']);
+  // A plan can begin with its dates. With a filter: those of the cards it shows.
+  const all = board?.timeline?.milestones ?? [];
+  const milestones = all.filter((m) => !some || visibleCards.some((c) => c.milestone === m.id));
   const today = new Date();
   const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const act = async (id: string) => {
     try {
       if (id === 'take') {
         const back = returnsTable(visibleCards);
-        await saveBook(fileName('onmyok', tenant, t('cards', 'карточки'), day), [cardsTable(visibleCards), ...(back.rows.length > 0 ? [back] : [])]);
+        await saveBook(fileName('onmyok', tenant, t('cards', 'карточки'), day), [cardsTable(visibleCards, milestones.length > 0 ? all : []), ...(milestones.length > 0 ? [milestonesTable(milestones, all)] : []), ...(back.rows.length > 0 ? [back] : [])]);
       } else if (openDialog(null)) openShelfView('import');
     } catch (e) {
       showNotice((e as Error).message);
@@ -64,8 +67,8 @@ export function CardsFileMenu({ anchor, onClose }: { readonly anchor: Element | 
       items={[
         ...(can.write ? [{ id: 'bring', label: t('Import from Excel', 'Загрузить из Excel'), hint: t('You see what will become of every card first', 'Сначала покажем, что станет с каждой карточкой'), icon: 'upload' as const }] : []),
         {
-          id: 'take', label: t('Export to Excel', 'Выгрузить в Excel'), icon: 'download' as const, isDisabled: visibleCards.length === 0,
-          hint: some ? t(`${visibleCards.length} of ${board?.cards.length ?? 0}: what the filter shows`, `${visibleCards.length} из ${board?.cards.length ?? 0}: то, что показывает отбор`) : t(`The whole board: ${words(visibleCards.length)}`, `Вся доска: ${words(visibleCards.length)}`),
+          id: 'take', label: t('Export to Excel', 'Выгрузить в Excel'), icon: 'download' as const, isDisabled: visibleCards.length + milestones.length === 0,
+          hint: some ? t(`${visibleCards.length} of ${board?.cards.length ?? 0}: what the filter shows`, `${visibleCards.length} из ${board?.cards.length ?? 0}: то, что показывает отбор`) : t(`The whole board: ${inAll(visibleCards.length, milestones.length)}`, `Вся доска: ${inAll(visibleCards.length, milestones.length)}`),
         },
       ]}
       onAction={(id) => void act(id)}
