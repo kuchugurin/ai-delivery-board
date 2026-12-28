@@ -129,7 +129,7 @@ describe('a browser sees nothing before the sign-in', () => {
 describe('the activity log', () => {
   it('records everyone, with refusals, without card texts', async () => {
     const me = { 'X-Agent-Name': 'claude-code', 'X-Agent-Model': 'claude-opus-5-5', 'X-Agent-Session': 'abc\t<b>' };
-    await agent('POST', `${S}/cards`, { card: { title: 'Top secret', criteria: ['ok'] } }, me);
+    await agent('POST', `${S}/cards`, { card: { title: 'Top secret', criteria: [{ text: 'ok', result: 'a hidden result' }] } }, me);
     await agent('PATCH', `${S}/cards/K-001`, { patch: { state: 'hidden words', stage: 'verify' }, own_decisions: ['a hidden choice'] }, me);
     await agent('POST', `${S}/cards/K-001/move`, { stage: 'release' }, me);
     await human('PATCH', `${S}/cards/K-001`, { patch: { criteria: [{ text: 'ok', done: true }] } });
@@ -148,7 +148,7 @@ describe('the activity log', () => {
     expect(entries[0].agent).toEqual({ name: 'claude-code', model: 'claude-opus-5-5', session: 'abcb' });
     expect(entries[3].agent).toBeNull();
     const raw = readFileSync(join(root, 'shop', 'board', 'activity.jsonl'), 'utf8');
-    expect(raw).not.toMatch(/Top secret|hidden words|hidden choice/);
+    expect(raw).not.toMatch(/Top secret|hidden words|hidden choice|hidden result/);
   });
 
   it('shows where a line was edited, removed or torn, and goes on writing', async () => {

@@ -96,7 +96,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `title` | string 1-200 | title |
 | `track` | `trivial \| small \| full` | task size: how much process the card needs. On the page it is called Task size, and `full` is shown as Large; the field and the value keep their first names |
 | `data_class` | `public \| internal \| confidential \| personal` | data class |
-| `criteria` | `{text, done, failed?, result?, check_by?, checked_by?}[]`, up to 50 | acceptance criteria. `done`: checked, and it holds. `failed: true`: checked, and it does not; without either it has not been checked. `result`: what was got, one line up to 300 characters. `check_by`: `other_agent` or `human` (rule 13). `checked_by`: who gave the mark, set by the board; `null` is a human, an empty string an agent without a name |
+| `criteria` | `{text, done, failed?, result?, check_by?, checked_by?, before_return?}[]`, up to 50 | acceptance criteria. `done`: checked, and it holds. `failed: true`: checked, and it does not; without either it has not been checked. `result`: what was got, one line up to 300 characters. `check_by`: `other_agent` or `human` (rule 13). `checked_by`: who gave the mark, set by the board; `null` is a human, an empty string an agent without a name. `before_return: true`: the mark was given before the card was sent back, and nobody has looked since; set by the board (rule 12) |
 | `docs` | string | `docs/pdlc/<id>/` |
 | `ok_owner` | string up to 100 | who accepts the work |
 | `date` | `YYYY-MM-DD` | card date |
@@ -194,9 +194,18 @@ The board checks these on every write through the API. "A human" is someone sign
 12. **A card goes back with a reason.** A move from Verify, Release or Retro to a stage before Verify needs `reason`: one line, up
     to 200 characters, what has to be redone. It applies to agents and humans, to a move and to an edit. The reason stays in
     `history`; the Costs tab shows all of them together. Release to Verify is not such a move. Returns made earlier have none.
+
+    The marks given before the return stay with their results and get `before_return: true`. It goes away with the next answer: a new mark, or a
+    `result` sent once more, even the same one. A criterion sent with `before_return: true`, the way it was read, stays an old one. While the card
+    is in work, old marks are not counted as met.
 13. **A checked criterion says what came out.** An agent that sets `done` gives a new `result` with it, otherwise 422
     `result_required`; a human may leave it out. A criterion sent without `failed`, `result` or `check_by` keeps what it has, so
     a client that knows only `{text, done}` loses nothing; a changed mark drops the old result.
+
+    An agent that moves a card into Verify from a stage before it has said something about every criterion: what came out, or why it is
+    not checked, or what a person or another agent has to look at. After a return it checks again. Otherwise 422 `criteria_unanswered`, which
+    names the criteria. A yes given by a human, and one that only another agent or a human may renew, are not asked of it: they go along as old
+    ones. A human is not asked.
 
     `check_by` says who may set `done`. `other_agent`: an agent other than the author of the work, or a human. `human`: only a
     human. Anyone may say that a criterion fails. An agent can make the checker stricter but not less strict, and a mark given before
@@ -322,7 +331,7 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `criteria_unanswered`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_db`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 

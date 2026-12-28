@@ -128,8 +128,18 @@ const worked = (e: Trace) => e.actor === 'agent' && e.refused === null && (e.fro
 const namesOf = (traces: readonly Trace[]): (string | null | undefined)[] => traces.filter(worked).map((e) => e.agent?.name);
 
 /** Besides `criteria`, when a write has marked one as not holding, or has said it anew. These are the words of somebody who checks, and no repair. */
-export const failedBy = (was: Pick<Card, 'criteria'>, is: Pick<Card, 'criteria'>): readonly string[] =>
+const failedBy = (was: Pick<Card, 'criteria'>, is: Pick<Card, 'criteria'>): readonly string[] =>
   is.criteria.some((c) => c.failed === true && !was.criteria.some((x) => x.failed === true && x.text === c.text && x.result === c.result)) ? ['failed'] : [];
+
+/** Changed by the board itself along with a write, so naming them in the log says nothing about the writer. */
+const NOISE = new Set(['updated_at', 'history', 'stage', 'shelf', 'forecast', 'questions', 'former_criteria']);
+/** What the writer has changed on the card, by the names of the fields. */
+export function writtenIn(was: Card, is: Card): string[] {
+  // That a mark has become old is said by the board: whoever sent the card back has not written the criteria. That it is old no more is the word of the writer.
+  const criteria = is.criteria.map(({ before_return, ...c }, i) => (before_return && was.criteria[i]?.before_return ? { ...c, before_return } : c));
+  const now: Card = { ...is, criteria };
+  return [...Object.keys({ ...was, ...now }).filter((k) => !NOISE.has(k) && JSON.stringify(now[k as keyof Card]) !== JSON.stringify(was[k as keyof Card])), ...failedBy(was, is)];
+}
 
 /** Where a card belongs and whom it concerns. Whoever writes only these has put it in order and has not worked on it. */
 const FACTS = ['section', 'date', 'track', 'data_class', 'ok_owner', 'milestone', 'docs', 'fixes', 'estimate_tokens'];

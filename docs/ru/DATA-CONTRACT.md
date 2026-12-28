@@ -98,7 +98,7 @@ API. Документ - договор между доской и проекта
 | `title` | строка 1-200 | название |
 | `track` | `trivial \| small \| full` | размер задачи: сколько процесса ей нужно. На странице так и называется, а `full` показан как Large; у поля и значения остались прежние имена |
 | `data_class` | `public \| internal \| confidential \| personal` | класс данных |
-| `criteria` | `{text, done, failed?, result?, check_by?, checked_by?}[]`, до 50 | критерии приёмки. `done` - проверен и выполнен. `failed: true` - проверен и не выполнен; нет ни того, ни другого - не проверен. `result` - что получилось, одна строка до 300 знаков. `check_by` - `other_agent` или `human` (правило 13). `checked_by` - кто поставил отметку, пишет доска; `null` - человек, пустая строка - агент без имени |
+| `criteria` | `{text, done, failed?, result?, check_by?, checked_by?, before_return?}[]`, до 50 | критерии приёмки. `done` - проверен и выполнен. `failed: true` - проверен и не выполнен; нет ни того, ни другого - не проверен. `result` - что получилось, одна строка до 300 знаков. `check_by` - `other_agent` или `human` (правило 13). `checked_by` - кто поставил отметку, пишет доска; `null` - человек, пустая строка - агент без имени. `before_return: true` - отметка поставлена до возврата карточки, и с тех пор никто не смотрел; пишет доска (правило 12) |
 | `docs` | строка | `docs/pdlc/<id>/` |
 | `ok_owner` | строка до 100 | кто принимает работу |
 | `date` | `ГГГГ-ММ-ДД` | дата карточки |
@@ -198,9 +198,18 @@ API. Документ - договор между доской и проекта
 12. **Назад - с причиной.** Перенос из Verify, Release или Retro на стадию раньше Verify требует `reason`: одна строка до 200
     знаков, что переделать. Правило одно для агента и человека, для переноса и для правки. Причина остаётся в `history`, а
     вкладка "Экономика" показывает их все вместе. Release - Verify таким переносом не считается. У прежних возвратов причины нет.
+
+    Отметки, поставленные до возврата, остаются со своими результатами и получают `before_return: true`. Снимает его следующий ответ: новая
+    отметка или `result`, присланный ещё раз, пусть и тот же. Критерий, присланный с `before_return: true`, как его прочитали, остаётся старым.
+    Пока карточка в работе, старые отметки не считаются выполненными.
 13. **Отмеченный критерий говорит, что получилось.** Агент, который ставит `done`, передаёт с ним новый `result`, иначе 422
     `result_required`; человек может его не писать. Критерий, присланный без `failed`, `result` или `check_by`, сохраняет
     то, что было: клиент, который знает только `{text, done}`, ничего не сотрёт. Новая отметка убирает старый результат.
+
+    Агент, который переводит карточку в Verify из более ранней стадии, уже сказал что-то о каждом критерии: что получилось, почему не проверен
+    или на что смотреть человеку либо другому агенту. После возврата он проверяет заново. Иначе 422 `criteria_unanswered`, и в отказе названы
+    критерии. "Выполнено", которое поставил человек или может подтвердить только другой агент либо человек, с него не спрашивают: такие отметки
+    идут дальше как старые. Человека об этом не спрашивают.
 
     `check_by` говорит, кто может поставить `done`. `other_agent` - агент, который эту работу не делал, или человек. `human` -
     только человек. Сказать, что критерий не выполнен, может любой. Агент может сделать проверку строже, но не мягче; отметка,
@@ -327,7 +336,7 @@ API. Документ - договор между доской и проекта
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found` |
 | 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed` |
 | 415 | `content_type` |
-| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
+| 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `criteria_unanswered`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
 | 500 | `broken_log`, `broken_file`, `broken_db`, `broken_usage`, `no_economics_config`, `broken_economics_config`, `broken_project_list` |
 

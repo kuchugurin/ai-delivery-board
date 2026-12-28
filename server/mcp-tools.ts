@@ -22,6 +22,7 @@ import {
   findCard,
   haltRefusal,
   hasCriteria,
+  metCount,
   isAccepted,
   isWipStage,
   milestoneOf,
@@ -100,6 +101,11 @@ const failedOf = (card: Card): string[] => {
   const n = card.criteria.filter((c) => c.failed).length;
   return n === 0 ? [] : [`${n} failed`];
 };
+/** Marks that say nothing about the work as it is now. */
+const oldOf = (card: Card): string[] => {
+  const n = card.criteria.filter((c) => c.before_return).length;
+  return n === 0 ? [] : [`${n} checked before the return`];
+};
 
 function row(card: Card, { board, held, pulls }: Around = {}): Json {
   const h = held?.[card.id];
@@ -115,7 +121,7 @@ function row(card: Card, { board, held, pulls }: Around = {}): Json {
     stopped: dropped ? `its milestone is cancelled: ${cut(dropped.reason)}` : null,
     state: cut(card.state),
     next: cut(card.next),
-    criteria: hasCriteria(card) ? [`${card.criteria.filter((c) => c.done).length}/${card.criteria.length} done`, ...failedOf(card)].join(', ') : 'none',
+    criteria: hasCriteria(card) ? [`${metCount(card)}/${card.criteria.length} done`, ...failedOf(card), ...oldOf(card)].join(', ') : 'none',
     waits_for_human: openQuestions(card).length > 0 ? openQuestions(card).map((q) => cut(q.text)) : null,
     taken: h?.yours ? 'by you' : h ? `by ${h.by ?? 'an unnamed agent'}, last active ${minutes(h.last_write)} min ago` : null,
     pull_request: pull ? pullLine(pull) : null,
@@ -138,11 +144,11 @@ const HOW = [
   'Other agents may work in the same folder. Stage only your own files, by name; do not use `git add -A`, stash, reset or switch the branch under them. If start shows cards taken by others, work in a git worktree of your own: this board is reached by its address from any folder.',
   `Keep \`state\` (what is true now) and \`next\` (whose move it is and what to do) current with update_card. The human reads them at a glance: one short sentence each, up to ${SHORT_LINE} characters. Do not collect facts there: what a check showed stands at its criterion; commits, commands, addresses, decisions and quotes go into the record.`,
   'A choice that is the human\'s to make (scope, behaviour, wording, money): do not guess and do not hide it in `next`. Ask with ask_human: one decision, 2 to 4 options, and which one you would take. Do not ask what you can find out yourself. Do what does not depend on the answer, then stop and tell the human that a question waits on the card. If they answer in the chat, close it with close_question and their words.',
-  'Check a criterion only after you verified it, and say in `results` what you got: "40 of 40", not "done". If it does not hold, mark it with `fail`. If you could not check it, leave it open and say why in `results`: "not checked" is an honest answer.',
+  'Check a criterion only after you verified it, and say in `results` what you got: "40 of 40", not "done". If it does not hold, mark it with `fail`. If you could not check it, leave it open and say why in `results`: "not checked" is an honest answer. The card is handed over only when something is said about every criterion.',
   'If your own check is not enough for a criterion, mark it with needs_other_agent (tests, code) or needs_human (looks, meaning). Whoever did the work does not check it then. If the human asks you to check the work of another agent, do it while the card stands in verify and do not take the card: check or fail its criteria, and send it back with a reason if something has to be redone.',
   'When finished, write into the record how the human can check the work: a line `**How to check** · address`, then numbered steps, and under each step a line `→ what they will see`. Add a ```commit block with the commit message, move the card to verify with own_decisions, and stop. A large or sensitive card also takes a short report there: get_card names its parts in hand_over_with. Two or three sentences each, only what is true. Do not write files about the work: no design.md, no reports in docs/.',
   'own_decisions is what you decided without the human while you worked: something left out or added, a behaviour, a default, a limit, a library. Go back through the work for it. One line each: what you chose, and instead of what. The human reads it before accepting, so do not soften it, and do not pad it with what nobody would ask about. After a return, name what you decided since. If there was nothing, pass an empty list: the card then shows that you say so.',
-  'A card in work may have come back from verify: the reason stands at that move in its history. Deal with it first.',
+  'A card in work may have come back from verify: the reason stands at that move in its history. Deal with it first. Criteria marked `before_return` were checked before that: check them again on the work as it is now, and write what you got, even if it is the same. One that failed and is for somebody else to check: `uncheck` it and say what you changed.',
   'If the work goes through a pull request, put the card id into its title. If you cannot, pass its number to update_card in pull_requests. Failed checks are yours to fix: do not hand the card over with them. One of them is not: the check "OnMyOK", where it exists, turns green by itself when the human accepts the card, and a commit after that turns it red again.',
   'A refusal is an answer: tell the human the reason. Do not edit board/tasks.json and do not look for a way around.',
   'The journal lists moves and answers a human made. Take them into account, then call ack_journal with their ids.',
@@ -316,6 +322,8 @@ function criteriaOf(card: Pick<Card, 'id' | 'criteria'>, a: Args): Said[] | unde
   };
   const each = (key: (typeof CRITERIA_ARGS)[number], says: Partial<Said>) => ((a[key] as number[] | undefined) ?? []).forEach((n) => Object.assign(at(n), says));
   each('check', { done: true });
+  // A yes from before the return is not renewed without words: an empty result is asked for by the rules.
+  for (const n of (a.check as number[] | undefined) ?? []) if (card.criteria.some((c) => c.before_return && c.text === at(n).text)) at(n).result = '';
   each('uncheck', { done: false, failed: false });
   each('fail', { done: false, failed: true });
   each('needs_other_agent', { check_by: 'other_agent' });

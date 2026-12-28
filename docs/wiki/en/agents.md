@@ -154,6 +154,7 @@ second one is another. This guards against haste and mistakes, not against inten
 | `return_reason_required` | Say in `reason` what has to be redone |
 | `criteria_required` | Propose criteria and add them |
 | `result_required` | Say in `results` what came out of the check |
+| `criteria_unanswered` | Say in `results` what came out on the criteria named in the message, or why they are not checked. After a return check them again |
 | `other_agent_required` | Leave the criterion open: another agent or a human checks it |
 | `report_required` | Hand the card over with the parts named in the message: two or three sentences each |
 | `wip_limit` | Finish something first, or ask the human what to put off |

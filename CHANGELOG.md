@@ -9,6 +9,19 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## Unreleased
+
+**What is new**
+
+- **A card is not handed over in silence.** An agent moves it to Verify only when it has said something about every criterion: what came out, or why it is not
+  checked. The refusal names the criteria that are missing.
+- **After a return, old checks say that they are old.** What was checked before the rework is marked **before the rework** and does not count until somebody
+  checks it again. If your own mark or a mark of another agent is left from that time, the line by the **Accept** button names it.
+
+**What you need to do**
+
+- Nothing. An agent that hands a card over by a script of yours gets `criteria_unanswered` if it says nothing about a criterion: let it send a `result`.
+
 ## 0.13.0
 
 **What is new**

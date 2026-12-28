@@ -177,7 +177,9 @@ describe('the tools', () => {
     expect(card.criteria).toEqual([{ n: 1, text: 'An order goes through', done: true, result: 'Order 1001 went through', checked_by: expect.any(String) }, { n: 2, text: 'The email is not stored', done: false }]);
     expect(card.next_stage).toEqual({ stage: 'verify' });
     const silent = await tool('move_card', { card: 'K-001', stage: 'verify', claim });
-    expect(silent.refused).toMatch(/^own_decisions_required/);
+    expect(silent.refused).toMatch(/^criteria_unanswered: .* 2 "The email is not stored"\. .* also needs own_decisions\.$/);
+    await tool('update_card', { card: 'K-001', claim, rev: card.rev, needs_human: [2], results: [{ n: 2, got: 'Look into the table of orders the next day' }] });
+    expect((await tool('move_card', { card: 'K-001', stage: 'verify', claim })).refused).toMatch(/^own_decisions_required/);
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: ['The email is deleted at night, not at once'], claim });
     expect((await tool('get_card', { card: 'K-001' })).history.at(-1)).toMatchObject({ to: 'verify', own_decisions: ['The email is deleted at night, not at once'] });
     expect((await tool('get_card', { card: 'K-001' })).next_stage.refused).toMatch(/^human_only/);
@@ -186,25 +188,37 @@ describe('the tools', () => {
       ['move', 'agent', 'test-agent 1.0', null],
       ['update', 'agent', 'test-agent 1.0', 'claude-opus-5-6'],
       ['move', 'agent', 'test-agent 1.0', null],
+      ['update', 'agent', 'test-agent 1.0', null],
+      ['move', 'agent', 'test-agent 1.0', null],
       ['move', 'agent', 'test-agent 1.0', null],
     ]);
   });
 
   it('a card that came back tells the next agent why, and an agent that sends one back says why too', async () => {
     await tool('create_card', { title: 'x', criteria: ['a'] });
+    const check = async () => tool('update_card', { card: 'K-001', check: [1], results: [{ n: 1, got: '40 of 40' }], rev: (await tool('get_card', { card: 'K-001' })).rev });
+    await check();
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] });
     expect((await human('POST', '/cards/K-001/move', { stage: 'build', before_id: null })).data.error.code).toBe('return_reason_required');
     expect((await human('POST', '/cards/K-001/move', { stage: 'build', before_id: null, reason: 'No test' })).status).toBe(200);
     expect((await tool('get_card', { card: 'K-001' })).history.at(-1)).toMatchObject({ from: 'verify', to: 'build', reason: 'No test' });
     expect((await tool('start')).journal[0].text).toContain('"No test"');
-    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] });
+    // What was got before the return is not a check of the work as it is now.
+    const { criteria, rev } = await tool('get_card', { card: 'K-001' });
+    expect(criteria).toEqual([{ n: 1, text: 'a', done: true, result: '40 of 40', checked_by: 'test-agent 1.0', before_return: true }]);
+    expect((await tool('list_cards')).cards[0].criteria).toBe('0/1 done, 1 checked before the return');
+    expect((await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] })).refused).toMatch(/^criteria_unanswered: .* check again: 1 "a"/);
+    expect((await tool('update_card', { card: 'K-001', check: [1], rev })).refused).toMatch(/^result_required/);
+    const again = await check();
+    expect(again.updated.criteria).toBe('1/1 done');
+    await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim: again.claim });
     expect((await tool('move_card', { card: 'K-001', stage: 'build' })).refused).toMatch(/^return_reason_required/);
     expect((await tool('move_card', { card: 'K-001', stage: 'build', reason: 'The test is flaky' })).moved.stage).toBe('build');
     await human('PATCH', '/cards/K-001', { patch: { stage: 'verify' } });
     expect((await human('PATCH', '/cards/K-001', { patch: { stage: 'plan' } })).data.error.code).toBe('return_reason_required');
     expect((await human('PATCH', '/cards/K-001', { patch: { stage: 'plan' }, reason: 'Wrong plan' })).data.card.history.at(-1).reason).toBe('Wrong plan');
     // The log keeps the code of the refusal, not the words.
-    expect(log().filter((e) => e.refused).map((e) => e.refused)).toEqual(Array(3).fill('return_reason_required'));
+    expect(log().filter((e) => e.refused).map((e) => e.refused)).toEqual(['return_reason_required', 'criteria_unanswered', 'result_required', 'return_reason_required', 'return_reason_required']);
     expect(JSON.stringify(log())).not.toContain('No test');
   });
 
@@ -307,6 +321,7 @@ describe('the tools', () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
     expect((await tool('get_card', { card: 'K-001' })).hand_over_with).toEqual(['solution', 'review', 'risks', 'own_decisions']);
     const hand = (more: object) => tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim, ...more });
+    await tool('update_card', { card: 'K-001', check: [1], results: [{ n: 1, got: '40 of 40' }], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });
     expect((await hand({ solution: 'A nightly job' })).refused).toMatch(/^report_required: .* with review, risks,/);
     expect(log().at(-1)).toMatchObject({ card: 'K-001', refused: 'report_required' });
     expect((await hand(REPORT)).moved.stage).toBe('verify');

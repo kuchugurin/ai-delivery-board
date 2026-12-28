@@ -41,6 +41,20 @@ function Unmet({ card }: { readonly card: Card }) {
   );
 }
 
+/** Sent back once, handed over again, and nobody has looked at this since. It does not keep the work from being accepted: the person knows whether the rework touched it. */
+function Old({ card }: { readonly card: Card }) {
+  const [first, ...rest] = card.criteria.filter((c) => c.done && c.before_return);
+  if (first === undefined) return null;
+  return (
+    <p className={styles.decisionSaid} data-old="" data-kanban-old="" title={first.text}>
+      <span>
+        <strong>{t('Checked before the rework', 'Проверено до переделки')}:</strong> {first.text}
+      </span>
+      {rest.length > 0 ? <span className={styles.factNote}>{t(`and ${rest.length} more`, `и ещё ${rest.length}`)}</span> : null}
+    </p>
+  );
+}
+
 /** What came after the person had looked, and the way to look: at this very commit. */
 function Look({ words, at, onLook }: { readonly words: string; readonly at: readonly PullRef[]; readonly onLook?: () => void }) {
   return (
@@ -194,6 +208,7 @@ export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }
       <div className={styles.decisionRow}>
         <div className={styles.decisionWords}>
           {again ? null : <Unmet card={card} />}
+          {again ? null : <Old card={card} />}
           {news}
           {why.map((x) => (
             <p key={x} className={styles.decisionSaid}>

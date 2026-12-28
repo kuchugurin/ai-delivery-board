@@ -46,7 +46,9 @@ const agent = (method: string, path: string, body?: unknown, project = 'shop') =
 const human = (method: string, path: string, body?: unknown) => http(port, method, `/api/tenants/shop${path}`, body, asHuman(port, token));
 const kept = async (id = 'K-001') => (await agent('GET', `/cards/${id}/hand-overs`)).data.hand_overs;
 const found = async (q: string, project = 'shop') => (await agent('GET', `/hand-overs?q=${encodeURIComponent(q)}`, undefined, project)).data.cards;
-const make = (card: object = {}, project = 'shop') => agent('POST', '/cards', { card: { title: 'Guest checkout', criteria: ['An order goes through'], ...card } }, project);
+/** A card is handed over with a word on every criterion: here the honest one, that nobody has checked it. */
+const OPEN = { text: 'An order goes through', result: 'No test shop here' };
+const make = (card: object = {}, project = 'shop') => agent('POST', '/cards', { card: { title: 'Guest checkout', criteria: [OPEN], ...card } }, project);
 const handOver = (more: object = {}, project = 'shop', id = 'K-001') => agent('POST', `/cards/${id}/move`, { stage: 'verify', own_decisions: ['No sorting, it was not asked for'], ...more }, project);
 const tick = () => human('PATCH', '/cards/K-001', { patch: { criteria: [{ text: 'An order goes through', done: true }] } });
 
@@ -60,7 +62,7 @@ describe('hand-overs', () => {
     expect(await kept()).toEqual([
       {
         ...REPORT, card: 'K-001', at: expect.any(String), agent: 'Codex', model: 'gpt-6-astra', title: 'Guest checkout', track: 'full', data_class: 'personal',
-        own_decisions: ['No sorting, it was not asked for'], criteria: [{ text: 'An order goes through', done: false }], outcome: null, outcome_at: null, outcome_note: null,
+        own_decisions: ['No sorting, it was not asked for'], criteria: [{ ...OPEN, done: false, checked_by: 'Codex' }], outcome: null, outcome_at: null, outcome_note: null,
       },
     ]);
     await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'The email stays after delivery' });
@@ -126,7 +128,7 @@ describe('hand-overs', () => {
     expect(await authors()).toEqual(['claude-code 2.2.0', 'Cursor', '']);
     // The log is not here, as on a board that was brought from elsewhere: the last one that handed over is the one that is known.
     await back();
-    await as('Codex', 'POST', '/move', { stage: 'verify', own_decisions: [] });
+    await as('Codex', 'PATCH', '', { own_decisions: [], patch: { stage: 'verify', criteria: [{ text: 'An order goes through', done: true, result: '40 of 40' }] } });
     rmSync(join(root, 'projects', 'shop', 'board', 'activity.jsonl'));
     expect(await authors()).toEqual(['Codex']);
   });
@@ -136,7 +138,7 @@ describe('hand-overs', () => {
     const authors = async () => (await agent('GET', '/cards/K-001/hand-overs')).data.authors;
     /** Both criteria, the second as it stands: a mark that was not sent is not a new one. */
     const works = (result: string) => ({ patch: { criteria: [{ text: 'An order goes through', done: true, result }, { text: 'On a phone too' }] } });
-    await make({ criteria: ['An order goes through', 'On a phone too'] });
+    await make({ criteria: ['An order goes through', { text: 'On a phone too', result: 'No phone here' }] });
     await as('claude-code 2.1.0', 'POST', '/move', { stage: 'build' });
     await as('claude-code 2.1.0', 'PATCH', '', works('40 of 40'));
     await as('claude-ai', 'POST', '/move', { stage: 'verify', own_decisions: [] });
@@ -164,12 +166,17 @@ describe('hand-overs', () => {
     await as('Cursor', 'PATCH', '', { patch: { section: 'Orders' } });
     expect((await story()).since_return).toBeNull();
     await as('claude-code 2.1.0', 'POST', '/move', { stage: 'verify', own_decisions: [] });
+    await tick();
     await as('Codex', 'POST', '/move', { stage: 'build', reason: '38 of 40' });
+    // The board has said of the mark that it is old now. Nobody has written that.
+    expect((await agent('GET', '/board')).data.board.cards[0].criteria).toMatchObject([{ done: true, before_return: true }]);
     expect(await story()).toMatchObject({ authors: ['claude-code 2.1.0'], since_return: { heard: true, fields: [] } });
     await as('Codex', 'PATCH', '', { patch: { state: 'Two orders are lost' } });
     expect(await story()).toMatchObject({ authors: ['claude-code 2.1.0'], since_return: { heard: true, fields: ['state'] } });
     expect((await story()).since_return.at).toMatch(/^\d{4}-\d\d-\d\dT[\d:]+[+-]\d\d:\d\d$/);
     // It went on with the work by itself.
+    await as('Codex', 'PATCH', '', { patch: { criteria: [{ text: 'An order goes through', done: true, result: '40 of 40' }] } });
+    await as('Codex', 'PATCH', '', { patch: { state: 'Nothing is lost' } });
     await as('Codex', 'POST', '/move', { stage: 'verify', own_decisions: [] });
     expect((await story()).authors).toEqual(['claude-code 2.1.0', 'Codex']);
     await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'Not all orders' });
@@ -179,6 +186,21 @@ describe('hand-overs', () => {
     await human('PATCH', '/cards/K-001', { patch: { criteria: [{ text: 'An order goes through', done: false, check_by: 'other_agent' }] } });
     await human('POST', '/cards/K-001/move', { stage: 'verify' });
     expect((await as('Cursor', 'PATCH', '', { patch: { criteria: [{ text: 'An order goes through', done: true, result: '40 of 40', check_by: 'other_agent' }] } })).status).toBe(403);
+  });
+
+  it('the log names the criteria when a check is made again with the same result, and not when the card is sent back', async () => {
+    const same = { patch: { criteria: [{ text: 'An order goes through', done: true, result: '40 of 40' }] } };
+    await make();
+    await agent('PATCH', '/cards/K-001', same);
+    await handOver();
+    await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'Not all orders' });
+    await agent('PATCH', '/cards/K-001', same);
+    await handOver();
+    await human('PATCH', '/cards/K-001', { patch: { stage: 'build' }, reason: 'Once more' });
+    const lines = (await agent('GET', '/activity')).data.activity.entries as { action: string; to: string; fields: string[] }[];
+    expect(lines.reverse().map((e) => [e.action, e.to, e.fields])).toEqual([
+      ['create', 'inbox', []], ['update', 'inbox', ['criteria']], ['move', 'verify', []], ['move', 'build', []], ['update', 'build', ['criteria']], ['move', 'verify', []], ['update', 'build', []],
+    ]);
   });
 
   it('and of what the human has decided, the log and the journal say which of it no agent has heard', async () => {

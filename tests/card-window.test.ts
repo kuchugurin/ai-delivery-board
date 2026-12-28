@@ -117,6 +117,8 @@ describe('who did the work and who checked it', () => {
     expect(waitsForAnother(inVerify(ok(CLAUDE), ok(CODEX)), [CLAUDE])).toBe(false);
     expect(waitsForAnother(inVerify(ok(CLAUDE), ok(null)), [CLAUDE])).toBe(false);
     expect(waitsForAnother(inVerify({ ...ok(CODEX), check_by: 'other_agent' }), [CLAUDE])).toBe(false);
+    // Its word was about the work as it was before the return.
+    expect(waitsForAnother(inVerify({ ...ok(CODEX), check_by: 'other_agent', before_return: true }), [CLAUDE])).toBe(true);
     expect(waitsForAnother(inVerify(open()), [CLAUDE])).toBe(false);
     expect(waitsForAnother({ stage: 'build', criteria: [ok(CLAUDE)] }, [CLAUDE])).toBe(false);
     expect(both(() => checkWords('shop', 'K-005'))).toEqual([

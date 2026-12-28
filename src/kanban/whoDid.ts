@@ -34,7 +34,7 @@ export function onlyItself(card: Pick<Card, 'criteria'>, authors: readonly strin
 
 /** Handed over, and another agent is still to look at it: a criterion was left for one, or nobody but the agent that did the work has checked anything. */
 export const waitsForAnother = (card: Pick<Card, 'stage' | 'criteria'>, authors: readonly string[]): boolean =>
-  card.stage === 'verify' && (card.criteria.some((c) => c.check_by === 'other_agent' && !c.done) || onlyItself(card, authors));
+  card.stage === 'verify' && (card.criteria.some((c) => c.check_by === 'other_agent' && (!c.done || c.before_return === true)) || onlyItself(card, authors));
 
 /** "Done by Claude Code, checked by Codex". `null`: nothing is known, or nobody has done anything yet. */
 export function whoDid(card: Pick<Card, 'criteria'>, authors: readonly string[], alone: boolean): string | null {

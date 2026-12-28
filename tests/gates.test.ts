@@ -1,6 +1,6 @@
 // What an agent cannot do, and what a card must have on its way. These rules are the reason the board exists.
 import { describe, expect, it } from 'vitest';
-import { LIMITS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, moveCard, moveRefusal, ownDecisionsOf, reportAsked, restoreCard, setWip, shelveCard, updateCard, upgradeBoard, validateBoard } from '../src/domain/board';
+import { LIMITS, Refusal, acceptedOnWord, createCard, deleteCard, emptyBoard, metCount, moveCard, moveRefusal, ownDecisionsOf, reportAsked, restoreCard, setWip, shelveCard, updateCard, upgradeBoard, validateBoard } from '../src/domain/board';
 import type { Board, Card, Gate, NotAnother, Report, StageId } from '../src/domain/board';
 import { AGENT, HUMAN, REPORT } from './helpers';
 
@@ -104,6 +104,138 @@ describe('a hand-over says what the agent decided by itself', () => {
     expect(validateBoard(b)).toEqual([]);
     Object.assign(b.cards[0].history[0], { own_decisions: 'No export' });
     expect(validateBoard(b)).toHaveLength(1);
+  });
+});
+
+describe('a hand-over says what came out on every criterion', () => {
+  const agent = (name = 'Codex', notAnother: NotAnother | null = 'same'): Gate => ({ ...AGENT, name, notAnother: () => notAnother, own_decisions: [] });
+  const with_ = (criteria: Card['criteria'], stage: StageId = 'build') => card(stage, { criteria });
+  const hand = (b: Board, gate: Gate = agent()) => moveCard(b, 'K-001', 'verify', null, NOW, gate);
+  const refusal = (fn: () => unknown): string => {
+    try {
+      fn();
+    } catch (e) {
+      return e instanceof Refusal ? `${e.code}: ${e.message}` : String(e);
+    }
+    return 'allowed';
+  };
+  const works = { text: 'works', done: true, result: '40 of 40', checked_by: 'Codex' };
+
+  it.each<[string, Card['criteria'][number]]>([
+    ['open without a word', { text: 'prints', done: false }],
+    ['failed without a word', { text: 'prints', done: false, failed: true, checked_by: 'Codex' }],
+    ['left to a person without a word', { text: 'prints', done: false, check_by: 'human' }],
+    ['left to another agent without a word', { text: 'prints', done: false, check_by: 'other_agent' }],
+  ])('refused: %s', (_, silent) => {
+    const b = with_([works, silent]);
+    const was = structuredClone(b);
+    expect(refusal(() => hand(b))).toMatch(/^criteria_unanswered: .*Nothing is said about: 2 "prints"\./);
+    expect(code(() => updateCard(b, 'K-001', { stage: 'verify' }, NOW, agent()))).toBe('criteria_unanswered');
+    expect(b).toEqual(was);
+    // The words may come with the move itself.
+    const { text, check_by } = silent;
+    expect(updateCard(b, 'K-001', { stage: 'verify', criteria: [works, { text, check_by, done: false, result: 'No printer here' }] }, NOW, agent()).stage).toBe('verify');
+  });
+
+  it.each<[string, Card['criteria'][number]]>([
+    ['checked', works],
+    ['failed, and it says how', { text: 'works', done: false, failed: true, result: '38 of 40', checked_by: 'Codex' }],
+    ['not checked, and it says why', { text: 'works', done: false, result: 'No access to the test environment', checked_by: 'Codex' }],
+    ['for a person, and it says what to look at', { text: 'works', done: false, check_by: 'human', result: 'Is the page calm', checked_by: 'Codex' }],
+    ['checked by a person, who may be silent', { text: 'works', done: true, checked_by: null }],
+    ['checked before results were kept', { text: 'works', done: true }],
+  ])('goes on as before: %s', (_, criterion) => {
+    const b = with_([criterion]);
+    hand(b);
+    expect(b.cards[0].criteria).toEqual([criterion]);
+  });
+
+  it('a person is not asked, and other moves of an agent are not either', () => {
+    const silent = [{ text: 'prints', done: false }];
+    expect(hand(with_(silent), HUMAN).stage).toBe('verify');
+    expect(moveCard(with_(silent, 'plan'), 'K-001', 'build', null, NOW, agent()).stage).toBe('build');
+  });
+
+  it('names all that is missing at once, and a long criterion by its beginning', () => {
+    const b = card('build', { track: 'full', criteria: [{ text: 'x'.repeat(200), done: false }, works, { text: 'prints', done: false }] });
+    const said = refusal(() => hand(b, { ...agent(), own_decisions: undefined }));
+    expect(said).toContain(`1 "${'x'.repeat(59)}…", 3 "prints"`);
+    expect(said).toContain('also needs solution, review, own_decisions.');
+    expect(refusal(() => hand(with_([{ text: 'prints', done: false }])))).not.toContain('also needs');
+  });
+
+  describe('after a return', () => {
+    const back = (criteria: Card['criteria'], from: StageId = 'verify') => {
+      const b = with_(criteria, from);
+      moveCard(b, 'K-001', 'build', null, NOW, { ...HUMAN, reason: 'The total is wrong' });
+      expect(validateBoard(b)).toEqual([]);
+      return b;
+    };
+    const say = (b: Board, criterion: object, gate: Gate = agent()) => updateCard(b, 'K-001', { criteria: [{ text: 'works', ...criterion }] }, NOW, gate).criteria[0];
+
+    it.each(['verify', 'release', 'retro'] as const)('from %s: the marks stay with their words and say that they are old', (from) => {
+      const open = { text: 'prints', done: false, result: 'No printer here', checked_by: 'Codex' };
+      const failed = { text: 'opens', done: false, failed: true as const, result: '9 s', checked_by: 'Codex' };
+      const b = back([works, open, failed], from);
+      expect(b.cards[0].criteria).toEqual([{ ...works, before_return: true }, open, { ...failed, before_return: true }]);
+      expect(refusal(() => hand(b))).toMatch(/^criteria_unanswered: .*check again: 1 "works", 3 "opens"\./);
+    });
+
+    it('the same with a return that comes as an edit, and taking back an acceptance is not a return', () => {
+      const b = with_([works], 'verify');
+      expect(updateCard(b, 'K-001', { stage: 'plan' }, NOW, { ...HUMAN, reason: 'Wrong plan' }).criteria).toEqual([{ ...works, before_return: true }]);
+      expect(moveCard(with_([works], 'release'), 'K-001', 'verify', null, NOW, HUMAN).criteria).toEqual([works]);
+      expect(moveCard(with_([works], 'build'), 'K-001', 'plan', null, NOW, HUMAN).criteria).toEqual([works]);
+    });
+
+    it('the same result got again is a new one, and it has to be said', () => {
+      const b = back([works]);
+      expect(say(b, { done: true })).toEqual({ ...works, before_return: true });
+      expect(say(b, { done: true, result: '40 of 40', before_return: true })).toEqual({ ...works, before_return: true }); // the whole card sent the way it was read
+      expect(code(() => say(b, { done: true, result: '' }))).toBe('result_required');
+      expect(say(b, { done: true, result: '40 of 40' })).toEqual(works);
+      expect(hand(b).stage).toBe('verify');
+    });
+
+    it('what did not hold is answered too, also when a person or another agent checks it', () => {
+      for (const check_by of [undefined, 'human', 'other_agent'] as const) {
+        const b = back([{ text: 'works', done: false, failed: true, result: '38 of 40', checked_by: null, ...(check_by ? { check_by } : {}) }]);
+        expect(code(() => hand(b))).toBe('criteria_unanswered');
+        expect(say(b, { done: false, failed: false, result: 'Fixed: the sum of order 12' }).before_return).toBeUndefined();
+        expect(hand(b).stage).toBe('verify');
+      }
+    });
+
+    it('a yes that the agent may not renew is not asked of it, and goes along as an old one', () => {
+      for (const theirs of [{ text: 'works', done: true, checked_by: null }, { ...works, check_by: 'other_agent' as const, checked_by: 'Claude Code' }]) {
+        const b = back([theirs]);
+        expect(hand(b).criteria).toEqual([{ ...theirs, before_return: true }]);
+        expect(code(() => moveCard(structuredClone(b), 'K-001', 'release', null, NOW, HUMAN))).toBe('allowed');
+      }
+      const b = back([{ ...works, check_by: 'other_agent', checked_by: 'Claude Code' }]);
+      expect(code(() => say(b, { done: true, result: '40 of 40' }))).toBe('other_agent_required');
+      expect(say(b, { done: true, result: '40 of 40' }, agent('Claude Code', null))).toEqual({ ...works, check_by: 'other_agent', checked_by: 'Claude Code' });
+    });
+
+    it('a stricter checker does not make old words new', () => {
+      const b = back([works]);
+      expect(say(b, { done: true, check_by: 'human' })).toEqual({ ...works, done: false, check_by: 'human', before_return: true });
+      expect(code(() => hand(b))).toBe('criteria_unanswered');
+    });
+
+    it('an old mark counts for nothing while the card is in work', () => {
+      const b = back([works, { text: 'prints', done: true, checked_by: null }]);
+      expect(metCount(b.cards[0])).toBe(0);
+      updateCard(b, 'K-001', { criteria: [works, { text: 'prints', done: true }] }, NOW, agent());
+      expect(metCount(b.cards[0])).toBe(1);
+      expect(metCount(hand(b))).toBe(2);
+    });
+
+    it('nobody writes the mark but the board', () => {
+      expect(say(with_([{ text: 'works', done: false }]), { done: true, result: '40 of 40', before_return: true })).toEqual(works);
+      expect(createCard(emptyBoard(), { title: 'x', criteria: [{ text: 'works', done: true, before_return: true }] }, NOW, HUMAN).criteria[0].before_return).toBeUndefined();
+      expect(validateBoard(with_([{ ...works, before_return: false } as unknown as Card['criteria'][number]]))).toHaveLength(1);
+    });
   });
 });
 

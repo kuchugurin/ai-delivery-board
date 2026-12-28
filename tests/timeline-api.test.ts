@@ -226,6 +226,7 @@ describe('an agent', () => {
     expect((await tool('take_card', { card: 'K-002' })).refused).toMatch(/^work_stopped/);
     expect((await tool('move_card', { card: 'K-002', stage: 'build' })).refused).toMatch(/^work_stopped/);
     expect((await tool('get_card', { card: 'K-002' })).next_stage.refused).toMatch(/^work_stopped/);
+    await tool('update_card', { card: 'K-001', check: [1], results: [{ n: 1, got: 'It works' }], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });
     expect((await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim })).moved.stage).toBe('verify');
     expect(log().filter((e) => e.refused === 'work_stopped').map((e) => e.action)).toEqual(['take', 'move']);
   });

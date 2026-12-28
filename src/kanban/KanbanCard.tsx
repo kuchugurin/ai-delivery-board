@@ -5,7 +5,7 @@
 import { memo } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { CtbIcon } from '../design-system';
-import { ACCEPTED_STAGES, DATA_CLASSES, SENSITIVE_DATA_CLASSES, TRACKS, hasCriteria, openQuestions } from '../domain/board';
+import { ACCEPTED_STAGES, DATA_CLASSES, SENSITIVE_DATA_CLASSES, TRACKS, hasCriteria, metCount, openQuestions } from '../domain/board';
 import type { CommitState, Held, PullRef } from '../api/client';
 import { t } from '../i18n';
 import type { Card } from '../domain/board';
@@ -56,7 +56,7 @@ export interface KanbanCardProps {
 // Remembered: a card is drawn again when it changes, not on every step of a drag over a board of three hundred.
 export const KanbanCard = memo(function KanbanCard({ card, hasDocs, ghost = false, selected = false, commit, held, pull, markSlot, facts, rowSaysSection = false, onPointerDown, onOpen, onMenu, onLinks }: KanbanCardProps) {
   const committed = commit?.kind === 'done' && ACCEPTED_STAGES.includes(card.stage) ? commit : null;
-  const done = card.criteria.filter((c) => c.done).length;
+  const done = metCount(card);
   const total = card.criteria.length;
   const failed = card.criteria.filter((c) => c.failed).length;
   // Accepted work has nowhere to go, so there the lock would only frighten.

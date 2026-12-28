@@ -2,7 +2,7 @@
 // criterion" is the same one for the human and for the agent.
 import { useState } from 'react';
 import { CtbCheckbox, CtbIcon } from '../design-system';
-import { checkerTitle, hasCriteria } from '../domain/board';
+import { checkerTitle, hasCriteria, metCount } from '../domain/board';
 import type { Card, Criterion } from '../domain/board';
 import { t } from '../i18n';
 import { mayChange } from './abilities';
@@ -12,11 +12,12 @@ import { checkedApart, checkedBy } from './whoDid';
 import styles from './Kanban.module.css';
 
 /** What was got on a criterion; by whom, when the marks are of different hands; who is to check an open one, when that differs. Nothing to say means no line. */
-function Note({ criterion: c, who, checker }: { readonly criterion: Criterion; readonly who: string | null; readonly checker: boolean }) {
+function Note({ criterion: c, who, checker, old }: { readonly criterion: Criterion; readonly who: string | null; readonly checker: boolean; readonly old: boolean }) {
   const parts = [
     c.result ?? (c.failed ? t('does not hold', 'не выполнен') : null),
     who,
     checker && !c.done && !c.failed && c.check_by !== undefined ? t(`to be checked by: ${checkerTitle(c.check_by).toLowerCase()}`, `проверяет: ${checkerTitle(c.check_by).toLowerCase()}`) : null,
+    old && c.before_return ? t('before the rework', 'до переделки') : null,
   ].filter((x) => x !== null);
   return parts.length === 0 ? null : (
     <p className={styles.criterionNote} data-kanban-criterion-note="">
@@ -37,7 +38,10 @@ export function CriteriaBlock({ card, authors, former, onAnswer }: CriteriaBlock
   const { updateCard, saving, can } = useKanban();
   const [unfolded, setUnfolded] = useState(false);
   const mine = mayChange(can, card);
-  const done = card.criteria.filter((c) => c.done).length;
+  // Sent back, and nobody has looked since: the heading says it once for all of them, and otherwise each old mark says it for itself.
+  const allOld = card.criteria.some((c) => c.before_return) && card.criteria.every((c) => c.before_return || !(c.done || c.failed));
+  const done = allOld ? card.criteria.filter((c) => c.done).length : metCount(card);
+  const heading = former ? t('Checked before the new code', 'Проверено до нового кода') : allOld ? t('Checked before the rework', 'Проверено до переделки') : t('Acceptance criteria', 'Критерии приёмки');
   const apart = checkedApart(card);
   const checkers = card.criteria.some((x) => x.check_by !== card.criteria[0]?.check_by);
   const count = t(`${done} of ${card.criteria.length}`, `${done} из ${card.criteria.length}`);
@@ -55,9 +59,9 @@ export function CriteriaBlock({ card, authors, former, onAnswer }: CriteriaBlock
     );
   }
   return (
-    <section className={styles.criteriaBlock} aria-label={t('Acceptance criteria', 'Критерии приёмки')} data-complete={hasCriteria(card) && done === card.criteria.length ? '' : undefined} data-broken={card.criteria.some((c) => c.failed && !c.done) ? '' : undefined} data-kanban-criteria="">
+    <section className={styles.criteriaBlock} aria-label={t('Acceptance criteria', 'Критерии приёмки')} data-complete={hasCriteria(card) && !allOld && done === card.criteria.length ? '' : undefined} data-broken={card.criteria.some((c) => c.failed && !c.done) ? '' : undefined} data-kanban-criteria="">
       <h3 className={styles.criteriaHead}>
-        <span className={styles.recordHeadMain}>{former ? t('Checked before the new code', 'Проверено до нового кода') : t('Acceptance criteria', 'Критерии приёмки')}</span>
+        <span className={styles.recordHeadMain}>{heading}</span>
         {hasCriteria(card) ? <span className={styles.criteriaCount}>{count}</span> : null}
       </h3>
       {hasCriteria(card) ? (
@@ -77,7 +81,7 @@ export function CriteriaBlock({ card, authors, former, onAnswer }: CriteriaBlock
                   {c.text}
                 </span>
               </CtbCheckbox>
-              <Note criterion={c} who={apart ? checkedBy(c, authors, can.folder) : null} checker={checkers} />
+              <Note criterion={c} who={apart ? checkedBy(c, authors, can.folder) : null} checker={checkers} old={!allOld} />
             </div>
           ))}
         </div>

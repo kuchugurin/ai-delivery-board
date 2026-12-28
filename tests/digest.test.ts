@@ -144,7 +144,11 @@ describe('where a rule that said no can be changed', () => {
 
   it('says the place, or that the rule is always on', () => {
     expect(ruleHints('wip_limit', ['move'])[0]?.text).toBe('You can change it: the pencil in the header of Plan or Build.');
-    for (const code of ['release_from_verify', 'own_decisions_required']) expect(ruleHints(code, ['move'])[0]?.text).toMatch(/^Always on/);
+    for (const code of ['release_from_verify', 'own_decisions_required', 'criteria_unanswered']) expect(ruleHints(code, ['move'])[0]?.text).toMatch(/^Always on/);
+  });
+
+  it('a hand-over in silence is told in words', () => {
+    expect(refusalWords('criteria_unanswered', ['move'])).toBe('it was not said what came out on every criterion');
   });
 
   it('one code can stand for several rules: each is named once, by what was tried', () => {

@@ -145,6 +145,8 @@ export interface Criterion {
   check_by?: CheckerId;
   /** Who gave the mark and the result: the name of the agent, empty if it gave none; `null` is a human. Set by the board. */
   checked_by?: string | null;
+  /** The mark was given before the card was sent back, and nobody has looked since. Set by the board, gone with the next answer. */
+  before_return?: true;
 }
 
 /** A criterion of an accepted card as it was before a human changed or removed it. */
@@ -591,7 +593,8 @@ const isCriterion = (x: unknown): boolean =>
   (x.failed === undefined || (x.failed === true && !x.done)) &&
   (x.result === undefined || typeof x.result === 'string') &&
   (x.check_by === undefined || oneOf(CHECKERS, x.check_by)) &&
-  (x.checked_by === undefined || x.checked_by === null || typeof x.checked_by === 'string');
+  (x.checked_by === undefined || x.checked_by === null || typeof x.checked_by === 'string') &&
+  (x.before_return === undefined || x.before_return === true);
 
 const isQuestion = (x: unknown): boolean => {
   if (!isObj(x) || !isInt(x.id) || x.id < 1 || ![x.text, x.at, x.asked_by].every((v) => typeof v === 'string')) return false;
@@ -626,7 +629,7 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (!oneOf(TRACKS, c.track)) p.push(`${at}.track must be one of ${TRACKS.map((t) => t.id).join(', ')}`);
   if (!oneOf(DATA_CLASSES, c.data_class)) p.push(`${at}.data_class must be one of ${DATA_CLASSES.map((d) => d.id).join(', ')}`);
   if (!Array.isArray(c.criteria) || !c.criteria.every(isCriterion)) {
-    p.push(`${at}.criteria must be a list of {text, done} with optional failed: true, result, check_by and checked_by`);
+    p.push(`${at}.criteria must be a list of {text, done} with optional failed: true, result, check_by, checked_by and before_return: true`);
   }
   for (const key of ['ok_owner', 'docs', 'state', 'next', 'section', 'record', 'created_at', 'updated_at'] as const) {
     if (typeof c[key] !== 'string') p.push(`${at}.${key} must be a string`);
@@ -886,6 +889,7 @@ function cleanCriteria(raw: unknown): SentCriterion[] {
       failed: done ? false : c.failed === undefined ? undefined : c.failed === true,
       result: c.result === undefined ? undefined : c.result === null ? '' : line(c, 'result', LIMITS.result, t('Result', 'Результат')),
       check_by: c.check_by as CheckerId | null | undefined,
+      before_return: c.before_return === true,
     });
   }
   if (out.length > LIMITS.criteria) throw new Refusal('too_many_criteria', t(`No more than ${LIMITS.criteria} criteria per card.`, `Не больше ${LIMITS.criteria} критериев на карточку.`));
@@ -899,6 +903,8 @@ interface SentCriterion {
   readonly failed: boolean | undefined;
   readonly result: string | undefined;
   readonly check_by: CheckerId | null | undefined;
+  /** Sent back the way it was read: whoever repeats the whole card has not looked again. */
+  readonly before_return: boolean;
 }
 
 const strictness = (by: CheckerId | null | undefined) => CHECKERS.findIndex((c) => c.id === by);
@@ -957,7 +963,9 @@ function settleCriteria(was: readonly Criterion[], sent: readonly SentCriterion[
     const failed = c.failed ?? (old?.failed === true && !c.done);
     const marked = c.done !== (old?.done ?? false) || failed !== (old?.failed ?? false);
     const result = c.result ?? (marked ? '' : (old?.result ?? ''));
-    const said = marked || result !== (old?.result ?? '');
+    // After a return the same "40 of 40" is news: it was got from the work as it is now.
+    const again = old?.before_return === true && c.result !== undefined && !c.before_return;
+    const said = marked || again || result !== (old?.result ?? '');
     // Anyone may say that it does not hold or why it is not checked. That it holds, only whoever may check it.
     if (said && c.done && gate.actor !== 'human') {
       const refusal = checkRefusal(by, c.text, gate);
@@ -976,6 +984,7 @@ function settleCriteria(was: readonly Criterion[], sent: readonly SentCriterion[
       ...(result === '' ? {} : { result }),
       ...(by === undefined ? {} : { check_by: by }),
       ...(checkedBy === undefined || (!c.done && !failed && result === '') ? {} : { checked_by: checkedBy }),
+      ...(old?.before_return === true && !said ? { before_return: true as const } : {}),
     };
   });
 }
@@ -1021,6 +1030,16 @@ export const isReturn = (from: Place, to: Place): boolean =>
 /** The reason of a return; empty for any other move. */
 const returnReason = (from: StageId, to: StageId, gate: Gate): string => (isReturn(from, to) ? cleanReason(gate.reason, returnNeedsReason) : '');
 
+/** The marks given so far are of the work as it was: they stay with their words, and say so until somebody looks again. */
+const beforeReturn = (criteria: readonly Criterion[]): Criterion[] => criteria.map((c) => (c.done || c.failed ? { ...c, before_return: true } : c));
+
+/**
+ * How many criteria the work meets as it is now. A mark from before the return counts for nothing while the card is in work; when it is handed over
+ * again, whoever accepts it sees how old the mark is, and decides.
+ */
+export const metCount = (card: Pick<Card, 'criteria' | 'stage'>): number =>
+  card.criteria.filter((c) => c.done && !(c.before_return === true && stageIndex(card.stage) < stageIndex('verify'))).length;
+
 /** Handed over for a check: into Verify from a stage before it. */
 export const isHandOver = (from: Place, to: Place): boolean => to === 'verify' && STAGE_IDS.includes(from as StageId) && stageIndex(from as StageId) < stageIndex('verify');
 
@@ -1058,8 +1077,33 @@ export const reportAsked = (card: Pick<Card, 'track' | 'data_class'>): (keyof Re
   ...(isSensitive(card) ? (['risks'] as const) : []),
 ];
 
-/** What is asked of an agent, and only at a hand-over: the report, then what it decided by itself. */
-function handOver(card: Pick<Card, 'track' | 'data_class'>, from: StageId, to: StageId, gate: Gate): string[] | null {
+/**
+ * Nobody has said how this criterion stands in the work as it is now. A yes of a person, and one that only another agent or a person may renew, is not
+ * asked of whoever hands the card over: the card shows that it is from before the return.
+ */
+const unanswered = (c: Criterion): boolean =>
+  c.done ? c.before_return === true && c.check_by === undefined && c.checked_by !== null : c.before_return === true || (c.result ?? '') === '';
+
+/** Long enough to know a criterion by. */
+const NAMED = 60;
+/** `rest`: what else the hand-over lacks, so that the agent does not learn it from the next refusal. */
+function everyCriterionAnswered(card: Pick<Card, 'criteria'>, rest: readonly string[]): void {
+  const listed = (which: (c: Criterion) => boolean) =>
+    card.criteria.flatMap((c, i) => (unanswered(c) && which(c) ? [`${i + 1} "${c.text.length > NAMED ? `${c.text.slice(0, NAMED - 1)}…` : c.text}"`] : [])).join(', ');
+  const [silent, old] = [listed((c) => c.before_return !== true), listed((c) => c.before_return === true)];
+  if (silent === '' && old === '') return;
+  const also = rest.join(', ');
+  throw new Refusal(
+    'criteria_unanswered',
+    t(
+      `Before you hand the card over, say what came out on every criterion.${silent === '' ? '' : ` Nothing is said about: ${silent}.`}${old === '' ? '' : ` Checked before the card was sent back, so check again: ${old}.`} Write it in the result of the criterion. If you could not check it, leave it open and say why; if a person or another agent is to check it, say what to look at.${also === '' ? '' : ` The move to Verify also needs ${also}.`}`,
+      `Прежде чем сдать карточку, скажите, что вышло по каждому критерию.${silent === '' ? '' : ` Ничего не сказано: ${silent}.`}${old === '' ? '' : ` Проверены до возврата, проверьте ещё раз: ${old}.`} Напишите это в результате критерия. Не смогли проверить - оставьте открытым и скажите почему; проверять человеку или другому агенту - скажите, на что смотреть.${also === '' ? '' : ` Для переноса в Verify ещё нужно: ${also}.`}`,
+    ),
+  );
+}
+
+/** What is asked of an agent, and only at a hand-over: a word on every criterion, the report, then what it decided by itself. */
+function handOver(card: Pick<Card, 'track' | 'data_class' | 'criteria'>, from: StageId, to: StageId, gate: Gate): string[] | null {
   if (gate.actor === 'human' || !isHandOver(from, to)) return null;
   const said = Object.fromEntries(
     REPORT_PARTS.map((part) => {
@@ -1068,9 +1112,11 @@ function handOver(card: Pick<Card, 'track' | 'data_class'>, from: StageId, to: S
     }),
   ) as unknown as Report;
   const missing = reportAsked(card).filter((part) => said[part] === null);
+  // Everything that is missing at once: every refusal costs the agent another turn.
+  const lacks = [...missing, ...(gate.own_decisions === undefined || gate.own_decisions === null ? ['own_decisions'] : [])];
+  everyCriterionAnswered(card, lacks);
   if (missing.length > 0) {
-    // Everything that is missing at once: every refusal costs the agent another turn.
-    const names = [...missing, ...(gate.own_decisions === undefined || gate.own_decisions === null ? ['own_decisions'] : [])].join(', ');
+    const names = lacks.join(', ');
     throw new Refusal(
       'report_required',
       t(
@@ -1460,6 +1506,7 @@ export function updateCard(board: Board, id: string, patch: unknown, now: string
   Object.assign(card, fields, { updated_at: now });
   if (former.length > 0) card.former_criteria = [...(card.former_criteria ?? []), ...former];
   if (stage !== from) {
+    if (isReturn(from, stage)) card.criteria = beforeReturn(card.criteria);
     firstForecast(board, card, stage, gate);
     place(board, card, stage, null);
     card.history.push({ at: now, from, to: stage, ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}) });
@@ -1488,6 +1535,7 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
   firstForecast(board, card, to, gate);
   place(board, card, to, before as string | null);
   if (orderKey(board) === was) return card; // an empty move leaves neither history nor a journal line
+  if (isReturn(from, to)) card.criteria = beforeReturn(card.criteria);
   if (from !== to) card.history.push({ at: now, from, to, ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}) });
   card.updated_at = now;
   journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to, before: before as string | null, reason: why || null }, card);

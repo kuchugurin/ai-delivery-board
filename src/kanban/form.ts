@@ -45,8 +45,8 @@ const estimateText = (tokens: number | null | undefined) => (tokens ? String(tok
 
 export const emptyRow = (): Criterion => ({ text: '', done: false });
 
-/** A row as it is sent: every key is there, so that what was emptied in the form is emptied on the card. */
-const sentRow = (c: Criterion) => ({ text: c.text, done: c.done, failed: c.failed === true && !c.done, result: c.result ?? '', check_by: c.check_by ?? null });
+/** A row as it is sent: every key is there, so that what was emptied in the form is emptied on the card. Saving a title is not a new check of old marks. */
+const sentRow = (c: Criterion) => ({ text: c.text, done: c.done, failed: c.failed === true && !c.done, result: c.result ?? '', check_by: c.check_by ?? null, ...(c.before_return ? { before_return: true } : {}) });
 
 /** A new mark in the form. The words that came with the last mark go; the ones typed just now stay. */
 export function marked(row: Criterion, saved: Criterion | undefined, mark: 'done' | 'failed' | null): Criterion {
@@ -161,7 +161,8 @@ function criteriaNews(was: readonly Criterion[], is: readonly Criterion[]): stri
 }
 
 /** What a card says now and did not say in `was`, by the names of its fields. What the board writes by itself, such as the time of the last change, is no news. */
-export function newsOf(was: Card, is: Card): string[] {
+export function newsOf(before: Card, now: Card): string[] {
+  const [was, is] = [before, now].map((card) => ({ ...card, criteria: card.criteria.map(({ before_return: _old, ...c }) => c) })) as [Card, Card];
   const keys = changed(formOf(was), formOf(is));
   // Away and back again: the stage is the one it was, and yet the work was handed over once more.
   if (!keys.includes('stage') && is.history.length !== was.history.length) keys.push('stage');

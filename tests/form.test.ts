@@ -1,9 +1,9 @@
 // The card form next to an agent that writes to the same card.
 import { describe, expect, it } from 'vitest';
-import { createCard, emptyBoard, updateCard } from '../src/domain/board';
+import { createCard, emptyBoard, moveCard, updateCard } from '../src/domain/board';
 import { changeTimeline } from '../src/domain/timeline';
 import type { Card, CardPatch } from '../src/domain/board';
-import { cardOf, changed, follow, formOf, milestoneAlong, newForm, parseEstimate, parsePulls, patchOf } from '../src/kanban/form';
+import { cardOf, changed, follow, formOf, milestoneAlong, newForm, newsOf, parseEstimate, parsePulls, patchOf } from '../src/kanban/form';
 import type { FormState } from '../src/kanban/form';
 import { marked, parseFixes } from '../src/kanban/form';
 import { reuse, sameFields } from '../src/kanban/reuse';
@@ -18,6 +18,15 @@ function world() {
   const opened = structuredClone(card);
   const agent = (patch: CardPatch): Card => structuredClone(updateCard(board, card.id, patch, NOW, HUMAN));
   return { opened, agent };
+}
+
+/** A card with one mark, sent back. */
+function returned() {
+  const board = emptyBoard();
+  const { id } = createCard(board, { title: 'Cart', criteria: [{ text: 'it loads', done: true, result: '40 of 40' }] }, NOW);
+  moveCard(board, id, 'verify', null, NOW, HUMAN);
+  const card = structuredClone(moveCard(board, id, 'build', null, NOW, { ...HUMAN, reason: 'Not on a phone' }));
+  return { board, card };
 }
 
 describe('the form of a card that an agent changes meanwhile', () => {
@@ -58,6 +67,15 @@ describe('the form of a card that an agent changes meanwhile', () => {
     const next = follow({ ...was, state: 'ready' }, was, now);
     expect(next.clashes).toEqual([]);
     expect(patchOf(next.form, now)).toEqual({});
+  });
+
+  it('a title changed on a returned card is no new check of its criteria, and that the marks are old is no news of the agent', () => {
+    const { board, card } = returned();
+    const was = formOf(card);
+    const patch = patchOf({ ...was, title: 'Cart and total', criteria: [...was.criteria, { text: 'it prints', done: false }] }, was);
+    expect(updateCard(board, card.id, patch, NOW, HUMAN).criteria).toMatchObject([{ text: 'it loads', done: true, before_return: true }, { text: 'it prints', done: false }]);
+    const fresh = { ...card, criteria: card.criteria.map(({ before_return: _old, ...c }) => c) };
+    expect(newsOf(fresh, card)).toEqual([]);
   });
 
   it('empty rows are no change, and a row filled in is', () => {

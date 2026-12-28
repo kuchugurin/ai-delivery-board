@@ -32,6 +32,10 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+/** A card is handed over with a word on every criterion. */
+const say = async (claim?: string, more: object = {}) =>
+  tool('update_card', { card: 'K-001', results: [{ n: 1, got: 'Look at order 12' }], rev: (await tool('get_card', { card: 'K-001' })).rev, ...(claim ? { claim } : {}), ...more });
+
 const META = 'io.modelcontextprotocol/';
 /** A call of the connector. `who` is what the client calls itself: two talks of one agent have the same name. */
 async function tool(name: string, args: Record<string, unknown> = {}, who = 'claude-code', extra: Record<string, unknown> = {}) {
@@ -124,6 +128,7 @@ describe('an agent takes a card', () => {
 describe('the hold ends', () => {
   it('when the card is handed over, returned to the inbox or thrown away, whoever does it', async () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
+    await say(claim);
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim });
     expect(await held()).toEqual([]);
     // A reviewer may hold it in verify.
@@ -175,6 +180,7 @@ describe('the hold ends', () => {
   });
 
   it('when a human sends the card back from its reviewer, the author can go on', async () => {
+    await say();
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [] });
     await tool('take_card', { card: 'K-001' }, 'reviewer');
     await human('POST', '/cards/K-001/move', { stage: 'build', reason: 'A test is missing' });
@@ -256,7 +262,7 @@ describe('a criterion for another agent', () => {
   it('the author does not check it under any version of its name; another agent does, without taking the card', async () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' }, 'claude-code 2.1');
     const { rev } = await tool('get_card', { card: 'K-001' });
-    await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev, claim }, 'claude-code 2.1');
+    await tool('update_card', { card: 'K-001', needs_other_agent: [1], results: [{ n: 1, got: 'Look at order 12' }], rev, claim }, 'claude-code 2.1');
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim }, 'claude-code 2.1');
     for (const who of ['claude-code 2.1', 'claude-code 2.2', 'Claude Code']) expect((await check(who)).refused).toBe(`other_agent_required: ${FOR_ANOTHER}`);
     expect((await check('codex-mcp-client 0.9')).updated.id).toBe('K-001');
@@ -266,7 +272,7 @@ describe('a criterion for another agent', () => {
 
   it('Hermes is one agent, by the name of its program and by the name from its settings', async () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' }, 'hermes-agent 0.23.0');
-    await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev: (await tool('get_card', { card: 'K-001' })).rev, claim }, 'hermes-agent 0.23.0');
+    await tool('update_card', { card: 'K-001', needs_other_agent: [1], results: [{ n: 1, got: 'Look at order 12' }], rev: (await tool('get_card', { card: 'K-001' })).rev, claim }, 'hermes-agent 0.23.0');
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim }, 'hermes-agent 0.23.0');
     expect((await check('Hermes')).refused).toMatch(/^other_agent_required/);
     expect((await check('Claude Code')).updated.id).toBe('K-001');
@@ -274,13 +280,16 @@ describe('a criterion for another agent', () => {
 
   it('a check that fails sends the card back, and that does not make the checker an author', async () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
-    await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });
+    await tool('update_card', { card: 'K-001', needs_other_agent: [1], results: [{ n: 1, got: 'Look at order 12' }], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim });
     const { rev } = await tool('get_card', { card: 'K-001' });
     await tool('update_card', { card: 'K-001', fail: [1], results: [{ n: 1, got: '38 of 40' }], rev }, 'codex');
     expect((await tool('list_cards', { query: 'one' })).cards[0].criteria).toBe('0/1 done, 1 failed');
     await human('POST', '/cards/K-001/move', { stage: 'build', before_id: null, reason: 'Emails came for 38 payments of 40' });
     const again = await tool('take_card', { card: 'K-001' });
+    // Another agent says whether it holds now; the author says what it has done about it.
+    expect((await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim: again.claim })).refused).toMatch(/^criteria_unanswered/);
+    await say(again.claim, { uncheck: [1], results: [{ n: 1, got: 'Two emails were lost in the queue, fixed' }] });
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim: again.claim });
     expect((await check('claude-code')).refused).toMatch(/^other_agent_required/);
     expect((await check('codex')).updated.id).toBe('K-001');
@@ -294,7 +303,7 @@ describe('a criterion for another agent', () => {
 
   it('nor is one that does not say its name, and it is told how to say it', async () => {
     const { claim } = await tool('move_card', { card: 'K-001', stage: 'build' });
-    await tool('update_card', { card: 'K-001', needs_other_agent: [1], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });
+    await tool('update_card', { card: 'K-001', needs_other_agent: [1], results: [{ n: 1, got: 'Look at order 12' }], rev: (await tool('get_card', { card: 'K-001' })).rev, claim });
     await tool('move_card', { card: 'K-001', stage: 'verify', own_decisions: [], claim });
     const mark = { patch: { criteria: [{ text: 'a', done: true, result: '40 of 40' }] } };
     expect((await script('PATCH', '/cards/K-001', mark)).data.error).toMatchObject({ code: 'other_agent_required', message: `${FOR_ANOTHER} The board does not know who you are: give your name in the X-Agent-Name header.` });

@@ -1233,20 +1233,20 @@
   }
 
   /* A criterion may be as long as a paragraph. It stands in full above, and here only says which one it is. */
-  .decisionSaid[data-unmet] {
+  .decisionSaid:is([data-unmet], [data-old]) {
     display: flex;
     align-items: last baseline;
     gap: var(--space-100);
   }
 
-  .decisionSaid[data-unmet] > :first-child {
+  .decisionSaid:is([data-unmet], [data-old]) > :first-child {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
 
-  .decisionSaid[data-unmet] > .factNote {
+  .decisionSaid:is([data-unmet], [data-old]) > .factNote {
     flex: none;
   }
 

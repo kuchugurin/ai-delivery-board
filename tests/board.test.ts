@@ -134,7 +134,7 @@ describe('the WIP limit of Plan and Build', () => {
 
   it('the other stages have no limit', () => {
     const b = newBoard({ plan: 1, build: 1 });
-    for (let i = 0; i < 5; i++) add(b);
+    for (let i = 0; i < 5; i++) add(b, 'Task', [{ text: 'works', done: false, result: 'Nobody has tried it yet' }]);
     for (const c of [...b.cards]) moveCard(b, c.id, 'verify', null, NOW, { ...AGENT_GATE, own_decisions: [] });
     expect(ids(b, 'verify')).toHaveLength(5);
   });

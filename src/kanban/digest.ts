@@ -148,6 +148,7 @@ export function refusalWords(code: string, actions: readonly string[] = []): str
     git_changed: t('the files had been changed meanwhile', 'файлы тем временем изменили'),
     other_agent_required: t('another agent has to check this criterion', 'этот критерий проверяет другой агент'),
     result_required: t('it was not said what the check gave', 'не сказано, что дала проверка'),
+    criteria_unanswered: t('it was not said what came out on every criterion', 'не сказано, что вышло по каждому критерию'),
     own_decisions_required: t('it was not said what the agent decided by itself', 'не сказано, что агент решил сам'),
     reason_required: t('no reason was given', 'не названа причина'),
     answer_required: t('there was no answer in it', 'в ответе ничего не было'),
@@ -271,6 +272,13 @@ export function ruleHints(code: string, actions: readonly string[], dated = fals
     result_required: {
       term: t('Result of a check', 'Результат проверки'),
       text: t('Always on: an agent that checks a criterion says what it got.', 'Не отключается: агент, который отмечает критерий, пишет, что получил.'),
+    },
+    criteria_unanswered: {
+      term: t('Every criterion', 'Каждый критерий'),
+      text: t(
+        'Always on: an agent hands the card over when it has said what came out on every criterion, and after a return it checks them again.',
+        'Не отключается: агент сдаёт карточку, когда сказал, что вышло по каждому критерию, а после возврата проверяет их заново.',
+      ),
     },
     own_decisions_required: {
       term: t('What the agent decided', 'Что агент решил сам'),
