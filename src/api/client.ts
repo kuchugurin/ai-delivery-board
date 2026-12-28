@@ -2,6 +2,7 @@
 // for the screen and, when a write is refused, the fresh board from the file. Writes carry the session of the signed-in human.
 import type { Board, Card, CardPatch, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
 import type { RequirementTurn } from '../domain/requirements';
+import type { Checked, Together } from '../domain/together';
 import type { ImportedMilestone, PlannedCard, TimelineChange } from '../domain/timeline';
 import { lang, t } from '../i18n';
 import type { DeviceAnswer, NewDevice } from './device';
@@ -29,6 +30,8 @@ export interface BoardPayload {
   readonly git: GitView;
   /** Cards an agent is working on right now. */
   readonly claims: Readonly<Record<string, Held>>;
+  /** Of the cards that are ready to be accepted: who has checked them (domain/together.ts). A server says it in its list of what waits instead. */
+  readonly checked?: Readonly<Record<string, Checked>>;
   /** The card this write was about. */
   readonly card?: Card;
   /** What git did, for a commit or a push. */
@@ -145,6 +148,9 @@ export const api = {
     request<BoardPayload>('PATCH', cardPath(tenant, id), { base_version: version, patch, reason, seen }),
   moveCard: (tenant: string, version: number, id: string, stage: StageId, beforeId: string | null, reason?: string, seen?: SeenCode) =>
     request<BoardPayload>('POST', `${cardPath(tenant, id)}/move`, { base_version: version, stage, before_id: beforeId, reason, seen }),
+  /** Several cards with one press. What has changed since that version, or is not calm, stays: the answer names it. `seen`: the code of all of them. */
+  acceptTogether: (tenant: string, version: number, cards: readonly string[], seen: SeenCode) =>
+    request<BoardPayload & Together>('POST', `${tenantPath(tenant)}/accept`, { base_version: version, cards, seen }),
   /** The card is accepted already, and there is other code in its pull request since. Only where the board keeps track of commits (PullRef.sha). */
   acceptCode: (tenant: string, id: string, seen: SeenCode) => request<BoardPayload>('POST', `${cardPath(tenant, id)}/code`, { seen }),
   shelveCard: (tenant: string, version: number, id: string, shelf: ShelfId, reason: string | null) =>

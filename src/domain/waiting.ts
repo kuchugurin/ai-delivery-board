@@ -4,6 +4,7 @@
 import { ACCEPTED_STAGES, acceptedAt, brokenBy, criteriaDone, decisionsOf, isAccepted, isHandOver, isReturn, openQuestions } from './board.ts';
 import type { Board, Card, Milestone, Place, Question, StageId, StageMove } from './board.ts';
 import { inOrder, partsOf, standingOf } from './timeline.ts';
+import type { Alone } from './together.ts';
 
 /** In the order they are shown. An agent stands still while its question waits; then what takes one press, and what takes more than that. */
 export const WAITS_FOR = ['question', 'ready', 'check', 'unmet', 'code', 'milestone'] as const;
@@ -28,6 +29,8 @@ export interface WaitingLine {
   readonly met: readonly [met: number, all: number] | null;
   /** The number of the question on its card. */
   readonly question: number | null;
+  /** Only of work that is ready: why it is accepted by itself (together.ts); `null`: together with others like it. Left out: nobody has said. */
+  readonly alone?: Alone | null;
 }
 
 /** One line of the list and no other: a card may wait with its work and with two questions at once. */
@@ -113,13 +116,13 @@ export function handedBy(card: string, log: readonly Logged[]): string | null {
   return line?.actor === 'agent' ? (line.agent?.name ?? '') : null;
 }
 
-/** What waits on one board, as lines of the list, for the one person who works on it: every agent is theirs. */
-export function linesOf(project: string, board: Board, can: Decides, changed: (card: Card) => boolean, log: readonly Logged[]): WaitingLine[] {
+/** What waits on one board, as lines of the list, for the one person who works on it: every agent is theirs. `alone`: asked about work that is ready. */
+export function linesOf(project: string, board: Board, can: Decides, changed: (card: Card) => boolean, log: readonly Logged[], alone: (card: Card) => Alone | null | undefined = () => undefined): WaitingLine[] {
   const waits = whatWaits(board, can, changed);
   const nothing = { project, since: null, agent: null, yours: true, person: null, met: null, question: null };
   return inOrderOfWaiting([
     ...waits.questions.map(({ card, question: q }): WaitingLine => ({ ...nothing, waits: 'question', id: card.id, title: q.text, since: q.at, agent: q.asked_by, question: q.id })),
-    ...[...waits.ready, ...waits.unmet].map((c): WaitingLine => ({ ...nothing, waits: handedOver(c, brokenBy(board, c).length > 0), id: c.id, title: c.title, since: inStageSince(c), agent: handedBy(c.id, log), met: [c.criteria.filter((x) => x.done).length, c.criteria.length] })),
+    ...[...waits.ready, ...waits.unmet].map((c): WaitingLine => ({ ...nothing, waits: handedOver(c, brokenBy(board, c).length > 0), id: c.id, title: c.title, since: inStageSince(c), agent: handedBy(c.id, log), met: [c.criteria.filter((x) => x.done).length, c.criteria.length], ...(waits.ready.includes(c) ? { alone: alone(c) } : {}) })),
     ...waits.changed.map((c): WaitingLine => ({ ...nothing, waits: 'code', id: c.id, title: c.title })),
     ...waits.milestones.map((m): WaitingLine => ({ ...nothing, waits: 'milestone', id: m.id, title: m.title })),
   ]);

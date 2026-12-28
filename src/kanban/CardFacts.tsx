@@ -2,7 +2,7 @@
 // A row stands here only when there is something in it. What the work cost by agents and kinds of tokens unfolds under the table.
 import { useState } from 'react';
 import { CtbButton, CtbIcon, CtbSelect } from '../design-system';
-import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedAt, acceptedOnWord, decisionsOf, hasCriteria, milestoneOf } from '../domain/board';
+import { ACCEPTED_STAGES, SENSITIVE_DATA_CLASSES, STAGES, acceptedOnWord, decisionsOf, hasCriteria, milestoneOf } from '../domain/board';
 import type { Board, Card, StageId } from '../domain/board';
 import type { BoardMeta } from '../api/client';
 import { t } from '../i18n';
@@ -18,7 +18,7 @@ import { ago, holderName, pullTrouble, pullWords } from './pulls';
 import { Decisions, FormerCriteria } from './QuestionBlock';
 import { Inline, Points } from './RecordView';
 import { Pairs, Sheet, Wide } from './Sheet';
-import { deciderOf, isOutdated } from './story';
+import { acceptedBy, isOutdated } from './story';
 import type { Story } from './story';
 import { milestoneDay } from './view';
 import styles from './Kanban.module.css';
@@ -51,8 +51,7 @@ export function CardFacts({ card, board, meta, story, work, again, onAnswer }: C
   const requests = pulls?.cards[card.id] ?? [];
   const milestone = milestoneOf(board, card.milestone);
   const fixedBy = [...board.cards, ...board.archive].filter((c) => c.fixes === card.id).map((c) => c.id);
-  const when = accepted ? acceptedAt(card) : null;
-  const decider = when === null ? null : deciderOf(story?.list ?? [], when);
+  const by = acceptedBy(card, story, (at) => formatDate(at.slice(0, 10)), can.folder);
 
   const data = economics?.cards.find((c) => c.id === card.id) ?? null;
   const counted = (economics?.ledger_updated_at ?? '') !== '';
@@ -137,8 +136,8 @@ export function CardFacts({ card, board, meta, story, work, again, onAnswer }: C
             { name: t('Date', 'Дата'), value: formatDate(card.date) },
             again
               ? null
-              : when !== null && decider !== null
-              ? { name: t('Accepted by', 'Кто принял'), value: `${decider} · ${formatDate(when.slice(0, 10))}` }
+              : by !== null
+              ? { name: t('Accepted by', 'Кто принял'), value: by }
               : { name: t('Who accepts', 'Кто принимает'), value: card.ok_owner || none },
             hasCriteria(card) && mine && !accepted ? { name: t('Who checks', 'Кто проверяет'), value: <span className={styles.stagePick}><CheckerPick card={card} onAnswer={onAnswer} /></span> } : null,
             (meta?.pdlc_dirs.includes(card.id) ?? false) ? { name: t('Documents', 'Документы'), value: card.docs } : null,

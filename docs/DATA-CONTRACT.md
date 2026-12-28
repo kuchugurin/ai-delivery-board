@@ -118,7 +118,7 @@ Fields are only added. Unknown fields are kept. The meaning of a field changes o
 | `requirements` | `RequirementAnswer[]`, optional | what was said in this work of the pinned requirements of its section (rule 17, section 14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, optional | what the work was expected to take when the card entered Build for the first time. The board writes it once; nobody sends it (section 12) |
 | `created_at`, `updated_at` | local ISO time | |
-| `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by an agent that moved the card to Release, which it could do until 0.10.0; `reason` is why the card was sent back (rule 12); `own_decisions` is what the agent decided without the human (rule 15) |
+| `history` | `{at, from, to, word?, reason?, own_decisions?, together?}[]` | moves between stages, archive and trash; `word` is what the human said, quoted by an agent that moved the card to Release, which it could do until 0.10.0; `reason` is why the card was sent back (rule 12); `own_decisions` is what the agent decided without the human (rule 15); `together` is how many cards were accepted with this one press, itself included, and is there only from 2 on (rule 18) |
 
 `ShelvedCard` is the same card plus `shelf: {at, from, reason}`: `from` is the stage it returns to, `reason` is required in
 the trash and `null` in the archive.
@@ -247,6 +247,13 @@ The board checks these on every write through the API. "A human" is someone sign
     Work that breaks a requirement does not enter Release: 422 `requirement_broken`. The way on is to send it back, or for a human to change the
     requirement or drop it, with a reason. What is not checked does not stop the acceptance, but stays visible. Once work has begun, an agent does not take
     its card out of a section that has requirements: 403 `human_only`.
+18. **Calm work is accepted with one press.** Only by **a human**, up to 50 cards of one project. A card is calm when it could be accepted as it stands, and none
+    of this is true: an agent has a question on it, it is large, its data are sensitive, it answers for an earlier requirement that was not checked, a mark
+    is from before a return, the agents who did the work have checked it themselves, or nobody can say who checked it. A human or another agent counts the same,
+    and the answers about earlier requirements are asked too. Every other card waits for a press of its own, and the page says why in one word.
+
+    The page adds what only it knows about the code: earlier checks were changed, the checks on GitHub have failed or still run, a reviewer asks for changes, or
+    the board has not seen the code. The API of a folder does not repeat this part.
 
     Without a `test` there is only the word of whoever checked, and the board shows which of the two it is. It does not run tests itself.
 
@@ -296,11 +303,12 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 | `PATCH /api/tenants/<project>` | `{listed: true \| false}` | show the project in the picker or hide it; access does not change |
 | `GET /api/tenants/<project>/first-steps` | | `{first_steps: {begun, made, told, mine, claude_md, git, caller}}`: what the page of an empty board needs. `made`: how many cards have ever been made on it; `told`: in whose settings in this project the address of this board stands (`claude`, `codex`, `cursor`, `opencode`); `mine`: these settings are kept out of git, for one person; `claude_md`, `git`: whether the folder has a `CLAUDE.md` and is in a repository; `caller`: the agent that called the connector of this project last, `{name, at, asked}`, `asked` once it has used a tool, `null` after an hour of silence. Kept in memory, not in a file |
 | `GET /api/dates` | | what lies ahead in all the projects of the list: `{today, dates: [{project, dates: [{id, title, due, standing, open, forecast}], waits, lead}], unread: [{name, why}]}`. Only milestones that go on, the nearest first; a project without them is not here. `open`: how many of its cards are not accepted; `forecast`: `{likely, safe, why, late}`; `waits`: how much waits for the human there. No text of a card |
-| `GET /api/tenants/<project>/board` | | `{board, meta, git, claims}`; `claims` are the held cards: `{by, since, last_write, reason}` |
+| `GET /api/tenants/<project>/board` | | `{board, meta, git, claims, checked}`; `claims` are the held cards: `{by, since, last_write, reason}`; `checked` says of every card in Verify that could be accepted who checked it: `other`, `itself` (the agents who did the work) or `nobody` (it is not known) |
 | `POST /api/tenants/<project>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
 | `POST /api/tenants/<project>/import` | `{cards: [{title, …, stage?, fixes?, milestone?}], milestones?: [{title, due, pinned?}]}` | 201 `{board, meta, git, claims}`; human only, up to 300 cards, all of it or nothing (see Cards and Excel) |
 | `PATCH /api/tenants/<project>/cards/<id>` | `{patch: {…fields, stage?}, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
 | `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
+| `POST /api/tenants/<project>/accept` | `{cards: ["K-001", …]}` | `{…, accepted: [ids], stayed: [{id, why, words}]}`; human only (rule 18). What does not fit stays, and the others are accepted. `why` is `gone`, a reason of rule 18 (`question`, `large`, `sensitive`, `earlier`, `before`, `itself`, `nobody`) or the code of the rule that refused the card; `words` are for a person |
 | `POST …/cards/<id>/shelve` | `{shelf: "archive" \| "trash", reason?}` | `{…, card}` |
 | `POST …/cards/<id>/restore` | `{}` | `{…, card}` |
 | `POST …/cards/<id>/questions` | `{question, options, advice?}` | 201 `{…, card}`; agents only (rule 14) |
@@ -337,11 +345,11 @@ The list of such fields is `untrusted_text` in `GET /api/config`.
 
 | Status | `code` |
 |---|---|
-| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_list`, `invalid_subscription`, `invalid_day` |
+| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_list`, `invalid_subscription`, `invalid_day`, `invalid_cards` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
 | 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `other_agent_required` |
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found`, `requirement_not_found` |
-| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed`, `requirement_changed` |
+| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed`, `requirement_changed`, `nothing_accepted` |
 | 415 | `content_type` |
 | 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `criteria_unanswered`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `requirements_unanswered`, `requirement_broken`, `no_such_requirement`, `text_required`, `nothing_to_change`, `same_requirement`, `too_many_requirements`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
@@ -483,6 +491,7 @@ Every write to the board, every refusal at a gate (403, 422) and every attempt o
   about, and `fields` are the names of what was sent. Titles, dates and reasons are not logged. A card that it puts into a milestone or takes out of one gets a line of
   its own right after it: `update`, the `card`, `fields: ["milestone"]` and the same `milestone`.
 - `requirement_change` and `requirement_drop` name the pinned requirement in `requirement`; there is no card in them.
+- Cards accepted with one press are a line each, `move`, one after another. A press that was refused as a whole is one line without a card.
 - A file is one line, `import`; `fields` say what it has brought: `cards`, `milestones`. These cards and milestones get no lines of their own.
 - Not logged: requests that never reach a gate (400, 401, 404, other 409, a foreign `Host` or `Origin`) and refusals in a project
   that has no board yet.

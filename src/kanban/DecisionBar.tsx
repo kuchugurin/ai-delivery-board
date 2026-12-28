@@ -134,6 +134,8 @@ interface DecisionBarProps {
   readonly card: Card;
   readonly board: Board;
   readonly story: Story | null;
+  /** Why this card is accepted by itself and not with the others, in a sentence, where the lines here do not say it (queue/lines.ts). */
+  readonly alone?: string | null;
   /** What the board has refused, of anything that was done in this window. */
   readonly refused: string | null;
   readonly onAnswer: (result: OperationResult) => void;
@@ -210,7 +212,7 @@ function Reason({ card, board, onSent, onGiveUp }: { readonly card: Card; readon
   );
 }
 
-export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }: DecisionBarProps) {
+export function DecisionBar({ card, board, story, alone = null, refused, onAnswer, onDecided }: DecisionBarProps) {
   const { tenant, moveCard, acceptCode, saving, can, git, pulls, codeNews, lookAtNews, returning, turning } = useKanban();
   /** The person has thought better of sending it back: the keyboard goes on from that button, which is drawn anew. */
   const [gaveUp, setGaveUp] = useState(false);
@@ -282,6 +284,11 @@ export function DecisionBar({ card, board, story, refused, onAnswer, onDecided }
     <section className={styles.decision} {...press} aria-label={t('Your decision', 'Ваше решение')} data-kanban-decision={again ? 'code' : ''} data-ready={ready ? '' : undefined}>
       <div className={styles.decisionRow}>
         <div className={styles.decisionWords}>
+          {again || alone === null ? null : (
+            <p className={styles.decisionSaid} data-kanban-alone="">
+              <strong>{alone}</strong>
+            </p>
+          )}
           {again ? null : <Unmet card={card} />}
           {again ? null : <Old card={card} />}
           {again ? null : <Before board={board} card={card} />}

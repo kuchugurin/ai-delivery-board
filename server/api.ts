@@ -48,10 +48,11 @@ import type { Actor, Board, Card } from '../src/domain/board.ts';
 import { datesOf } from '../src/domain/dates.ts';
 import { turnRequirement } from '../src/domain/requirements.ts';
 import { changeTimeline, importPlan } from '../src/domain/timeline.ts';
+import { acceptTogether } from '../src/domain/together.ts';
 import { whatWaits } from '../src/domain/waiting.ts';
 import { langOfHeader, setLangResolver, t } from '../src/i18n/index.ts';
 import type { Lang } from '../src/i18n/index.ts';
-import { agentOf, assertLogWritable, authorsOf, identity, importFacts, readActivity, sinceReturnOf, timelineFacts, requirementFacts, tracesOf } from './activity.ts';
+import { agentOf, assertLogWritable, authorsOf, checkedIn, identity, importFacts, readActivity, sinceReturnOf, timelineFacts, requirementFacts, tracesOf } from './activity.ts';
 import type { AgentIdentity } from './activity.ts';
 import { Claims } from './claims.ts';
 import { askGitHub } from './exposure.ts';
@@ -161,7 +162,7 @@ export function apiConfig() {
 /** The board with what git knows about it: every answer carries both, or the dialog would show yesterday's commit. */
 async function payload(store: Store, options: Services, tenant: string, board: Board): Promise<Json> {
   const dir = store.projectDir(tenant);
-  return { board, meta: store.meta(tenant), git: gitView(board, await readGit(dir)), claims: options.claims.held(dir) };
+  return { board, meta: store.meta(tenant), git: gitView(board, await readGit(dir)), claims: options.claims.held(dir), checked: checkedIn(dir, board) };
 }
 
 function tenantsPayload(store: Store, options: ApiOptions): Json {
@@ -355,6 +356,17 @@ const ROUTES: ReadonlyArray<readonly [string, RegExp, Action]> = [
       const b = await ctx.body();
       const id = ctx.args[1] ?? '';
       return cardReply(ctx, 200, write(by(ctx), { action: 'withdraw', card: id, base: version(b, ctx.query) }, (w, gate) => withdrawQuestion(w, id, Number(ctx.args[2]), b.reason, now(), gate)));
+    },
+  ],
+  // Whether the checks were changed is known to the page, which sees the pull requests and the files ready to commit. Everything else is asked here once more.
+  [
+    'POST',
+    new RegExp(`^${T}/accept$`),
+    async (ctx) => {
+      const b = await ctx.body();
+      const cards = Array.isArray(b.cards) ? b.cards : [];
+      const { board, result } = write(by(ctx), { action: 'move', cards, base: version(b, ctx.query) }, (w, gate) => acceptTogether(w, b.cards, now(), gate));
+      return [200, { ...(await payload(ctx.store, ctx.options, ctx.args[0] ?? '', board)), ...result }];
     },
   ],
   ['GET', new RegExp(`^${T}/hand-overs$`), async ({ store, args: [t], query }) => (store.projectDir(t), [200, { cards: store.handOvers.find(t, query.get('q') ?? '') }])],

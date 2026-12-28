@@ -17,9 +17,11 @@ import { ACCEPTED_STAGES, isReturn, milestoneOf } from '../domain/board';
 import type { Board, Card, CardFields, CardPatch, Milestone, ShelfId, StageId, WipStage } from '../domain/board';
 import type { RequirementAct, RequirementTurn } from '../domain/requirements';
 import type { ImportedMilestone, PlannedCard, TimelineChange } from '../domain/timeline';
+import type { Checked, Stayed, Together } from '../domain/together';
 import { EVERYTHING } from './abilities';
 import type { Abilities } from './abilities';
 import { tally } from './digest';
+import { newsOf } from './form';
 import { lookedAt, newsIn, pullTrouble, seenCode } from './pulls';
 import type { Looked } from './pulls';
 import { reuse, sameFields } from './reuse';
@@ -69,6 +71,8 @@ function store(key: string, value: string): void {
 /** A dialog over the board: archive, trash or push. */
 export type KanbanShelfView = ShelfId | 'push' | 'import' | null;
 
+/** `accepted` and `stayed` by the numbers of the cards; nothing in either when the board did not answer. */
+export interface TogetherResult extends OperationResult, Together {}
 export interface OperationResult {
   readonly ok: boolean;
   /** A sentence for the person; `null` means it worked. */
@@ -115,6 +119,8 @@ export interface KanbanContextValue {
   readonly git: GitView | null;
   /** Cards an agent is working on right now. */
   readonly claims: Readonly<Record<string, Held>>;
+  /** Who has checked the work that is ready (BoardPayload in api/client.ts). */
+  readonly checked: Readonly<Record<string, Checked>> | undefined;
   /** Pull requests of the cards. `null` until GitHub has answered. */
   readonly pulls: PullsReport | null;
   readonly saving: boolean;
@@ -188,6 +194,12 @@ export interface KanbanContextValue {
   readonly answerQuestion: (id: string, question: number, answer: string) => Promise<OperationResult>;
   /** A card is read on the page of what waits, without its window. What it says from now on is what the person decides by. */
   readonly readCard: (id: string | null) => void;
+  /** The same for the cards of a group, while the list of it or one of its cards is before the person. Give the same list while it is the same group. */
+  readonly readTogether: (ids: readonly string[]) => void;
+  /** What has changed on a card that is read, since the person has it before them; `null`: nothing. */
+  readonly changedSince: (id: string) => string | null;
+  /** Accept these cards with one press. What has changed since they were read stays, and the others are accepted. */
+  readonly acceptTogether: (ids: readonly string[]) => Promise<TogetherResult>;
   /** The page "Waiting for you" lies over the board. */
   readonly queueOpen: boolean;
   readonly showQueue: (on: boolean) => void;
@@ -544,8 +556,9 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   // What the person accepts is what was on the screen when they opened the card. The list of pull requests is read again and again meanwhile. Two cards may be
   // open: the one that is read on the page of what waits, and another one over it, opened by its number.
   const [reading, readCard] = useState<string | null>(null);
+  const [group, readTogether] = useState<readonly string[]>([]);
   const inWindow = dialog !== null && dialog.kind === 'edit' ? dialog.id : null;
-  const opened = useMemo(() => [...new Set([reading, inWindow])].filter((id) => id !== null), [inWindow, reading]);
+  const opened = useMemo(() => [...new Set([...group, reading, inWindow])].filter((id) => id !== null), [group, inWindow, reading]);
   const [looked, setLooked] = useState<Looked>({});
   const lookedNow = lookedAt(looked, opened, pulls);
   if (lookedNow !== looked) setLooked(lookedNow);
@@ -598,6 +611,48 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       return r.ok ? r : (tell(seen, latest.current) ?? r);
     },
     [folder, tell, write],
+  );
+
+  /** By the board the page shows, or by a newer one that has just come. */
+  const changedIn = useCallback(
+    (id: string, now: Board | null): string | null => {
+      const card = now?.cards.find((c) => c.id === id);
+      const [seen, code] = [known.seen(card), codeNews(id)];
+      const names = [...(card === undefined || seen === undefined ? [] : newsOf(seen, card)), ...(code.length > 0 ? [t('the code', 'код')] : [])];
+      return names.length === 0 ? null : names.join(', ');
+    },
+    [codeNews, known],
+  );
+  const changedSince = useCallback((id: string) => changedIn(id, board), [board, changedIn]);
+  const acceptTogether = useCallback(
+    async (ids: readonly string[]): Promise<TogetherResult> => {
+      const stayed = new Map<string, Stayed>();
+      /** Asked anew before every try: an agent may write while the answer is on its way. */
+      const left = (): string[] =>
+        ids.filter((id) => {
+          const words = stayed.has(id) ? null : changedIn(id, latest.current);
+          if (words !== null) stayed.set(id, { id, why: 'changed', words });
+          return !stayed.has(id);
+        });
+      const seen: Record<string, string> = Object.assign({}, ...ids.map((id) => looked[id] ?? {}));
+      let said: Together | null = null;
+      const r = await write(
+        async (v) => {
+          const now = left();
+          if (now.length === 0) throw new Error(t('All of them have changed while you were reading. Look at them one by one.', 'Все они изменились, пока вы читали. Посмотрите их по одной.'));
+          const answer = await api.acceptTogether(tenant, v, now, seen);
+          said = answer;
+          return answer;
+        },
+        () => left().length > 0,
+      );
+      const { accepted, stayed: there } = (said as Together | null) ?? { accepted: [], stayed: [] };
+      if (there.some((x) => x.why === 'code_changed')) loadPulls(); // the person looks at what they had not seen
+      // The server says that a card has changed, and the board that came with its answer says what.
+      for (const x of there) stayed.set(x.id, x.why === 'changed' ? { ...x, words: changedIn(x.id, latest.current) ?? '' } : x);
+      return { ...r, accepted, stayed: [...stayed.values()] };
+    },
+    [changedIn, loadPulls, looked, tenant, write],
   );
 
   const openCardRef = useCallback(
@@ -680,6 +735,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       meta: payload?.meta ?? null,
       git: payload?.git ?? null,
       claims: payload?.claims ?? {},
+      checked: payload?.checked,
       pulls,
       saving,
       notice,
@@ -792,6 +848,9 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         return r;
       },
       readCard,
+      readTogether,
+      changedSince,
+      acceptTogether,
       queueOpen,
       showQueue,
       codeNews,
@@ -815,7 +874,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
       markActivitySeen,
       unseenActivity,
     };
-  }, [activity, activityError, askedMilestone, board, can, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, onConnect, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, openTimelineOf, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, turning, unseenActivity, view, visibleCards, write, wrote]);
+  }, [acceptTogether, activity, activityError, askedMilestone, board, can, changedSince, codeNews, collecting, collectUsage, decide, dialog, dismissNotice, economics, economicsError, filter, folder, known, loadError, lookAtNews, markActivitySeen, mayLeave, notice, onBudget, onConnect, openCardOf, openCardRef, openDialog, openShelfView, openTimeline, openTimelineOf, payload, projects, pulls, queueOpen, reload, returning, saidIn, saving, seenActivity, setUnsaved, setView, shelfQuery, shelfView, showQueue, shownCode, status, tab, tell, tenant, today, turning, unseenActivity, view, visibleCards, write, wrote]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -120,7 +120,7 @@ API. Документ - договор между доской и проекта
 | `requirements` | `RequirementAnswer[]`, необязательное | что в этой работе сказали о закреплённых требованиях её раздела (правило 17, §14) |
 | `forecast` | `{at, basis, track, cards, tokens, usd}`, необязательное | чего ждали от задачи, когда карточка впервые вошла в Build. Доска пишет его один раз, прислать его нельзя (§12) |
 | `created_at`, `updated_at` | местное время ISO | |
-| `history` | `{at, from, to, word?, reason?, own_decisions?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release (мог до 0.10.0); `reason` - почему карточку вернули (правило 12); `own_decisions` - что агент решил без человека (правило 15) |
+| `history` | `{at, from, to, word?, reason?, own_decisions?, together?}[]` | переходы между стадиями, архивом и корзиной; `word` - слова человека, которые процитировал агент, переводя карточку в Release (мог до 0.10.0); `reason` - почему карточку вернули (правило 12); `own_decisions` - что агент решил без человека (правило 15); `together` - сколько карточек приняли этим одним нажатием вместе с этой, пишется только от 2 (правило 18) |
 
 `ShelvedCard` - та же карточка и `shelf: {at, from, reason}`. Здесь `from` - стадия, куда карточка вернётся,
 а `reason` - причина: у корзины обязательна, у архива `null`.
@@ -251,6 +251,13 @@ API. Документ - договор между доской и проекта
     Работа, которая ломает требование, в Release не входит: 422 `requirement_broken`. Дальше два пути: вернуть её, или человек меняет либо снимает
     требование, с причиной. Непроверенное приёмку не держит, но остаётся на виду. Когда работа началась, агент не уносит карточку из раздела, в котором есть
     требования: 403 `human_only`.
+18. **Спокойную работу принимают одним нажатием.** Только **человек**, до 50 карточек одного проекта. Карточка спокойная, если её можно принять как есть и ничего
+    из этого про неё не верно: на ней есть вопрос агента, она крупная, данные чувствительные, прежнее требование, за которое она отвечает, не проверено, отметка стоит
+    с прошлого возврата, работу проверили те же агенты, что её делали, или неизвестно, кто проверил. Человек и другой агент здесь равны, и ответы о прежних
+    требованиях тоже в счёт. Любая другая карточка ждёт отдельного нажатия, и страница одним словом говорит почему.
+
+    Страница добавляет то, что о коде знает только она: прежние проверки изменены, проверки на GitHub упали или ещё идут, рецензент просит правки либо доска не
+    видела код. API доски-папки эту часть не повторяет.
 
     Без `test` есть только слова того, кто проверял, и доска показывает, что из двух перед вами. Сама она тестов не запускает.
 
@@ -301,11 +308,12 @@ API. Документ - договор между доской и проекта
 | `PATCH /api/tenants/<проект>` | `{listed: true \| false}` | добавить в выпадающий список или убрать; доска и доступ по API не меняются. Ответ - как у `GET /api/tenants` |
 | `GET /api/tenants/<проект>/first-steps` | | `{first_steps: {begun, made, told, mine, claude_md, git, caller}}` - что нужно странице пустой доски. `made` - сколько карточек на ней когда-либо завели; `told` - в чьих настройках в этом проекте стоит адрес этой доски (`claude`, `codex`, `cursor`, `opencode`); `mine` - эти настройки спрятаны от git, они для одного человека; `claude_md`, `git` - есть ли в папке `CLAUDE.md` и лежит ли она в репозитории; `caller` - агент, который последним обращался к коннектору проекта, `{name, at, asked}`, `asked` - уже вызвал инструмент; через час молчания `null`. Живёт в памяти, не в файле |
 | `GET /api/dates` | | что впереди во всех проектах списка: `{today, dates: [{project, dates: [{id, title, due, standing, open, forecast}], waits, lead}], unread: [{name, why}]}`. Только точки, до которых ещё идут, ближайшая первой; проекта без них здесь нет. `open` - сколько её карточек не принято; `forecast` - `{likely, safe, why, late}`; `waits` - сколько там ждёт человека. Текстов карточек нет |
-| `GET /api/tenants/<проект>/board` | | `{board, meta, git, claims}`; `claims` - занятые карточки: `{by, since, last_write, reason}` |
+| `GET /api/tenants/<проект>/board` | | `{board, meta, git, claims, checked}`; `claims` - занятые карточки: `{by, since, last_write, reason}`; `checked` о каждой карточке в Verify, которую можно принять, говорит, кто её проверил: `other`, `itself` (те же агенты, что делали) или `nobody` (неизвестно) |
 | `POST /api/tenants/<проект>/cards` | `{card: {title, …}}` | 201 `{board, meta, git, claims, card}` |
 | `POST /api/tenants/<проект>/import` | `{cards: [{title, …, stage?, fixes?, milestone?}], milestones?: [{title, due, pinned?}]}` | 201 `{board, meta, git, claims}`; только человек, до 300 карточек, всё или ничего (см. Карточки и Excel) |
 | `PATCH /api/tenants/<проект>/cards/<id>` | `{patch: {…поля карточки, stage?}, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
 | `POST …/cards/<id>/move` | `{stage, before_id \| null, word?, reason?, own_decisions?, solution?, review?, risks?}` | `{…, card}` |
+| `POST /api/tenants/<проект>/accept` | `{cards: ["K-001", …]}` | `{…, accepted: [id], stayed: [{id, why, words}]}`; только человек (правило 18). Что не подошло, остаётся, остальное принято. `why` - `gone`, причина из правила 18 (`question`, `large`, `sensitive`, `earlier`, `before`, `itself`, `nobody`) или код правила, которое отказало; `words` - для человека |
 | `POST …/cards/<id>/shelve` | `{shelf: "archive" \| "trash", reason?}` | `{…, card}` |
 | `POST …/cards/<id>/restore` | `{}` | `{…, card}` |
 | `POST …/cards/<id>/claim` | `{take_over?}` | `{claim, claims}` - взять карточку; только агент |
@@ -342,11 +350,11 @@ API. Документ - договор между доской и проекта
 
 | Статус | `code` |
 |---|---|
-| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_list`, `invalid_subscription`, `invalid_day` |
+| 400 | `invalid_body`, `unknown_field`, `bad_json`, `bad_encoding`, `invalid_before`, `invalid_ids`, `unknown_shelf`, `invalid_listed`, `invalid_list`, `invalid_subscription`, `invalid_day`, `invalid_cards` |
 | 401 | `sign_in_required`, `wrong_code`, `wrong_password`, `device_refused` |
 | 403 | `bad_host`, `bad_origin`, `human_only`, `agent_only`, `other_agent_required` |
 | 404 | `tenant_not_found`, `card_not_found`, `journal_not_found`, `question_not_found`, `milestone_not_found`, `requirement_not_found` |
-| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed`, `requirement_changed` |
+| 409 | `stale_version`, `card_taken`, `card_shelved`, `question_closed`, `git_changed`, `no_board`, `price_of_the_past`, `date_changed`, `requirement_changed`, `nothing_accepted` |
 | 415 | `content_type` |
 | 422 | `criteria_required`, `criteria_open`, `report_required`, `release_from_verify`, `retro_from_release`, `wip_limit`, `not_wip_stage`, `unknown_stage`, `create_in_inbox`, `not_shelved`, `archive_only_accepted`, `card_accepted`, `reason_required`, `return_reason_required`, `result_required`, `criteria_unanswered`, `own_decisions_required`, `answer_required`, `before_not_in_stage`, `source_immutable`, `title_required`, `too_many_criteria`, `too_many_questions`, `too_many_own_decisions`, `work_stopped`, `milestone_closed`, `cards_open`, `cause_required`, `nothing_to_explain`, `day_required`, `day_ahead`, `date_passed`, `date_out_of_range`, `same_date`, `not_closed`, `milestone_has_work`, `pause_overlaps`, `not_paused`, `already_cancelled`, `not_cancelled`, `too_many_milestones`, `too_many_shifts`, `too_many_pauses`, `requirements_unanswered`, `requirement_broken`, `no_such_requirement`, `text_required`, `nothing_to_change`, `same_requirement`, `too_many_requirements`, `invalid_*`, `*_too_long`, `git_refused` |
 | 429 | `sign_in_locked` |
@@ -495,6 +503,7 @@ GitHub не ответил, остаётся последнее известно
   речь, а `fields` - имена того, что прислали. Названий, дат и причин в журнале нет. На карточку, которую так добавили в точку или убрали из неё, сразу следом
   приходится своя строка: `update`, номер в `card`, `fields: ["milestone"]` и та же `milestone`.
 - `requirement_change` и `requirement_drop` называют закреплённое требование в `requirement`; карточки в них нет.
+- Карточки, принятые одним нажатием, - это по строке `move` на каждую, одна за другой. Нажатие, которому отказали целиком, - одна строка без карточки.
 - Файл - это одна строка, `import`; `fields` говорят, что он принёс: `cards`, `milestones`. На эти карточки и точки своих строк нет.
 - Не записываются запросы, которые до правил не дошли (400, 401, 404, прочие 409, чужой `Host` или `Origin`), и отказы в проекте,
   где доски ещё нет.

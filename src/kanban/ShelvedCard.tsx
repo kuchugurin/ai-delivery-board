@@ -1,7 +1,7 @@
 // A card in the archive or the trash, as it is read: how it got there (why, who and when, by which stages) and what is in it.
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
-import { ACCEPTED_STAGES, acceptedAt, decisionsOf, hasCriteria, isAccepted, stageTitle } from '../domain/board';
+import { decisionsOf, hasCriteria, isAccepted, stageTitle } from '../domain/board';
 import type { Board, ShelfId, ShelvedCard as Shelved } from '../domain/board';
 import { formatTokens, totalTokens } from '../domain/economics';
 import { cardsNamedIn } from '../domain/mentions';
@@ -13,7 +13,7 @@ import { useKanban } from './KanbanProvider';
 import { Decisions, FormerCriteria } from './QuestionBlock';
 import { Inline, MissingText, Points, RecordView } from './RecordView';
 import { RequirementsBlock } from './RequirementsBlock';
-import { deciderOf, personName, useStory } from './story';
+import { acceptedBy, personName, useStory } from './story';
 import { agentName } from './whoDid';
 import styles from './Kanban.module.css';
 
@@ -47,7 +47,7 @@ function Row({ name, prose, children }: { readonly name: string; readonly prose?
 }
 
 export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Shelved; readonly board: Board; readonly shelf: ShelfId; readonly actions: ReactNode }) {
-  const { tenant, activity, economics, openCardRef } = useKanban();
+  const { tenant, activity, economics, openCardRef, can } = useKanban();
   const story = useStory(tenant, card);
   const { reason, at } = card.shelf;
   const named = cardsNamedIn(reason ?? '', board, tenant).filter((c) => c.id !== card.id);
@@ -56,8 +56,7 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
   const who = by === null ? null : by.actor === 'human' ? personName(by) : [agentName(by.agent?.name ?? ''), by.agent?.model ? modelTitle(economics?.config ?? null, by.agent.model) : null].filter(Boolean).join(' · ');
   const spend = economics?.cards.find((c) => c.id === card.id)?.actual;
   const done = card.criteria.filter((c) => c.done).length;
-  const when = ACCEPTED_STAGES.includes(card.stage) ? acceptedAt(card) : null;
-  const decider = when === null ? null : deciderOf(story?.list ?? [], when);
+  const accepted = acceptedBy(card, story, day, can.folder);
 
   return (
     <article className={styles.panel} data-kanban-shelved={card.id}>
@@ -154,10 +153,8 @@ export function ShelvedCard({ card, board, shelf, actions }: { readonly card: Sh
           {card.section ? <Row name={t('Section', 'Раздел')}>{card.section}</Row> : null}
           <Row name={t('Task size', 'Размер задачи')}>{trackTitle(card.track)}</Row>
           <Row name={t('Data class', 'Класс данных')}>{dataClassTitle(card.data_class)}</Row>
-          {when !== null && decider !== null ? (
-            <Row name={t('Accepted by', 'Кто принял')}>
-              {decider} · {day(when)}
-            </Row>
+          {accepted !== null ? (
+            <Row name={t('Accepted by', 'Кто принял')}>{accepted}</Row>
           ) : card.ok_owner ? (
             <Row name={t('Who accepts', 'Кто принимает')}>{card.ok_owner}</Row>
           ) : null}

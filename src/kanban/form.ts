@@ -2,7 +2,7 @@
 // So the form follows the card in everything the person has not touched, sends only what they have, and says when both
 // changed the same field.
 
-import { cardId, goesOn, localIso, milestoneOf } from '../domain/board';
+import { cardId, goesOn, localIso, milestoneOf, ownDecisionsOf } from '../domain/board';
 import type { Board, Card, CardFields, CardPatch, Criterion, StageId } from '../domain/board';
 import { lang, t } from '../i18n';
 
@@ -171,6 +171,8 @@ export function newsOf(before: Card, now: Card): string[] {
   if (!keys.includes('stage') && is.history.length !== was.history.length) keys.push('stage');
   const names = keys.map((key) => (key === 'criteria' ? criteriaNews(was.criteria, is.criteria) : fieldName(key)));
   if (saidThere(was) !== saidThere(is)) names.push(t('What was accepted before', 'Принятое раньше'));
+  const decided = (card: Card): string => JSON.stringify(ownDecisionsOf(card).map((x) => x.list));
+  if (decided(was) !== decided(is)) names.push(t('What the agent decided by itself', 'Что агент решил сам'));
   return JSON.stringify(was.questions ?? []) === JSON.stringify(is.questions ?? []) ? names : [...names, t('Question of an agent', 'Вопрос агента')];
 }
 

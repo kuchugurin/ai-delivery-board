@@ -55,6 +55,19 @@ opens by itself. When nothing waits for you, there is no button; if an agent sti
    changed and where. **Full log** says who changed what, and when. A
    warning about a broken chain means that the log was edited outside the board.
 
+## Several at once
+
+When agents hand over more than you can open one by one, **Waiting for you** puts the calm work into one line, **Checked by another agent**. A card is there when another agent or a
+person has checked every criterion, its code is on GitHub or ready to commit and has not changed the earlier checks, and nothing that was accepted before is broken.
+
+Open the line. Under each card stands what the agent has decided by itself: that is what you read. Press a title to see the whole card, and come back with **To the list**. Untick what you want to
+look at by itself. **Accept 5** accepts the rest, and the history of each card says that it was accepted with others.
+
+If an agent changes a card while you read, the others are accepted and this one stays, with a note of what has changed.
+
+The rest stands under **Accept one by one**, with the reason in one word: *large*, *sensitive data*, *changed the checks*, *checked by itself*, *code is not ready*. *Code not seen* means that the
+board found neither a pull request nor files to commit for this card, so it cannot say whether the checks were changed.
+
 ## What was accepted goes on holding
 
 New work can break what you accepted a month ago, and nobody will tell you. So when you accept, press the pin beside a criterion that has to stay true: "The price in

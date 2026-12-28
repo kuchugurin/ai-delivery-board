@@ -15,9 +15,9 @@ import { useKanban } from '../KanbanProvider';
 import { useAnswer } from '../QuestionBlock';
 import type { Answered } from '../QuestionBlock';
 import { useRefusal } from '../refusal';
-import { useSettle } from '../settle';
 import { hears, useStory } from '../story';
 import { agentName } from '../whoDid';
+import { Frame, Next } from './Frame';
 import { holds } from './lines';
 import type { Decided } from './lines';
 import card_ from '../Kanban.module.css';
@@ -28,6 +28,8 @@ export type OnDecided = (what: Decided['what'], words: string | null, saved?: st
 
 interface QueuePaneProps {
   readonly line: WaitingLine;
+  /** Why this card is accepted by itself, in a sentence; `null`: the line by the buttons says it, or there is nothing to say. */
+  readonly alone: string | null;
   /** It was decided on this page. */
   readonly decided: Decided | null;
   /** It does not wait any more, and it was not decided here. */
@@ -43,39 +45,6 @@ interface QueuePaneProps {
   readonly onNext: () => void;
   readonly onOpen: () => void;
 }
-
-/** What is read scrolls, and the answer stands under it: on a phone it is under the thumb. */
-function Frame({ title, footer, children }: { readonly title?: string; readonly footer?: ReactNode; readonly children: ReactNode }) {
-  // The card takes the place of the words "reading the card", and the focus that stood there goes over to it.
-  const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (document.activeElement === document.body) (body.current?.querySelector<HTMLElement>('[data-queue-title]') ?? body.current)?.focus({ preventScroll: true });
-  }, []);
-  const settle = useSettle();
-  return (
-    <>
-      <div ref={body} className={styles.paneBody} tabIndex={-1} data-queue-title={title === undefined ? '' : undefined} {...settle}>
-        {title === undefined ? null : (
-          <h2 className={card_.viewTitle} tabIndex={-1} data-queue-title="">
-            {title}
-          </h2>
-        )}
-        {children}
-      </div>
-      {footer ? (
-        <footer className={styles.paneFoot} {...settle}>
-          {footer}
-        </footer>
-      ) : null}
-    </>
-  );
-}
-
-const Next = ({ onNext }: { readonly onNext: () => void }) => (
-  <CtbButton variant="secondary" size="sm" onPress={onNext} data-queue-next="">
-    {t('Next', 'Дальше')}
-  </CtbButton>
-);
 
 /** How long the list and the board are given to come to one word. */
 const AGREE_MS = 5000;
@@ -171,7 +140,7 @@ export function QueuePane(props: QueuePaneProps) {
 }
 
 /** The same card as in its window, and the same decision under it. */
-function CardPane({ card, decided, next, onDecided, onAnsweredInside }: QueuePaneProps & { readonly card: Card; readonly next: ReactNode }) {
+function CardPane({ card, alone, decided, next, onDecided, onAnsweredInside }: QueuePaneProps & { readonly card: Card; readonly next: ReactNode }) {
   const { tenant, board, meta, git, can, claims, pulls, readCard } = useKanban();
   const story = useStory(tenant, card, claims[card.id] !== undefined);
   const { refused, answered } = useRefusal(card);
@@ -187,7 +156,7 @@ function CardPane({ card, decided, next, onDecided, onAnsweredInside }: QueuePan
     <Frame
       footer={
         waits || refused !== null ? (
-          <DecisionBar card={card} board={board} story={story} refused={refused?.message ?? null} onAnswer={onAnswer} onDecided={onDecided} />
+          <DecisionBar card={card} board={board} story={story} alone={alone} refused={refused?.message ?? null} onAnswer={onAnswer} onDecided={onDecided} />
         ) : decided !== null ? null : (
           <div className={card_.decisionRow}>
             {/* Somebody else has decided, or the agent has taken its work back: the page does not know which. */}

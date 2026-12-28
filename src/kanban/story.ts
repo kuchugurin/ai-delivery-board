@@ -1,12 +1,12 @@
 // What has happened to a card, for its window: the reports of its hand-overs, who decided about them, and whether the agent knows that the work came back.
 import { useEffect, useState } from 'react';
-import { ownDecisionsOf, placeTitle } from '../domain/board';
+import { acceptedAlong, acceptedAt, isAccepted, ownDecisionsOf, placeTitle } from '../domain/board';
 import type { Board, Card, StageMove } from '../domain/board';
 import { checkAddressesOf } from '../domain/record';
 import { backIn, sameTime } from '../domain/waiting';
 import { api } from '../api/client';
 import type { HandOver, SinceReturn } from '../api/client';
-import { t } from '../i18n';
+import { count, t } from '../i18n';
 import { agentName } from './whoDid';
 
 export interface Story {
@@ -76,6 +76,23 @@ export function deciderOf(list: readonly HandOver[], at: string): string | null 
   const by = list.find((h) => sameTime(h.outcome_at, at))?.decided_by;
   if (by === undefined) return null;
   return by.agent === null ? personName(by) : agentName(by.agent);
+}
+
+/** "together with 5 other cards": one press has accepted all of them. `null`: it was accepted by itself. */
+export function alongWords(card: Pick<Card, 'history'>): string | null {
+  const others = acceptedAlong(card);
+  return others === 0 ? null : t(`together with ${count(others, ['other card', 'other cards'], ['', '', ''])}`, `вместе с ${count(others, ['', ''], ['другой задачей', 'другими задачами', 'другими задачами'])}`);
+}
+/**
+ * "Anna · 29.12.2026 · together with 5 other cards"; `null`: not accepted, or nobody can say who did it. `alone`: one person works on this board, and who
+ * accepted the work goes without saying, until it was accepted together with other work.
+ */
+export function acceptedBy(card: Pick<Card, 'stage' | 'history'>, story: Story | null, day: (at: string) => string, alone: boolean): string | null {
+  const at = isAccepted(card.stage) ? acceptedAt(card) : null;
+  if (at === null) return null;
+  const along = alongWords(card);
+  const who = deciderOf(story?.list ?? [], at) ?? (along !== null && alone ? t('You', 'Вы') : null);
+  return who === null ? null : [who, day(at), along].filter((x) => x !== null).join(' · ');
 }
 
 /**

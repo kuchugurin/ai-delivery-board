@@ -6,10 +6,10 @@ import { changeTimeline } from '../src/domain/timeline';
 import { handedBy, handedOver, inOrderOfWaiting, linesOf, lineKey, mostUrgent, sameTime, unheardIn } from '../src/domain/waiting';
 import type { Logged, Unheard, WaitingLine } from '../src/domain/waiting';
 import { setLangResolver } from '../src/i18n';
-import { asHeard, decidedWord, groupsOf, holds, isUntold, nextAfter, stillWaits, waited, wordOf } from '../src/kanban/queue/lines';
-import type { Decided } from '../src/kanban/queue/lines';
-import { keep, keptOf } from '../src/kanban/queue/kept';
-import { answerWords, hears } from '../src/kanban/story';
+import { aloneSaid, apartFor, asHeard, decidedWord, decisionOn, groupsOf, holds, isOne, isUntold, nextAfter, rowWord, rowsOf, sectionsOf, settledRow, stillWaits, waited, wordOf } from '../src/kanban/queue/lines';
+import type { Apart, Decided, SetApart } from '../src/kanban/queue/lines';
+import { apartIn, keep, keptOf, setApart } from '../src/kanban/queue/kept';
+import { acceptedBy, answerWords, hears } from '../src/kanban/story';
 import { tabTitle } from '../src/kanban/tabNumber';
 import { AGENT, HUMAN, REPORT } from './helpers';
 
@@ -101,6 +101,98 @@ describe('the few that cannot wait', () => {
   it('compares moments and not letters: two organisations may have two time zones', () => {
     expect([sameTime('2026-12-27T10:00:00+05:00', '2026-12-27T05:00:00Z'), sameTime(at(1), at(2)), sameTime(null, undefined)]).toEqual([true, false, false]);
     expect(mostUrgent([line('K-1', { since: '2026-12-27T10:00:00+05:00' }), line('K-2', { since: '2026-12-27T09:00:00+03:00' })], 1)[0]?.id).toBe('K-1');
+  });
+});
+
+describe('what can be accepted together', () => {
+  const calm = (id: string, more: Partial<WaitingLine> = {}) => line(id, { alone: null, ...more });
+  const none: SetApart = new Map();
+  const lines = [
+    line('K-9', { waits: 'question', question: 1 }), calm('K-1', { since: at(4) }), line('K-2', { alone: 'large' }), calm('K-3', { since: at(1), agent: 'claude-code' }), calm('K-4', { project: 'app' }), line('K-5', { waits: 'check' }),
+  ];
+  const ids = (all: ReadonlyArray<{ readonly id: string; readonly members?: readonly WaitingLine[] }>) => all.map((r) => r.members?.map((l) => l.id) ?? r.id);
+
+  it('is one line for a project, and stands before what is accepted one by one', () => {
+    const rows = rowsOf(lines, none);
+    // One calm card of another project has nobody to be accepted with.
+    expect(ids(rows)).toEqual(['K-9', ['K-1', 'K-3'], 'K-2', 'K-4', 'K-5']);
+    expect(rows[1]).toMatchObject({ project: 'shop', since: at(1), agent: null, met: null, title: 'Checked by another agent' });
+    expect(rows.map(isOne)).toEqual([true, false, true, true, true]);
+    expect(sectionsOf(rows).map((s) => [s.id, s.title, s.count])).toEqual([['question', 'Questions to you', 1], ['together', 'Can be accepted together', 2], ['ready', 'Accept one by one', 2], ['check', 'For you to check', 1]]);
+  });
+
+  it('is nothing on a server that has not said who checked the work: the list is as it was', () => {
+    const old = [line('K-1'), line('K-2')];
+    expect(rowsOf(old, none)).toEqual(old);
+    expect(sectionsOf(old).map((s) => [s.title, s.count])).toEqual([['Can be accepted', 2]]);
+    expect(old.map((l) => rowWord(l, none))).toEqual([{ word: '1 of 1', tone: 'ready' }, { word: '1 of 1', tone: 'ready' }]);
+  });
+
+  it('says of every other card in one word why it is accepted by itself', () => {
+    const word = (l: WaitingLine, apart = none) => rowWord(l, apart).word;
+    expect(rowsOf(lines, none).map((r) => word(r))).toEqual(['a question', 'no remarks', 'large', '1 of 1', 'for you to check']);
+    const [mine, changed]: Apart[] = [{ why: 'you', words: null, since: NOW }, { why: 'changed', words: 'State', since: NOW }];
+    const apart = new Map([['shop/K-1', mine as Apart], ['shop/K-2', changed as Apart]]);
+    expect([word(calm('K-1'), apart), word(line('K-2', { alone: 'large' }), apart)]).toEqual(['set aside by you', 'changed']);
+    // Handed over anew, it is other work.
+    expect(word(calm('K-1', { since: at(9) }), apart)).toBe('1 of 1');
+  });
+
+  it('does not take back what the person has set aside, until it is handed over anew', () => {
+    const three = [calm('K-1'), calm('K-2'), calm('K-3')];
+    const apart = new Map<string, Apart>([['shop/K-2', { why: 'you', words: null, since: NOW }]]);
+    expect(ids(rowsOf(three, apart))).toEqual([['K-1', 'K-3'], 'K-2']);
+    expect(ids(rowsOf([calm('K-1'), calm('K-2', { since: at(9) })], apart))).toEqual([['K-1', 'K-2']]);
+    setApart('shop', apart);
+    setApart('shop', new Map([['shop/K-3', { why: 'changed', words: 'State', since: NOW }]]));
+    expect([[...apartIn('shop').keys()], apartIn('app').size]).toEqual([['shop/K-2', 'shop/K-3'], 0]);
+  });
+
+  it('says by the buttons what the line there does not say by itself', () => {
+    expect([aloneSaid('large', null), aloneSaid('itself', null), aloneSaid('changed', 'State')]).toEqual(['A large task', 'No other agent has checked this work', 'Changed while you were reading: State']);
+    expect([aloneSaid(null, null), aloneSaid('you', null), aloneSaid('checks', null), aloneSaid('earlier', null), aloneSaid('changed', null)]).toEqual([null, null, null, null, null]);
+    expect([apartFor('checks'), apartFor('changed'), apartFor('invalid_move')]).toEqual(['checks', 'changed', 'changed']);
+  });
+
+  it('opens after one of its cards what is left of it, and after the last two the one that is left', () => {
+    const rows = rowsOf([calm('K-1'), calm('K-2'), calm('K-3'), line('K-4', { alone: 'large' })], none);
+    expect(nextAfter(rows, calm('K-2'))?.members?.map((l) => l.id)).toEqual(['K-1', 'K-3']);
+    expect(nextAfter(rowsOf([calm('K-1'), calm('K-2')], none), calm('K-2'))?.id).toBe('K-1');
+    expect(nextAfter(rows, rows[0] as WaitingLine)?.id).toBe('K-4');
+  });
+
+  it('is one line among what is decided, and none of its cards waits any more', () => {
+    const cards = [calm('K-1'), calm('K-2')];
+    const done = decided(settledRow(cards), { cards, stayed: [{ line: calm('K-3'), words: 'x' }] });
+    expect([done.line.title, decidedWord(done), isOne(done.line), isUntold(done)]).toEqual(['2 tasks together', 'accepted', false, false]);
+    expect(stillWaits([...cards, calm('K-3')], [done], 1000).map((l) => l.id)).toEqual(['K-3']);
+    // Opened from there, a card is told about as if it were accepted by itself.
+    expect(decisionOn([done], calm('K-2'))).toMatchObject({ line: { id: 'K-2' }, what: 'accepted', cards: undefined });
+    expect([decisionOn([done], done.line) === done, decisionOn([done], calm('K-3'))]).toEqual([true, null]);
+    expect(settledRow([calm('K-1')])).toEqual(calm('K-1'));
+    setLangResolver(() => 'ru');
+    try {
+      expect([decidedWord(done), decidedWord(decided(calm('K-1'))), settledRow(cards).title]).toEqual(['приняты', 'принята', '2 задачи вместе']);
+    } finally {
+      setLangResolver(() => 'en');
+    }
+  });
+});
+
+describe('who has accepted a card', () => {
+  const day = (when: string) => when.slice(0, 10);
+  const accepted = (together?: number) => ({ stage: 'release' as const, history: [{ at: NOW, from: 'verify' as const, to: 'release' as const, ...(together === undefined ? {} : { together }) }] });
+
+  it('is told together with how many it was accepted with', () => {
+    expect([acceptedBy(accepted(6), null, day, true), acceptedBy(accepted(2), null, day, true)]).toEqual(['You · 2026-12-27 · together with 5 other cards', 'You · 2026-12-27 · together with 1 other card']);
+    // Nobody but the person works here, and that they accepted one card goes without saying; on a server nobody guesses who it was.
+    expect([acceptedBy(accepted(), null, day, true), acceptedBy(accepted(6), null, day, false), acceptedBy({ ...accepted(6), stage: 'build' }, null, day, true)]).toEqual([null, null, null]);
+    setLangResolver(() => 'ru');
+    try {
+      expect([2, 6].map((n) => acceptedBy(accepted(n), null, day, true))).toEqual(['Вы · 2026-12-27 · вместе с 1 другой задачей', 'Вы · 2026-12-27 · вместе с 5 другими задачами']);
+    } finally {
+      setLangResolver(() => 'en');
+    }
   });
 });
 

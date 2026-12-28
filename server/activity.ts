@@ -13,13 +13,16 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import { dirname, join } from 'node:path';
-import { ACTIVITY_FILE, MILESTONE_ID_RE, REQUIREMENT_ID_RE, Refusal, isReturn } from '../src/domain/board.ts';
+import { ACTIVITY_FILE, MILESTONE_ID_RE, REQUIREMENT_ID_RE, Refusal, brokenBy, isReturn } from '../src/domain/board.ts';
 import type { Actor, Board, Card, NotAnother, Place, RequirementAnswer } from '../src/domain/board.ts';
 import { agentTitle, productOf } from '../src/domain/agents.ts';
 import { REQUIREMENT_ACTS } from '../src/domain/requirements.ts';
 import type { RequirementAct } from '../src/domain/requirements.ts';
 import { TIMELINE_ACTS, isAlong } from '../src/domain/timeline.ts';
 import type { TimelineAct } from '../src/domain/timeline.ts';
+import { checkedOn } from '../src/domain/together.ts';
+import type { Checked } from '../src/domain/together.ts';
+import { handedOver } from '../src/domain/waiting.ts';
 import { t } from '../src/i18n/index.ts';
 import { isWork } from './claims.ts';
 import { APPEND, withFile } from './open-file.ts';
@@ -217,6 +220,22 @@ export function notAnotherThan(traces: readonly Trace[], name: string | null): N
   const names = namesOf(traces);
   if (names.some((x) => typeof x === 'string' && productOf(x) === productOf(name))) return 'same';
   return names.length === 0 || names.some((x) => typeof x !== 'string') ? 'unknown' : null;
+}
+
+/**
+ * Of the cards in Verify that are ready to be accepted: who has checked them (together.ts). The log is read once for all of them, and only when there is
+ * such a card.
+ */
+export function checkedIn(projectDir: string, board: Board): Readonly<Record<string, Checked>> {
+  const ready = board.cards.filter((c) => c.stage === 'verify' && handedOver(c, brokenBy(board, c).length > 0) === 'ready');
+  if (ready.length === 0) return {};
+  const lines = linesOf(textOf(projectDir));
+  return Object.fromEntries(
+    ready.map((card) => {
+      const traces = lines.filter((l) => l.includes(`"${card.id}"`)).map(parse).filter((e): e is ActivityEntry => e !== null && e.card === card.id);
+      return [card.id, checkedOn(board, card, (name) => notAnotherThan(traces, name))];
+    }),
+  );
 }
 
 /** The lines about one card. */

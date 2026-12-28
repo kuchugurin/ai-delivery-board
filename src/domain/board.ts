@@ -253,6 +253,8 @@ export interface StageMove {
    * was nothing. Absent on other moves, on moves by a human and on those made before the board asked.
    */
   own_decisions?: string[];
+  /** Accepted by one press together with others (acceptTogether): how many cards there were in all. Absent when it was accepted by itself. */
+  together?: number;
 }
 
 /**
@@ -573,6 +575,8 @@ export interface Gate {
    * accepted, about those who have checked it. `name`: the agent in question, otherwise the one that writes.
    */
   readonly notAnother?: (name?: string) => NotAnother | null;
+  /** The same gate at another card, for a write about several: who did the work and who checked it is another matter there. */
+  readonly at?: (card: string) => Gate;
   /** What the card is expected to take. Asked once, when it enters Build for the first time. */
   readonly forecast?: (board: Board, card: Card) => SavedForecast | null;
 }
@@ -727,7 +731,8 @@ const isMove = (x: unknown): boolean =>
   isPlace(x.from) &&
   isPlace(x.to) &&
   [x.word, x.reason].every((v) => v === undefined || typeof v === 'string') &&
-  (x.own_decisions === undefined || (Array.isArray(x.own_decisions) && x.own_decisions.every((d) => typeof d === 'string')));
+  (x.own_decisions === undefined || (Array.isArray(x.own_decisions) && x.own_decisions.every((d) => typeof d === 'string'))) &&
+  (x.together === undefined || (isInt(x.together) && x.together > 1));
 
 function cardProblems(c: unknown, at: string, p: string[]): string | null {
   if (!isObj(c)) {
@@ -777,7 +782,7 @@ function cardProblems(c: unknown, at: string, p: string[]): string | null {
     p.push(`${at}.source must be null or {system, ref}`);
   }
   if (!Array.isArray(c.history) || !c.history.every(isMove)) {
-    p.push(`${at}.history must be a list of {at, from, to} with an optional string word and reason and an optional list of strings own_decisions`);
+    p.push(`${at}.history must be a list of {at, from, to} with an optional string word and reason, an optional list of strings own_decisions and an optional number together`);
   }
   return id;
 }
@@ -1251,7 +1256,7 @@ function takeAlong(board: Board, card: Card, section: string): void {
 }
 
 /** The pinned criteria of accepted work become requirements. What is one already is not taken twice. */
-function pinAll(board: Board, card: Card, now: string, gate: Gate): void {
+export function pinAll(board: Board, card: Card, now: string, gate: Gate): void {
   if (!card.criteria.some((c) => c.pin)) return;
   const all: Requirements = board.requirements ?? { next: 1, list: [] };
   for (const c of card.criteria.filter((x) => x.pin)) {
@@ -1292,10 +1297,10 @@ function writeDown(board: Board, card: Card, gate: Gate): void {
 }
 
 /** The card stands as it was accepted: what it leaves behind for later work. */
-function leaveBehind(board: Board, card: Card, from: StageId, now: string, gate: Gate): void {
+function leaveBehind(board: Board, card: Card, from: StageId, now: string, gate: Gate, pinsLater = false): void {
   if (!isAccepted(card.stage)) return;
   if (!isAccepted(from)) writeDown(board, card, gate);
-  pinAll(board, card, now, gate);
+  if (!pinsLater) pinAll(board, card, now, gate);
 }
 
 const trashNeedsReason = () => new Refusal('reason_required', t('The trash needs a one-line reason: why this is not being done.', 'В корзину - с причиной одной строкой: почему не делаем.'));
@@ -1477,6 +1482,8 @@ export function requireHuman(gate: Gate, en: string, ru: string): void {
 export const acceptancesOf = (card: Pick<Card, 'history'>): string[] => card.history.filter((h) => h.to === 'release' && !['retro', 'archive', 'trash'].includes(h.from)).map((h) => h.at);
 /** When a human accepted the card last; `null`: they have not, or the board does not know. */
 export const acceptedAt = (card: Pick<Card, 'history'>): string | null => acceptancesOf(card).at(-1) ?? null;
+/** How many others were accepted by the same press; 0: it was accepted by itself, or has not been accepted. */
+export const acceptedAlong = (card: Pick<Card, 'history'>): number => ([...card.history].reverse().find((h) => h.from === 'verify' && h.to === 'release')?.together ?? 1) - 1;
 
 /** What an agent quoted when it accepted the card, which it could do until 0.10.0; `null` when a human accepted it. */
 export const acceptedOnWord = (card: Pick<Card, 'history'>): string | null => [...card.history].reverse().find((h) => h.from === 'verify' && h.to === 'release')?.word ?? null;
@@ -1868,7 +1875,13 @@ export function updateCard(board: Board, id: string, patch: unknown, now: string
   return card;
 }
 
-export function moveCard(board: Board, id: string, stage: unknown, beforeId: unknown, now: string, gate: Gate = AGENT_GATE): Card {
+/** A move that is a part of one press on several cards (together.ts): whoever makes it pins what is pinned on them when all of them have moved. */
+export interface Along {
+  readonly together?: number;
+  readonly pinsLater?: boolean;
+}
+
+export function moveCard(board: Board, id: string, stage: unknown, beforeId: unknown, now: string, gate: Gate = AGENT_GATE, along: Along = {}): Card {
   const card = findCard(board, id);
   if (!STAGE_IDS.includes(stage as StageId)) throw new Refusal('unknown_stage', t('There is no such stage.', 'Такой стадии нет.'));
   const to = stage as StageId;
@@ -1892,10 +1905,10 @@ export function moveCard(board: Board, id: string, stage: unknown, beforeId: unk
     card.criteria = beforeReturn(card.criteria);
     answersBeforeReturn(card);
   }
-  if (from !== to) card.history.push({ at: now, from, to, ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}) });
+  if (from !== to) card.history.push({ at: now, from, to, ...(why ? { reason: why } : {}), ...(own ? { own_decisions: own } : {}), ...(along.together === undefined ? {} : { together: along.together }) });
   card.updated_at = now;
   journal(board, gate.actor, { at: now, card: card.id, kind: 'move', from, to, before: before as string | null, reason: why || null }, card);
-  leaveBehind(board, card, from, now, gate);
+  leaveBehind(board, card, from, now, gate, along.pinsLater);
   return card;
 }
 

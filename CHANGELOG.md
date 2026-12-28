@@ -9,6 +9,24 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## Unreleased
+
+**What is new**
+
+- **Calm work is accepted with one press.** ([The guide](docs/wiki/en/human.md#several-at-once)) On **Waiting for you** the cards that another agent has checked, with the checks themselves unchanged and nothing
+  broken that was accepted before, stand as one line. Open it: everything the agents have decided by themselves is there, any card can be opened or left out, and **Accept 5** accepts the
+  rest. It stays your press: an agent cannot do it.
+- **Every other card says why it waits by itself**, in one word: large, sensitive data, changed the checks, checked by itself, code is not ready.
+- **If a card changes while you read**, the others are accepted, and it stays with a note of what has changed.
+- **The history of a card** says who accepted it and with how many others.
+- **On a small screen** the titles in this list have room again: the project stands under the title.
+- **For programs.** `POST /api/tenants/<project>/accept` accepts several cards, `checked` in the answer of the board says who checked what waits, and a line of
+  `history` may have `together`. All of it is in the [contract](docs/DATA-CONTRACT.md#6-rules), rule 18.
+
+**What you need to do**
+
+- Nothing.
+
 ## 0.14.0
 
 **What is new**

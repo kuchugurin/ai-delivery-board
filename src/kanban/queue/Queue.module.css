@@ -13,6 +13,7 @@
   }
 
   .list {
+    container: kanban-queue / inline-size;
     min-block-size: 0;
     overflow-y: auto;
     padding: var(--space-300) var(--space-150) var(--space-400);
@@ -59,7 +60,7 @@
 
   .line {
     display: grid;
-    grid-template-columns: 3.5rem minmax(0, 1fr) 6.5rem 8rem;
+    grid-template-columns: 3.5rem minmax(0, 1fr) 6.5rem 11rem;
     align-items: center;
     gap: var(--space-150);
     inline-size: 100%;
@@ -75,7 +76,7 @@
   }
 
   .line[data-many] {
-    grid-template-columns: 1.375rem 6.25rem minmax(0, 1fr) 6.5rem 8rem;
+    grid-template-columns: 1.375rem 6.25rem minmax(0, 1fr) 6.5rem 11rem;
   }
 
   .line:hover {
@@ -132,7 +133,7 @@
     color: var(--semantic-color-status-critical-fg);
   }
 
-  .lineWord:is([data-tone='question'], [data-tone='check'], [data-tone='code'], [data-tone='milestone'], [data-tone='tell']) {
+  .lineWord:is([data-tone='alone'], [data-tone='question'], [data-tone='check'], [data-tone='code'], [data-tone='milestone'], [data-tone='tell']) {
     color: var(--semantic-color-status-warning-fg);
   }
 
@@ -158,7 +159,8 @@
     flex: none;
     box-sizing: border-box;
     max-inline-size: calc(var(--measure) + 2 * var(--space-400));
-    min-block-size: 2rem;
+    /* As high as with a button in it, or the title under it would jump from one line of the list to another. */
+    min-block-size: calc(var(--component-icon-button-size) + var(--space-200) + var(--space-50));
     padding: var(--space-200) var(--space-400) var(--space-50);
     color: var(--semantic-color-text-secondary);
     font-size: var(--font-size-200);
@@ -228,6 +230,97 @@
     line-height: var(--font-line-height-normal);
   }
 
+  .said strong {
+    color: var(--semantic-color-text-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  /* ---- several cards, accepted with one press */
+  .many {
+    margin: 0;
+    padding: 0;
+    border-block-start: var(--border-width-hair) solid var(--semantic-color-border-default);
+    list-style: none;
+  }
+
+  .many li {
+    display: grid;
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+    border-block-end: var(--border-width-hair) solid var(--semantic-color-border-default);
+  }
+
+  .many li[data-settled] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The place around the box takes the press too. */
+  .many li > [data-ctb='checkbox'] {
+    align-items: flex-start;
+    justify-content: center;
+    padding-block: var(--space-150);
+  }
+
+  .member {
+    display: grid;
+    grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+    gap: var(--space-25) var(--space-150);
+    align-items: baseline;
+    padding: var(--space-150) var(--space-100) var(--space-150) 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .member:hover .memberTitle {
+    text-decoration: underline;
+  }
+
+  .member:focus-visible {
+    outline: var(--border-width-thick) solid var(--semantic-color-focus-ring);
+    outline-offset: calc(-1 * var(--border-width-thick));
+  }
+
+  .memberId,
+  .memberWord,
+  .memberSaid {
+    color: var(--semantic-color-text-secondary);
+    font-size: var(--font-size-200);
+  }
+
+  .memberWord {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .memberWord[data-tone='alone'] {
+    color: var(--semantic-color-status-warning-fg);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .memberTitle,
+  .memberSaid {
+    overflow-wrap: anywhere;
+  }
+
+  .memberSaid {
+    grid-column: 2;
+    line-height: var(--font-line-height-normal);
+  }
+
+  .many li[data-out] :is(.memberTitle, .memberSaid) {
+    color: var(--semantic-color-text-muted);
+  }
+
+  /* The number on it changes, and the button keeps its width. */
+  .counted {
+    min-inline-size: 8rem;
+    font-variant-numeric: tabular-nums;
+  }
+
   .about {
     display: flex;
     align-items: baseline;
@@ -258,28 +351,8 @@
     font-size: var(--font-size-200);
   }
 
-  /* ---- a narrow window: one list, and a line of it opens over the whole screen. The same width as NARROW in Queue.tsx. */
-  @media (max-width: 56rem) {
-    .paneHead {
-      max-inline-size: none;
-    }
-
-    .page {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .list,
-    .pane,
-    .nothing {
-      flex: 1 1 auto;
-      border: 0;
-    }
-
-    .list {
-      padding-inline: var(--space-50);
-    }
-
+  /* ---- a list too narrow for its columns, on a phone and on a small screen: a line of it takes two rows, and a title keeps its place. */
+  @container kanban-queue (max-width: 40rem) {
     .line,
     .line[data-many] {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -319,6 +392,29 @@
     .lineWord {
       grid-row: 1 / span 2;
       grid-column: -2;
+    }
+  }
+
+  /* ---- a narrow window: one list, and a line of it opens over the whole screen. The same width as NARROW in Queue.tsx. */
+  @media (max-width: 56rem) {
+    .paneHead {
+      max-inline-size: none;
+    }
+
+    .page {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .list,
+    .pane,
+    .nothing {
+      flex: 1 1 auto;
+      border: 0;
+    }
+
+    .list {
+      padding-inline: var(--space-50);
     }
 
     .paneHead {

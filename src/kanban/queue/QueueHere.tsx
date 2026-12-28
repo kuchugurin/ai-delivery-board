@@ -5,6 +5,9 @@ import { lineKey, linesOf, unheardIn } from '../../domain/waiting';
 import type { Unheard } from '../../domain/waiting';
 import { t } from '../../i18n';
 import { keepFocus } from '../focus';
+import { codeStands, whyAlone } from '../../domain/together';
+import type { Alone } from '../../domain/together';
+import type { Card } from '../../domain/board';
 import { useKanban } from '../KanbanProvider';
 import { useTabNumber } from '../tabNumber';
 import { changedOf, waitingFor } from '../waiting';
@@ -34,8 +37,16 @@ export function WaitingButton() {
 }
 
 export function QueueHere() {
-  const { tenant, board, can, pulls, activity, showQueue, openCardRef, openTimeline } = useKanban();
-  const lines = useMemo(() => (board === null ? null : linesOf(tenant, board, can, (card) => changedOf(card, pulls).length > 0, activity?.entries ?? [])), [activity, board, can, pulls, tenant]);
+  const { tenant, board, can, pulls, checked, git, activity, showQueue, openCardRef, openTimeline } = useKanban();
+  const lines = useMemo(() => {
+    if (board === null) return null;
+    /** Until GitHub has answered nobody can say what the code has changed. */
+    const alone = (card: Card): Alone | null | undefined => {
+      const [by, commit] = [checked?.[card.id], git?.cards[card.id]];
+      return by === undefined || pulls === null ? undefined : whyAlone(board, card, by, codeStands(pulls.cards[card.id] ?? [], commit?.kind === 'ready' ? commit : undefined));
+    };
+    return linesOf(tenant, board, can, (card) => changedOf(card, pulls).length > 0, activity?.entries ?? [], alone);
+  }, [activity, board, can, checked, git, pulls, tenant]);
   const unheard = useUnheard();
   const untold = useKept(tenant, unheard).find(isUntold);
   const back = () => {

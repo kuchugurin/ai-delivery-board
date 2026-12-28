@@ -42,6 +42,8 @@ export const CARD_ID = /^K-\d{3,}$/;
 export interface Write {
   readonly action: string;
   readonly card?: string;
+  /** For a write about several cards, instead of `card`: those of them that have moved get a line of the log each. */
+  readonly cards?: readonly string[];
   /** For a write that is about no card: the milestone, and the names of what was sent (timelineFacts in activity.ts). */
   readonly milestone?: string;
   /** For a write about a pinned requirement (requirementFacts in activity.ts). */
@@ -107,30 +109,41 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
   const dir = who.store.projectDir(who.tenant);
   assertLogWritable(dir);
   const known = w.card !== undefined && CARD_ID.test(w.card) ? w.card : null;
+  const several = (w.cards ?? []).filter((id) => typeof id === 'string' && CARD_ID.test(id));
   const name = who.agent?.name ?? null;
   let report: Report | null = null;
   let kept: { commit: () => void; rollback: () => void } | null = null;
-  const gate: Gate = {
+  const gateAt = (id: string | null): Gate => ({
     actor: who.actor,
     onHandOver: (said) => (report = said),
     name,
-    notAnother: (other) => (known === null ? 'unknown' : notAnotherThan(tracesOf(dir, known), other ?? name)),
+    notAnother: (other) => (id === null ? 'unknown' : notAnotherThan(tracesOf(dir, id), other ?? name)),
     forecast: (board, card) => forecastNow(who, board, card),
-  };
+  });
+  const gate: Gate = { ...gateAt(known), at: gateAt };
   let before: { card: Card; place: string } | null = null;
+  const stood = new Map<string, { card: Card; place: string }>();
   let ties: ReturnType<typeof tiesOf> = new Map();
   try {
     if (who.actor === 'agent' && w.card) who.claims.check(dir, w.card, claimant(who));
     const done = who.store.mutate(who.tenant, w.base, (board) => {
       before = structuredClone(placeOf(board, w.card));
+      for (const id of several) {
+        const at = placeOf(board, id);
+        if (at) stood.set(id, structuredClone(at));
+      }
       if (w.card === undefined) ties = tiesOf(board);
       return command(board, gate);
     }, (board) => {
-      const card = before && board.cards.find((c) => c.id === w.card);
-      const keep = card && handedOver(who, (before as { place: string }).place as Place, card, report);
-      if (!keep) return;
+      const one = before as { card: Card; place: string } | null;
+      const were = one === null ? [...stood] : [[one.card.id, one] as const];
+      const keep = were.flatMap(([id, was]) => {
+        const card = board.cards.find((c) => c.id === id);
+        return (card && handedOver(who, was.place as Place, card, report)) ?? [];
+      });
+      if (keep.length === 0) return;
       kept = who.store.db.begin();
-      keep();
+      keep.forEach((put) => put());
     });
     (kept as { commit: () => void } | null)?.commit();
     kept = null;
@@ -141,11 +154,18 @@ export function write<R>(who: Writer, w: Write, command: (board: Board, gate: Ga
     const fields = w.fields ?? (was && is ? writtenIn(was.card, is.card) : []);
     const milestone = w.action === 'timeline_add' ? (done.result as Milestone).id : w.milestone;
     const about = { ...(milestone ? { milestone } : {}), ...(w.requirement ? { requirement: w.requirement } : {}), board_version: done.board.version };
+    const moved = [...stood].flatMap(([id, at]) => {
+      const now = placeOf(done.board, id);
+      return now === null || now.place === at.place ? [] : [{ id, from: at, to: now }];
+    });
     log(
       who,
-      { action: w.action, card: created ?? null, from: was?.place ?? null, to: is?.place ?? null, fields, ...about },
+      ...(w.cards === undefined
+        ? [{ action: w.action, card: created ?? null, from: was?.place ?? null, to: is?.place ?? null, fields, ...about }]
+        : moved.map(({ id, from, to }) => ({ action: w.action, card: id, from: from.place, to: to.place, fields: writtenIn(from.card, to.card), ...about }))),
       ...retied(ties, done.board).map(({ card, place }) => ({ action: 'update', card, from: place, to: place, fields: ['milestone'], ...about })),
     );
+    for (const { id, from, to } of moved) who.claims.settle(dir, id, { ...claimant(who), actor: who.actor, takes: false }, from.place, to.place);
     const claim = w.card && CARD_ID.test(w.card) ? who.claims.settle(dir, w.card, { ...claimant(who), actor: who.actor, takes: who.takes || who.conversation !== null }, was?.place ?? null, is?.place ?? null) : null;
     return { ...done, claim };
   } catch (e) {
