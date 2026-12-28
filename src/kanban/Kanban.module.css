@@ -908,8 +908,6 @@
   /* The card panel is a summary and, under a line, sections of one kind: an 11px uppercase heading with 12px text under it.
      One step between sections, a smaller one inside a section; all lists of the panel share one label column. */
   .panel {
-    /* Line measure: in a stretched panel the text does not run into lines of 150 characters. */
-    max-inline-size: 46rem;
     display: flex;
     flex-direction: column;
     gap: var(--space-300);
@@ -1182,7 +1180,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-100);
-    max-inline-size: 46rem;
     font-size: var(--font-size-200);
     container: kanban-decision / inline-size;
   }
@@ -1212,7 +1209,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-100);
-    max-inline-size: 46rem;
     font-size: var(--font-size-200);
     container: kanban-decision / inline-size;
   }

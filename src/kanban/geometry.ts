@@ -4,8 +4,9 @@ import { tokens } from '../design-system';
 import type { CtbWindowGeometry } from '../design-system';
 
 const px = (name: keyof typeof tokens) => parseInt(tokens[name] as string, 10);
-/** Just wide enough for the content of a card, whose lines have a limit (`.panel`): wider leaves an empty strip, narrower cuts. */
-export const PANEL_WIDTH = 650;
+/** As the owner of the board has placed it by hand, with the height below: criteria and tables without broken lines, and the columns seen on both sides. */
+export const PANEL_WIDTH = 884;
+const PANEL_HEIGHT = 830;
 export const PANEL_MIN = px('component-shell-panel-width-min');
 export const PANEL_MAX = px('component-shell-panel-width-max');
 
@@ -20,19 +21,17 @@ export function widthOf(stored: string | null): number {
   return n >= PANEL_MIN && n <= PANEL_MAX ? n : PANEL_WIDTH;
 }
 
-/** The header and the row of the tabs. The tabs and the search stay in reach above the window. */
-export const HEAD_HEIGHT = px('component-shell-context-row-height') + px('component-shell-breadcrumb-tabs-gap') + px('component-field-height') + px('space-75');
-
 /** Less than this has no room for the card between its header and the decision. */
 const HEIGHT_MIN = 320;
 
-/** In the middle, below the tabs, full height. Where that is too low, the window goes up over the tabs: its last line is the decision, and it has to be in sight. */
+/** In the middle, near the top and over the tabs. On a larger screen it grows with it, on a lower one it takes all there is: its last line is the decision, and it has to be in sight. */
 export function centred(area: Area, wanted: number): CtbWindowGeometry {
   const inset = px('component-shell-window-inset');
-  const top = HEAD_HEIGHT + inset;
+  const top = 2 * inset;
   const width = Math.min(wanted, Math.max(PANEL_MIN, area.width - 2 * inset));
-  const height = Math.min(area.height, Math.max(HEIGHT_MIN, area.height - top - inset));
-  return { x: Math.max(0, Math.round((area.width - width) / 2)), y: Math.max(0, Math.min(top, area.height - height - inset)), width, height };
+  const usual = Math.max(PANEL_HEIGHT, Math.round(area.height * 0.88));
+  const height = Math.min(area.height, Math.max(HEIGHT_MIN, Math.min(usual, area.height - 2 * top)));
+  return { x: Math.max(0, Math.round((area.width - width) / 2)), y: Math.max(0, Math.min(top, area.height - height)), width, height };
 }
 
 /** Where the person has put it, moved only as far as needed to stay inside the browser window. */
