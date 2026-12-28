@@ -34,7 +34,46 @@
     flex: none;
   }
 
+  .fullscreen {
+    display: inline-flex;
+  }
+
   .right [data-ctb='icon-button']:not([data-hovered], [data-pressed]) {
     background: transparent;
+  }
+
+  /* On a phone the controls fill the line, and the project was cut off or not seen at all: it gets a line of its own under them. */
+  @media (max-width: 40rem) {
+    .row {
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 var(--space-100);
+    }
+
+    .left {
+      display: contents;
+    }
+
+    .left > * {
+      order: 2;
+      margin-block-end: var(--space-75);
+    }
+
+    .left > :first-child {
+      order: 0;
+      margin-block-end: 0;
+    }
+
+    .right {
+      order: 1;
+      margin-inline-start: auto;
+    }
+  }
+
+  /* The page fills a phone as it is, and an iPhone has no full screen for a part of a page. */
+  @media (max-width: 30rem) {
+    .fullscreen {
+      display: none;
+    }
   }
 }

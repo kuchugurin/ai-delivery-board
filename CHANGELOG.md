@@ -20,6 +20,7 @@ again. Boards of an older schema are upgraded when they are read.
 - **You see when the agent has changed the checks themselves.** If it has removed or rewritten lines of earlier tests, or touched CI, linters or the rules for
   agents, the line by the **Accept** button says so and names the files. New tests do not count, and nothing is blocked.
 - **The window of a card opens higher and wider**, and what is in it takes the whole width. A width you have set yourself stays.
+- **On a phone the list of projects is there.** The buttons of the header had pushed it off the screen; now it has a line of its own.
 
 **What you need to do**
 

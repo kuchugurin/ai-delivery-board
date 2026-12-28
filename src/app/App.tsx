@@ -238,7 +238,7 @@ export function App({ onLang }: { readonly onLang: (lang: Lang) => void }) {
         <>
           <span className={styles.brand} title={t(`version ${__KANBAN_VERSION__}`, `версия ${__KANBAN_VERSION__}`)}>
             <CtbIcon name="board" size="sm" />
-            {PRODUCT}
+            <span className={styles.brandName}>{PRODUCT}</span>
           </span>
           {tenants && hasChoice ? (
             <>

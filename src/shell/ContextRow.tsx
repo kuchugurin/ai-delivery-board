@@ -17,7 +17,9 @@ export function ContextRow({ left, right, fullscreenTargetRef }: ContextRowProps
       <div className={styles.left}>{left}</div>
       <div className={styles.right}>
         {right}
-        <CtbFullscreenAction targetRef={fullscreenTargetRef} />
+        <span className={styles.fullscreen}>
+          <CtbFullscreenAction targetRef={fullscreenTargetRef} />
+        </span>
       </div>
     </header>
   );

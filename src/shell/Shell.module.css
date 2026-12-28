@@ -41,6 +41,26 @@
     inline-size: 16rem;
   }
 
+  /* The project stands on a line of its own there (ContextRow.module.css). */
+  @media (max-width: 40rem) {
+    .crumbSep {
+      display: none;
+    }
+
+    .picker {
+      flex: 1 1 60%;
+      inline-size: auto;
+      min-inline-size: 0;
+    }
+  }
+
+  /* On the narrowest phones the sign alone says it: the name is in the title of the page. */
+  @media (max-width: 21.5rem) {
+    .brandName {
+      display: none;
+    }
+  }
+
   /* The project list popover: a check box, the folder name and, if there is a board, its number of cards. */
   .projectList {
     display: flex;
