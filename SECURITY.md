@@ -16,7 +16,7 @@ a tunnel or `--host`: it has one user and no access control between people.
 |---|---|
 | Somebody at your computer opens the address of the board | A browser gets nothing before the human has signed in: no cards, no project names, no files. When the session ends, the page is covered |
 | An agent accepts its own work, deletes or archives cards | These need a human session, and no setting opens them to an agent. The code is one-time and printed to the terminal; five wrong tries change it and lock it for a minute. After that the human may switch on the device (a PIN, a finger or a face each time) or a password |
-| An agent weakens a card to pass a gate | It cannot lower the data class, make the task size smaller, change who accepts it, or rewrite criteria once the card has been in Build |
+| An agent weakens a card to pass a gate | It cannot lower the data class, make the task size smaller, change who accepts it, rewrite criteria once the card has been in Build, or touch a pinned one at any time |
 | Another site writes to the board through your browser | `Host` and `Origin` are checked, the session is a header and not a cookie, bodies must be JSON, and the page refuses to be shown inside another one. The connector refuses every request that has an `Origin` |
 | An agent reaches a project it does not work on | The connector's address opens one project |
 | Card text carries orders for an agent (prompt injection) | The contract calls card text data; the fields are listed in `untrusted_text`; the gates do not depend on what an agent believes |
@@ -25,6 +25,7 @@ a tunnel or `--host`: it has one user and no access control between people.
 | Secrets leak through the file viewer | Env files, keys, credential files, hidden folders and anything outside the project are refused. The server gives out only the page itself, not the folder it runs from |
 | Sensitive cards or agent logs reach a public repository | The board checks what a commit or push carries and refuses if the repository is public or unknown |
 | History is quietly rewritten | The activity log is a hash chain and the What's new tab shows where it breaks. That finds a careless edit, not a forger: whoever can write to the file can rebuild the chain or cut lines off its end. Commit the log, and git will show it |
+| A project you have downloaded brings programs of its own | Opening its board starts none of them. git and gh are found by the full paths of `PATH`, never in the folder of the project or in a `node_modules`, and git is told not to run what the config of a repository names and to go nowhere over the network. A commit you press runs the hooks and filters of that repository, as in a terminal |
 | A dependency or an action is hijacked | Exact versions from the lock file, audit in CI, actions pinned by commit, no secrets in CI |
 
 ## What they do not protect from

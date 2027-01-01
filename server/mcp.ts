@@ -16,6 +16,7 @@ import { PRODUCT } from '../src/product.ts';
 import { agentOf, identity } from './activity.ts';
 import { shipped } from './home.ts';
 import { readBody, send } from './http.ts';
+import type { Room } from './http.ts';
 import type { Json } from './http.ts';
 import type { Caller } from './desk.ts';
 import { toolList } from './mcp-tools.ts';
@@ -174,12 +175,12 @@ export function broke(res: ServerResponse, e: unknown, id?: Id): void {
 
 /**
  * One message of an agent and the answer to it. Who may talk to this project is checked before. `broken`: what is said when something
- * fails that nobody thought of. On the computer of its owner it is the reason itself.
+ * fails that nobody thought of. On the computer of its owner it is the reason itself. `room`: the memory that all the messages share.
  */
-export async function converse(req: IncomingMessage, res: ServerResponse, project: string, run: RunTool, broken: typeof broke = broke, heard?: Heard): Promise<void> {
+export async function converse(req: IncomingMessage, res: ServerResponse, project: string, run: RunTool, broken: typeof broke = broke, heard?: Heard, room?: Room): Promise<void> {
   let id: Id | undefined;
   try {
-    const message = await readBody(req);
+    const message = await readBody(req, room);
     if (message.jsonrpc !== '2.0' || (message.id !== undefined && typeof message.id !== 'string' && typeof message.id !== 'number')) return fail(res, 400, CODE.request, 'Not a JSON-RPC 2.0 message');
     if (message.id === undefined || typeof message.method !== 'string') {
       // A notification, or a reply to a question this server never asks: nothing to do and nothing to say.

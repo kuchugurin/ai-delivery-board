@@ -19,6 +19,17 @@ import { Store } from './store.ts';
 /** Another site must not show the board inside its own page and collect clicks on it. */
 export const PAGE_HEADERS = { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" };
 
+/**
+ * The built page needs nothing but its own files, and the browser is told so: if text of a card ever got into the page as code, it would not run and could
+ * not send anything away. While the page is being developed Vite writes scripts into it, so there it has only the headers above. The two styles are what
+ * react-aria writes by itself (how a touch scrolls), by their exact text.
+ */
+export const BUILT_PAGE_HEADERS = {
+  ...PAGE_HEADERS,
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'sha256-38RhXrc7EdReTKsOm23ZPOCUgniTUUcjky8QOOrQx6o=' 'sha256-gYiS/BvZvRcK27JIXTuwhZ3hs2+VJ1X+2gUlE+farlg='; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Referrer-Policy': 'no-referrer',
+};
+
 /** npm calls the window after itself, and the human has to find the sign-in code in it. */
 function nameWindow(name: string): void {
   if (process.platform === 'win32') process.title = name;

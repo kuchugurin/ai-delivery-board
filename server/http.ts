@@ -25,7 +25,13 @@ export function send(res: ServerResponse, status: number, data: Json, headers: R
 
 export const error = (code: string, message: string): Json => ({ error: { code, message } });
 
-export function readBody(req: IncomingMessage): Promise<Json> {
+/** Whoever counts the memory of all the requests together. `take` throws a Refusal when there is no room; after `free` nothing more is counted. */
+export interface Room {
+  take(bytes: number): void;
+  free(): void;
+}
+
+export function readBody(req: IncomingMessage, room?: Room): Promise<Json> {
   const ctype = req.headers['content-type'] ?? '';
   if (!ctype.startsWith('application/json')) {
     return Promise.reject(new Refusal('content_type', t('The request body must be JSON (Content-Type: application/json).', 'Тело запроса - JSON (Content-Type: application/json).'), 415));
@@ -33,15 +39,28 @@ export function readBody(req: IncomingMessage): Promise<Json> {
   return new Promise((resolveBody, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let refused = false;
+    const refuse = (e: unknown): void => {
+      refused = true;
+      chunks.length = 0;
+      room?.free();
+      reject(e as Error);
+    };
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_BODY) {
-        chunks.length = 0;
-        reject(new Refusal('too_large', t('The request body is larger than 1 MB.', 'Тело запроса больше 1 МБ.'), 413));
-        if (size > MAX_DRAIN) req.destroy();
-      } else chunks.push(chunk);
+      if (size > MAX_DRAIN) req.destroy();
+      if (refused) return;
+      if (size > MAX_BODY) return refuse(new Refusal('too_large', t('The request body is larger than 1 MB.', 'Тело запроса больше 1 МБ.'), 413));
+      try {
+        room?.take(chunk.length);
+        chunks.push(chunk);
+      } catch (e) {
+        refuse(e);
+      }
     });
+    req.on('close', () => room?.free());
     req.on('end', () => {
+      room?.free();
       let text: string;
       try {
         // Strictly UTF-8: a lenient read would silently turn foreign bytes into U+FFFD and write them to the board. curl

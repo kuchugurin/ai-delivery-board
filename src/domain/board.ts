@@ -1626,15 +1626,25 @@ function agentEditRefusal(board: Board, card: Card, fields: Partial<CardFields>)
       `${card.id} входит в ${card.milestone}. Убрать карточку из контрольной точки или перенести в другую может только человек.`,
     );
   }
+  if (fields.section !== undefined && fields.section !== card.section && card.criteria.some((c) => c.pin)) {
+    return humanOnly(
+      'This card has pinned criteria, and they go on holding in its section. Only a person moves the card to another one.',
+      'В карточке есть закреплённые критерии, и держаться они должны в её разделе. Перенести карточку в другой раздел может только человек.',
+    );
+  }
   if (fields.section !== undefined && fields.section !== card.section && buildStarted(card) && requirementsIn(board, card.section).length > 0) {
     return humanOnly(
       `Work has started, and its section "${card.section}" has pinned requirements. Only a person moves the card to another section.`,
       `Работа уже началась, а в разделе "${card.section}" есть закреплённые требования. Перенести карточку в другой раздел может только человек.`,
     );
   }
-  if (fields.criteria !== undefined && buildStarted(card)) {
+  if (fields.criteria !== undefined) {
     const kept = new Set(fields.criteria.map((c) => c.text));
-    if (card.criteria.some((c) => !kept.has(c.text))) {
+    // Other words are another criterion, and the pin would go without anybody noticing.
+    if (card.criteria.some((c) => c.pin && !kept.has(c.text))) {
+      return humanOnly('This criterion is pinned: it has to go on holding, so only a person rewrites or removes it.', 'Этот критерий закреплён: он должен держаться и дальше, поэтому переписать или убрать его может только человек.');
+    }
+    if (buildStarted(card) && card.criteria.some((c) => !kept.has(c.text))) {
       return humanOnly(
         'Work has started, so only a person can rewrite or remove a criterion. If one is wrong, use ask_human. You can still add new ones.',
         'Работа уже началась: переписать или убрать критерий может только человек. Если критерий неверный, спросите через ask_human. Добавить новый вы можете сами.',

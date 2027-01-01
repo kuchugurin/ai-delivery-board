@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
-import { PAGE_HEADERS } from './start.ts';
+import { BUILT_PAGE_HEADERS } from './start.ts';
 
 const TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
@@ -29,7 +29,7 @@ export function createPage(dir: string) {
   return (req: IncomingMessage, res: ServerResponse): void => {
     const path = new URL(req.url ?? '/', 'http://local').pathname;
     const file = files.get(path);
-    const headers = { ...PAGE_HEADERS, 'X-Content-Type-Options': 'nosniff' };
+    const headers = { ...BUILT_PAGE_HEADERS, 'X-Content-Type-Options': 'nosniff' };
     if (!file || (req.method !== 'GET' && req.method !== 'HEAD')) {
       res.writeHead(file ? 405 : 404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' }).end(file ? 'Read only' : 'Not found');
       return;

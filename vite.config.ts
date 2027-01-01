@@ -4,7 +4,7 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { guidePlugin } from './server/guide.ts';
-import { PAGE_HEADERS as headers } from './server/start.ts';
+import { BUILT_PAGE_HEADERS, PAGE_HEADERS } from './server/start.ts';
 import { kanbanApiPlugin } from './server/vite-plugin.ts';
 import pkg from './package.json' with { type: 'json' };
 
@@ -27,8 +27,8 @@ export default defineConfig({
   // Vite serves every file of this folder by its address. The page needs only its own sources and packages, so the rest is
   // closed: config/, board/, .private/, .cache/ hold prices, session ids and private words.
   // By default Vite lets a page from any port of this computer read the answers. This page needs no such permission.
-  server: { host: '127.0.0.1', port: PORT, strictPort: true, cors: false, headers, fs: { strict: true, allow: ['index.html', 'src', 'node_modules'] } },
-  preview: { host: '127.0.0.1', port: PORT, strictPort: true, cors: false, headers },
+  server: { host: '127.0.0.1', port: PORT, strictPort: true, cors: false, headers: PAGE_HEADERS, fs: { strict: true, allow: ['index.html', 'src', 'node_modules'] } },
+  preview: { host: '127.0.0.1', port: PORT, strictPort: true, cors: false, headers: BUILT_PAGE_HEADERS },
   test: {
     globals: true,
     environment: 'node',

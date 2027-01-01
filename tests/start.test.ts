@@ -74,9 +74,12 @@ describe('the page without Vite', () => {
     expect([page.status, page.headers.get('cache-control'), page.headers.get('content-type')]).toEqual([200, 'no-cache', 'text/html; charset=utf-8']);
     expect((await fetch(`${base}/assets/index-1.js`)).headers.get('cache-control')).toMatch(/immutable/);
   });
-  it('it cannot be shown inside the page of another site', async () => {
+  it('it cannot be shown inside the page of another site, and runs and loads nothing but its own files', async () => {
     const { headers } = await fetch(`${base}/`);
-    expect([headers.get('x-frame-options'), headers.get('content-security-policy')]).toEqual(['DENY', "frame-ancestors 'none'"]);
+    const policy = headers.get('content-security-policy')?.split('; ') ?? [];
+    expect(headers.get('x-frame-options')).toBe('DENY');
+    expect(policy).toEqual(expect.arrayContaining(["frame-ancestors 'none'", "default-src 'none'", "script-src 'self'", "connect-src 'self'"]));
+    expect(policy.join()).not.toMatch(/unsafe|https?:|\*/);
   });
   it.each(['/..%2fsecret.html', '/%2e%2e/secret.html', '/..\\secret.html', '/notes.txt', '/assets/', '/nothing'])('%s is not served', async (path) => {
     expect((await fetch(base + path)).status).toBe(404);

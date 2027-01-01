@@ -175,7 +175,8 @@ The board checks these on every write through the API. "A human" is someone sign
 
    The report goes to the database of hand-overs (section 1), not to the board file. No stage asks for files any more.
 6. **An agent tightens a card but does not loosen it.** It cannot lower the data class, choose a smaller size, change who
-   accepts the work or, once the card has ever been in Build, rewrite or remove a criterion. It can add criteria and check them (rule 13).
+   accepts the work or, once the card has ever been in Build, rewrite or remove a criterion. One that is pinned (rule 17) it never rewrites or
+   removes, in no stage, and it does not move such a card to another section. It can add criteria and check them (rule 13).
    On an accepted card an agent edits only `state`, `next`, `section`, `estimate_tokens`, `pull_requests`, `fixes` and `milestone`.
    When a human changes or removes a criterion there, the one that was accepted stays in `former_criteria`, and the card shows it. So does one
    that is changed or removed after the card was taken back into work.

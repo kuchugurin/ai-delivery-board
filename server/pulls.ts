@@ -21,6 +21,7 @@ import { HUB_FILE, touchedInPull } from '../src/domain/touched.ts';
 import type { HubFile, Touched } from '../src/domain/touched.ts';
 import { t } from '../src/i18n/index.ts';
 import { githubRepo } from './exposure.ts';
+import { program } from './programs.ts';
 
 export type PullState = 'open' | 'draft' | 'merged' | 'closed' | 'unknown';
 export type PullChecks = 'ok' | 'failed' | 'running' | null;
@@ -119,7 +120,7 @@ export const askPulls: PullLookup = (repo) =>
   new Promise((done, fail) => {
     const [owner, name] = repo.split('/');
     const args = ['api', 'graphql', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`];
-    execFile('gh', args, { timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(program('gh'), args, { timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {
         if ((error as { killed?: boolean }).killed) return fail(new Error(t(`no answer in ${TIMEOUT_MS / 1000} seconds`, `нет ответа ${TIMEOUT_MS / 1000} секунд`)));
         const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';

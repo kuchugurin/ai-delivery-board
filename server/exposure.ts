@@ -12,6 +12,7 @@ import { ACTIVITY_FILE, isSensitive, upgradeBoard } from '../src/domain/board.ts
 import type { Board } from '../src/domain/board.ts';
 import { USAGE_FILE } from '../src/domain/economics.ts';
 import { t } from '../src/i18n/index.ts';
+import { CAREFUL, READING_ENV, program } from './programs.ts';
 
 export type Visibility = 'private' | 'public' | 'unknown';
 /** Asks the host about `owner/name`. Tests put their own in. */
@@ -36,7 +37,7 @@ function overNetwork(url: string, platform: NodeJS.Platform): boolean {
 
 const gitSays = (dir: string, args: readonly string[]): Promise<string | null> =>
   new Promise((done) => {
-    execFile('git', [...args], { cwd: dir, timeout: 15_000, windowsHide: true }, (error, stdout) => done(error ? null : stdout.trim()));
+    execFile(program('git'), [...CAREFUL, ...args], { cwd: dir, timeout: 15_000, windowsHide: true, env: { ...process.env, ...READING_ENV } }, (error, stdout) => done(error ? null : stdout.trim()));
   });
 
 const OFF = /^(?:off|false|no|0)$/i;
@@ -58,7 +59,7 @@ export async function githubRepo(dir: string): Promise<{ readonly repo: string; 
 
 export const askGitHub: VisibilityLookup = (repo) =>
   new Promise((done) => {
-    execFile('gh', ['repo', 'view', repo, '--json', 'visibility', '--jq', '.visibility'], { timeout: 15_000, windowsHide: true }, (error, stdout) => {
+    execFile(program('gh'), ['repo', 'view', repo, '--json', 'visibility', '--jq', '.visibility'], { timeout: 15_000, windowsHide: true }, (error, stdout) => {
       const said = error ? '' : stdout.trim().toUpperCase();
       // INTERNAL is visible to a whole company, which is still more people than a personal data card allows.
       done(said === 'PRIVATE' ? 'private' : said === 'PUBLIC' || said === 'INTERNAL' ? 'public' : 'unknown');

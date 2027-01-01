@@ -18,13 +18,15 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ACCEPTED_STAGES, BOARD_FILE, PDLC_DIR, cardLabel, stageTitle } from '../src/domain/board.ts';
 import { count, t } from '../src/i18n/index.ts';
 import { LOCAL_FILES, exposureMessage, isExposed, sensitiveCards, visibilityOf } from './exposure.ts';
 import type { Exposed, VisibilityLookup } from './exposure.ts';
+import { CAREFUL, CAREFUL_ENV, READING_ENV, program } from './programs.ts';
 import type { Board, Card } from '../src/domain/board.ts';
 import { commitMessageOf } from '../src/domain/record.ts';
 import { isCheckFile, touchedOf } from '../src/domain/touched.ts';
@@ -85,18 +87,19 @@ export interface GitView {
 
 type GitRun = { readonly ok: true; readonly out: string } | { readonly ok: false; readonly message: string; readonly timedOut: boolean };
 
-function git(cwd: string, args: readonly string[], timeout = GIT_TIMEOUT_MS): Promise<GitRun> {
+/** `reads`: the board only looks. What a person has pressed, a commit and a push, may go to the network and run what the project has set for it. */
+function git(cwd: string, args: readonly string[], { reads = true, timeout = GIT_TIMEOUT_MS }: { readonly reads?: boolean; readonly timeout?: number } = {}): Promise<GitRun> {
   return new Promise((done) => {
     execFile(
-      'git',
-      [...args],
+      program('git'),
+      [...CAREFUL, ...args],
       {
         cwd,
         timeout,
         windowsHide: true,
         maxBuffer: 16 * 1024 * 1024,
         // The server cannot open a login window: a git that needs a password must fail at once, not wait.
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+        env: { ...process.env, ...(reads ? READING_ENV : CAREFUL_ENV), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
       },
       (error, stdout, stderr) => {
         if (!error) {
@@ -171,7 +174,32 @@ function changesOf(out: string, kinds: ReadonlyMap<string, FileChange['kind']>):
   return found;
 }
 
-/** Read the project's git. Writes nothing. */
+/**
+ * Whether the board file is another than the one in the index. `entry`: what `git ls-files --stage -v --debug` says of it. `git diff` would first put the
+ * file through a filter that the repository names, and that is a program. Only the line ends may differ: git changes them by itself. Behind a filter
+ * (Git LFS, git-crypt) the index never holds what lies on the disk; there it is the time and the size of the file that tell, and git keeps those too.
+ */
+async function differs(projectDir: string, entry: string): Promise<boolean> {
+  const file = join(projectDir, ...BOARD_FILE.split('/'));
+  const body = await readFile(file).catch(() => null);
+  if (entry.trim() === '') return body !== null; // not in git yet
+  const [, tag = '', blob = ''] = /^(\S) \d+ ([0-9a-f]+) 0\t/.exec(entry) ?? [];
+  // Told not to look at it (assume-unchanged, skip-worktree): git says nothing of it either.
+  if (/[a-zS]/.test(tag)) return false;
+  if (body === null || blob === '') return true; // deleted, or in the middle of a merge
+  const as = (b: Buffer) => createHash(blob.length === 64 ? 'sha256' : 'sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
+  if (as(body) === blob || as(Buffer.from(body.toString('latin1').replaceAll('\r\n', '\n'), 'latin1')) === blob) return false;
+  const [, seconds, nanos] = /^ +mtime: (\d+):(\d+)$/m.exec(entry) ?? [];
+  const size = /^ +size: (\d+)/m.exec(entry)?.[1];
+  const now = await stat(file, { bigint: true }).catch(() => null);
+  if (now === null || seconds === undefined || nanos === undefined || String(now.size) !== size) return true;
+  // A git that keeps whole seconds writes no parts of them.
+  if (String(now.mtimeNs / 1_000_000_000n) !== seconds || (Number(nanos) !== 0 && now.mtimeNs % 1_000_000_000n !== BigInt(nanos))) return true;
+  const attribute = await git(projectDir, ['check-attr', '-z', 'filter', '--', BOARD_FILE]);
+  return !attribute.ok || /^(?:unspecified|unset|set|)$/.test(attribute.out.split('\0')[2] ?? '');
+}
+
+/** Read the project's git. Writes nothing, and starts nothing that the repository names. */
 export async function readGit(projectDir: string): Promise<GitState> {
   // One process for three questions: starting git is the slow part, and every answer of the board waits for it. Without
   // commits the joint question fails, and then the folder is asked about alone.
@@ -185,18 +213,17 @@ export async function readGit(projectDir: string): Promise<GitState> {
   if (!where.ok) return failed(t('The repository has no commits yet. Make the first one in a terminal.', 'В репозитории ещё нет коммитов - первый делается из терминала.'));
   const [, head, ref] = where.out.trim().split(/\r?\n/);
   const branch = ref && ref !== 'HEAD' ? ref : null;
-  const [upstreamRun, aheadRun, logRun, rawRun, treeRun, trackedRun, ignoredRun] = await Promise.all([
+  const [upstreamRun, aheadRun, logRun, rawRun, entryRun, ignoredRun] = await Promise.all([
     git(projectDir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']),
     git(projectDir, ['log', '-n200', LOG_FORMAT, '@{u}..HEAD']),
     git(projectDir, ['log', `-n${LOG_DEPTH}`, LOG_FORMAT, 'HEAD']),
     git(projectDir, ['-c', 'core.quotepath=off', 'diff', '--cached', '--raw', '-z', '--full-index', '--no-renames']),
-    git(projectDir, ['diff', '--name-only', '--', BOARD_FILE]),
-    git(projectDir, ['ls-files', '--error-unmatch', '--', BOARD_FILE]),
+    git(projectDir, ['ls-files', '--stage', '-v', '--debug', '--', BOARD_FILE]),
     git(projectDir, ['check-ignore', '-q', '--', BOARD_FILE]),
   ]);
   if (!logRun.ok) return failed(t(`git could not read the history: ${logRun.message}`, `git не прочитал историю: ${logRun.message}`));
   if (!rawRun.ok) return failed(t(`git could not read the index: ${rawRun.message}`, `git не прочитал индекс: ${rawRun.message}`));
-  if (!treeRun.ok) return failed(t(`git could not compare the board: ${treeRun.message}`, `git не сравнил доску: ${treeRun.message}`));
+  if (!entryRun.ok) return failed(t(`git could not compare the board: ${entryRun.message}`, `git не сравнил доску: ${entryRun.message}`));
   // A branch may have no upstream. That is not a failure but "nowhere to push", and the dialog says so.
   const upstream = upstreamRun.ok ? upstreamRun.out.trim() || null : null;
   let ahead: GitCommit[] = [];
@@ -225,7 +252,6 @@ export async function readGit(projectDir: string): Promise<GitState> {
     if (commit.card !== null && !byCard.has(commit.card)) byCard.set(commit.card, commit);
   }
   const ignored = ignoredRun.ok; // check-ignore -q: 0 means ignored
-  const untrackedBoard = !trackedRun.ok && existsSync(join(projectDir, ...BOARD_FILE.split('/')));
   return {
     branch,
     upstream,
@@ -233,7 +259,7 @@ export async function readGit(projectDir: string): Promise<GitState> {
     ahead,
     staged,
     touched,
-    boardChanged: !ignored && (staged.includes(BOARD_FILE) || treeRun.out.trim() !== '' || untrackedBoard),
+    boardChanged: !ignored && (staged.includes(BOARD_FILE) || (await differs(projectDir, entryRun.out))),
     index: createHash('sha256').update(`${head}\n${rawRun.out}`).digest('hex').slice(0, 12),
     problem: null,
     byCard,
@@ -355,9 +381,9 @@ export function commitCard(
     const now = await readGit(projectDir);
     if (now.index !== state.index || now.head !== state.head || now.branch !== state.branch || now.boardChanged !== state.boardChanged) return movedOn();
     const message = commitMessageOf(card.record) ?? '';
-    const unstage = () => (state.staged.includes(BOARD_FILE) ? null : git(projectDir, ['reset', '-q', '--', BOARD_FILE]));
+    const unstage = () => (state.staged.includes(BOARD_FILE) ? null : git(projectDir, ['reset', '-q', '--', BOARD_FILE], { reads: false }));
     if (state.boardChanged) {
-      const add = await git(projectDir, ['add', '--', BOARD_FILE]);
+      const add = await git(projectDir, ['add', '--', BOARD_FILE], { reads: false });
       if (!add.ok) return { kind: 'refused', message: t(`git could not stage the board: ${add.message}`, `git не взял доску в коммит: ${add.message}`) };
       // With nothing to protect nobody was asked who can read the repository, so nothing may have appeared since.
       if (!isExposed(exposed) && (await sensitiveInIndex(projectDir))) {
@@ -370,7 +396,7 @@ export function commitCard(
       const file = join(dir, 'message.txt');
       writeFileSync(file, `${message}\n`, 'utf8');
       // `whitespace` keeps message lines that start with "#".
-      const run = await git(projectDir, ['commit', '--cleanup=whitespace', '-F', file], COMMIT_TIMEOUT_MS);
+      const run = await git(projectDir, ['commit', '--cleanup=whitespace', '-F', file], { reads: false, timeout: COMMIT_TIMEOUT_MS });
       if (!run.ok) {
         await unstage();
         return { kind: 'refused', message: commitRefusal(run.message, run.timedOut) };
@@ -526,7 +552,7 @@ export function pushProject(projectDir: string, board: Board, head: unknown, ask
     const run = await git(
       projectDir,
       ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', remoteName, `${state.head}:${mergeRef}`],
-      PUSH_TIMEOUT_MS,
+      { reads: false, timeout: PUSH_TIMEOUT_MS },
     );
     if (!run.ok) return { kind: 'refused', message: pushRefusal(run.message, run.timedOut) };
     const n = state.ahead.length;

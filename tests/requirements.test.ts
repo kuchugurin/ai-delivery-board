@@ -71,6 +71,24 @@ describe('a criterion is pinned', () => {
     expect(updateCard(b, 'K-001', { criteria: [{ text: 'First: done', done: true, result: '4 of 4' }] }, on(1), agent()).criteria[0]).toMatchObject({ pin: true, result: '4 of 4' });
   });
 
+  it('an agent does not get rid of the pin by other words, also before the work has begun', () => {
+    const b = emptyBoard();
+    createCard(b, { title: 'Later', criteria: [{ text: ORDER, done: false, pin: true }, { text: EMAIL, done: false }] }, on(1), HUMAN);
+    const to = (...texts: string[]) => () => updateCard(b, 'K-001', { criteria: texts.map((text) => ({ text, done: false })) }, on(1), agent());
+    expect([code(to(EMAIL)), code(to(`${ORDER}.`, EMAIL))]).toEqual(['human_only', 'human_only']);
+    expect(to(ORDER, 'The rest is still being planned')().criteria.map((c) => c.pin === true)).toEqual([true, false]);
+    updateCard(b, 'K-001', { criteria: [{ text: `${ORDER}.`, done: false }] }, on(1), HUMAN);
+    expect(b.cards[0].criteria[0]).not.toHaveProperty('pin');
+  });
+
+  it('an agent does not move what is pinned into another section, where nobody would answer for it', () => {
+    const b = emptyBoard();
+    createCard(b, { title: 'Later', section: 'Orders', criteria: [{ text: ORDER, done: false, pin: true }] }, on(1), HUMAN);
+    createCard(b, { title: 'Free', section: 'Orders', criteria: [{ text: EMAIL, done: false }] }, on(1), HUMAN);
+    const move = (id: string, who = agent()) => () => updateCard(b, id, { section: 'Misc' }, on(2), who);
+    expect([code(move('K-001')), code(move('K-002')), code(move('K-001', HUMAN))]).toEqual(['human_only', 'allowed', 'allowed']);
+  });
+
   it('on accepted work it is a requirement at once, and the same words are not taken twice', () => {
     const b = pinned();
     const pin = (day: number) => updateCard(b, 'K-001', { criteria: [{ text: ORDER, done: true, pin: true }, { text: EMAIL, done: true, pin: true }] }, on(day), HUMAN);
