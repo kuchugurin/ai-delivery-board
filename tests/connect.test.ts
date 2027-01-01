@@ -1,9 +1,9 @@
 // `npm run connect` writes into other people's projects, so it must show first, add only its own lines, take them back, and
 // stop before it damages anything.
 import { execFile, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const SLOW = 40_000;
@@ -307,6 +307,29 @@ describe('--local: only for the one who runs it', () => {
       'To connect Claude Code for you alone, run this in the folder of the project: claude mcp add --transport http kanban http://127.0.0.1:7771/mcp/shop',
     ]);
     expect((await said('--lang', 'ru'))[1]).toBe('Чтобы подключить Claude Code только для себя, выполните в папке проекта: claude mcp add --transport http kanban http://127.0.0.1:7771/mcp/shop');
+  });
+
+  it('a git that the project has brought is not started, whatever PATH says', { timeout: SLOW }, async () => {
+    const windows = process.platform === 'win32';
+    const name = windows ? 'git.exe' : 'git';
+    const real = (process.env.PATH ?? '').split(delimiter).filter((x) => isAbsolute(x) && !x.includes('node_modules') && existsSync(join(x, name)));
+    expect(real).not.toEqual([]);
+    const brought = ['.', 'tools', 'node_modules/.bin'];
+    for (const folder of brought) {
+      mkdirSync(path(folder), { recursive: true });
+      // On Windows it is node under this name, which understands nothing of git; elsewhere it says that it has run.
+      if (windows) copyFileSync(process.execPath, path(join(folder, name)));
+      else writeFileSync(path(join(folder, name)), `#!/bin/sh\necho ran >> "${join(root, 'RAN')}"\nexit 1\n`, { mode: 0o755 });
+    }
+    for (const first of ['.', '', 'tools', path('node_modules/.bin'), ...(windows ? ['"."'] : [])]) {
+      const PATH = [first, ...real.map((x) => (windows ? `"${x}"` : x))].join(delimiter);
+      const { code, out } = await new Promise<{ code: number; out: string }>((done) => {
+        const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|NoDefaultCurrentDirectoryInExePath)$/i.test(k)));
+        execFile(process.execPath, [resolve(__dirname, '../scripts/connect.mjs'), ...LOCAL], { cwd: path('.'), env: { ...env, PATH, KANBAN_PROJECTS_ROOT: root, KANBAN_ARCHIVE: join(root, '.archive') } }, (e, stdout, stderr) => done({ code: e ? Number(e.code) : 0, out: stdout + stderr }));
+      });
+      expect([first, code, out.includes('git does not work')]).toEqual([first, 0, false]);
+    }
+    expect(existsSync(join(root, 'RAN'))).toBe(false);
   });
 
   it('a config that git tracks is left alone', { timeout: SLOW }, async () => {

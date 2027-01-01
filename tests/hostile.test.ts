@@ -103,9 +103,9 @@ it('a program is found by the full paths of PATH, never in the current folder', 
   const path = '.;;tools;%TEMP%;"C:\\Program Files\\Git\\cmd";D:\\more';
   expect(findProgram('git', path, () => true, 'win32')).toBe('C:\\Program Files\\Git\\cmd\\git.exe');
   expect(findProgram('git', path, there('D:\\more\\git.exe', 'git.exe', '.\\git.exe', 'tools\\git.exe'), 'win32')).toBe('D:\\more\\git.exe');
-  expect(findProgram('git', path, there('git.exe', '.\\git.exe'), 'win32')).toBe('git is not in PATH');
+  expect(findProgram('git', path, there('git.exe', '.\\git.exe'), 'win32')).toBe('C:\\git is not in PATH');
   expect(findProgram('git', '.::tools:/usr/bin', () => true, 'linux')).toBe('/usr/bin/git');
-  expect(findProgram('git', '.::tools', () => true, 'darwin')).toBe('git is not in PATH');
+  expect(findProgram('git', '.::tools', () => true, 'darwin')).toBe('/git is not in PATH');
 });
 
 it('a program is not taken from what a project has brought: npx puts that first into PATH', () => {

@@ -21,13 +21,13 @@ const canStart = (file: string): boolean => {
 
 /**
  * By PATH, and only by its full paths: "." and an empty entry are the current folder again. What lies in node_modules was brought by a project. Not
- * found: a name that is nowhere, so that starting it says ENOENT.
+ * found: a full path that is nowhere, so that starting it says ENOENT. A bare name would be looked for in PATH again, and "." may be all there is in it.
  */
 export function findProgram(name: string, path: string, isThere: (file: string) => boolean = canStart, platform: NodeJS.Platform = process.platform): string {
   const windows = platform === 'win32';
   const folders = windows ? path.split(';').map((x) => x.trim().replace(/^"(.*)"$/, '$1')) : path.split(':');
   const full = folders.filter((x) => (windows ? /^(?:[a-z]:[\\/]|\\\\)/i : /^\//).test(x) && !/(?:^|[\\/])node_modules(?:[\\/]|$)/i.test(x));
-  return full.map((x) => (windows ? win32.join(x, `${name}.exe`) : posix.join(x, name))).find(isThere) ?? `${name} is not in PATH`;
+  return full.map((x) => (windows ? win32.join(x, `${name}.exe`) : posix.join(x, name))).find(isThere) ?? `${windows ? 'C:\\' : '/'}${name} is not in PATH`;
 }
 
 const found = new Map<string, string>();

@@ -18,7 +18,7 @@
 // is listed in .git/info/exclude, a private twin of .gitignore. The two ways replace each other:
 // connecting for everyone takes the private text out, and `--remove` takes out both (with `--local`, only what git does not track).
 import { execFileSync } from 'node:child_process';
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
@@ -148,13 +148,30 @@ const mentioned = new RegExp(`"${ours.source.slice(1, -1)}"`);
 /** Thrown when a file cannot be changed safely. Then nothing is written at all. */
 class Problem extends Error {}
 
+// The same care as in server/programs.ts, which this script cannot import: the project may be somebody else's, and it is only read here. So git is taken only
+// from the full paths of PATH, never from the current folder ("." and an empty entry are that too) nor from what a project has brought, and is started by its
+// full path. What git starts by itself looks for programs in the same folders.
+const WINDOWS = process.platform === 'win32';
+const FOLDERS = (process.env.PATH ?? '')
+  .split(delimiter)
+  .map((x) => (WINDOWS ? x.trim().replace(/^"(.*)"$/, '$1') : x))
+  .filter((x) => (WINDOWS ? /^(?:[a-z]:[\\/]|\\\\)/i : /^\//).test(x) && !/(?:^|[\\/])node_modules(?:[\\/]|$)/i.test(x));
+Object.assign(process.env, { NoDefaultCurrentDirectoryInExePath: '1', GIT_ALLOW_PROTOCOL: '', GIT_NO_LAZY_FETCH: '1', PATH: FOLDERS.join(delimiter) });
+const canStart = (file) => {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+// Not found: a full path that is nowhere. A bare name would be looked for in the current folder again when PATH is empty.
+const GIT = FOLDERS.map((x) => join(x, WINDOWS ? 'git.exe' : 'git')).find(canStart) ?? `${WINDOWS ? 'C:\\' : '/'}git is not in PATH`;
+
 /** What git says in the project; `null` if it says no. */
 function git(...args) {
   try {
-    // The same care as in server/programs.ts, which this script cannot import: the project may be somebody else's, and it is only read here.
-    Object.assign(process.env, { NoDefaultCurrentDirectoryInExePath: '1', GIT_ALLOW_PROTOCOL: '', GIT_NO_LAZY_FETCH: '1' });
-    process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((x) => !/(?:^|[\\/])node_modules(?:[\\/]|$)/i.test(x)).join(delimiter);
-    return execFileSync('git', ['-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', ...args], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync(GIT, ['-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit', ...args], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return null;
   }
