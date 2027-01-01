@@ -110,6 +110,41 @@
     inline-size: 27%;
   }
 
+  /* On a phone three columns are as wide as two phones: each row is read from top to bottom, and the name of the column stands over its words. */
+  @media (max-width: 700px) {
+    .tabs [role='tablist'] {
+      flex: 0 1 auto; /* as wide as the window, so that the tabs go to a second line */
+    }
+
+    .table thead {
+      display: none;
+    }
+
+    .table :is(tbody, tr, th, td) {
+      display: block;
+    }
+
+    .table tbody tr {
+      padding-block: var(--space-150);
+    }
+
+    .table tbody tr + tr {
+      border-block-start: var(--border-width-hair) solid color-mix(in srgb, var(--semantic-color-border-default) 60%, transparent);
+    }
+
+    .table.table tbody :is(th, td) {
+      inline-size: auto;
+      padding-block: var(--space-50);
+      border: 0;
+    }
+
+    .table td::before {
+      content: attr(data-name);
+      display: block;
+      font-size: var(--font-size-200);
+    }
+  }
+
   .withIcon {
     display: flex;
     gap: var(--space-100);

@@ -9,7 +9,7 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
-## Unreleased
+## 0.15.0
 
 **What is new**
 
@@ -20,12 +20,19 @@ again. Boards of an older schema are upgraded when they are read.
 - **If a card changes while you read**, the others are accepted, and it stays with a note of what has changed.
 - **The history of a card** says who accepted it and with how many others.
 - **On a small screen** the titles in this list have room again: the project stands under the title.
+- **Security: a project you have downloaded cannot start its own programs through the board.** Until now, on Windows, a `git.exe` in the folder of a project was started as soon as
+  its board was opened, and on any system so was a program named in the config of its repository. Now git and gh are found by `PATH` alone and never in a `node_modules`, and
+  looking at a project runs nothing that it brings and goes nowhere over the network.
+- **An agent cannot get rid of a pinned criterion**, also before the work has begun: only you rewrite it, remove it or move its card to another section.
+- **A board file kept in Git LFS or git-crypt** counts as changed only when it was changed.
+- **The page of the board runs and loads only its own files**: the browser is told to refuse everything else.
+- **On a phone** the guide in a window is read from top to bottom instead of being cut at the side, and the **Costs** tab does not slide sideways.
 - **For programs.** `POST /api/tenants/<project>/accept` accepts several cards, `checked` in the answer of the board says who checked what waits, and a line of
   `history` may have `together`. All of it is in the [contract](docs/DATA-CONTRACT.md#6-rules), rule 18.
 
 **What you need to do**
 
-- Nothing.
+- Update if you open projects of other people on Windows, or repositories you got as an archive.
 
 ## 0.14.0
 

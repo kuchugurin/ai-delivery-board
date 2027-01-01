@@ -42,7 +42,7 @@ function SectionTable({ section }: { readonly section: GuideSection }) {
                 <Cell cell={first} slot={slots[0]} />
               </th>
               {rest.map((cell, i) => (
-                <td key={section.head[i + 1]}>
+                <td key={section.head[i + 1]} data-name={section.head[i + 1]}>
                   <Cell cell={cell} slot={slots[i + 1]} />
                 </td>
               ))}

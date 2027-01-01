@@ -23,6 +23,7 @@
 
   /* On a phone the times are wider than the page: they slide under the finger. */
   .times {
+    position: relative; /* or the hidden fields of the buttons stretch the page */
     max-inline-size: 100%;
     overflow-x: auto;
     scrollbar-width: none;
