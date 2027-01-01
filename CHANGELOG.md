@@ -9,6 +9,14 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## 0.15.1
+
+**What is fixed**
+
+- **Connecting an agent takes git only from the full folders of `PATH`**, as the board does since 0.15.0. If your `PATH` held "." or a relative folder, a `git` that lay
+  in the project you were connecting could be started.
+- **When there is no git or gh on the computer**, the board does not look for them once more in the current folder.
+
 ## 0.15.0
 
 **What is new**
