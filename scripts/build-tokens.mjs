@@ -15,6 +15,8 @@ import { mkdirSync } from 'node:fs';
 const here = dirname(fileURLToPath(import.meta.url));
 const TOKENS_DIR = resolve(here, '../src/design-system/foundations/tokens');
 const SRC = resolve(TOKENS_DIR, 'source');
+/** A source is a pattern and not a path: a backslash in it escapes the next character, so on Windows too it goes with slashes. */
+const from = (file) => resolve(SRC, file).replace(/\\/g, '/');
 export const DEFAULT_OUT = resolve(TOKENS_DIR, 'generated');
 
 const HEADER = [
@@ -73,7 +75,7 @@ function lightConfig(outDir) {
   const buildPath = outDir.replace(/\\/g, '/') + '/';
   return {
     log: { verbosity: 'silent' },
-    source: [resolve(SRC, 'primitives.json'), resolve(SRC, 'semantic.light.json'), resolve(SRC, 'components.json')],
+    source: [from('primitives.json'), from('semantic.light.json'), from('components.json')],
     platforms: {
       out: {
         transformGroup: 'css',
@@ -91,7 +93,7 @@ function darkConfig(outDir) {
   const buildPath = outDir.replace(/\\/g, '/') + '/';
   return {
     log: { verbosity: 'silent' },
-    source: [resolve(SRC, 'primitives.json'), resolve(SRC, 'semantic.dark.json')],
+    source: [from('primitives.json'), from('semantic.dark.json')],
     platforms: {
       out: {
         transformGroup: 'css',
