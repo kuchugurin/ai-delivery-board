@@ -12,7 +12,7 @@ import { useKanban } from './KanbanProvider';
 import { ShelvedCard } from './ShelvedCard';
 import styles from './Kanban.module.css';
 
-const texts = (): Record<ShelfId, { title: string; empty: string; description: string }> => ({
+const texts = (erases: boolean): Record<ShelfId, { title: string; empty: string; description: string }> => ({
   archive: {
     title: t('Archive', 'Архив'),
     empty: t('The archive is empty', 'Архив пуст'),
@@ -24,10 +24,15 @@ const texts = (): Record<ShelfId, { title: string; empty: string; description: s
   trash: {
     title: t('Trash', 'Корзина'),
     empty: t('The trash is empty', 'Корзина пуста'),
-    description: t(
-      'Not being done, with a reason. "Return to board" puts a card back; "Delete for good" removes it from the file, and its number is not reused.',
-      'Не делаем - с причиной. "Вернуть на доску" ставит карточку обратно; "Удалить насовсем" убирает её из файла, номер не возвращается.',
-    ),
+    description: erases
+      ? t(
+          'Not being done, with a reason. "Return to board" puts a card back; "Delete for good" removes it from the file, and its number is not reused.',
+          'Не делаем - с причиной. "Вернуть на доску" ставит карточку обратно; "Удалить насовсем" убирает её из файла, номер не возвращается.',
+        )
+      : t(
+          'Not being done, with a reason. "Return to board" puts a card back; "Delete" takes it out of the trash, and an admin can bring it back.',
+          'Не делаем - с причиной. "Вернуть на доску" ставит карточку обратно; "Удалить" убирает её из корзины, и вернуть её может администратор.',
+        ),
   },
 });
 
@@ -47,7 +52,7 @@ export function ShelfDialog({ shelf }: { readonly shelf: ShelfId }) {
   const q = query.trim().toLowerCase();
   const shown = list.filter((c) => matches(c, q));
   const card = shown.find((c) => c.id === chosen) ?? shown[0];
-  const text = texts()[shelf];
+  const text = texts(can.erases)[shelf];
 
   const choose = (id: string) => {
     setChosen(id);
@@ -151,7 +156,7 @@ export function ShelfDialog({ shelf }: { readonly shelf: ShelfId }) {
                           }}
                           data-kanban-shelf-delete=""
                         >
-                          {confirm === card.id ? t('Really delete?', 'Точно удалить?') : t('Delete for good', 'Удалить насовсем')}
+                          {confirm === card.id ? t('Really delete?', 'Точно удалить?') : can.erases ? t('Delete for good', 'Удалить насовсем') : t('Delete', 'Удалить')}
                         </CtbButton>
                       ) : null}
                     </>

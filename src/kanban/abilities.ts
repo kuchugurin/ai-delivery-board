@@ -16,9 +16,11 @@ export interface Abilities {
   readonly folder: boolean;
   /** The pull requests of the cards are known. */
   readonly pulls: boolean;
+  /** A card that is deleted from the trash is gone. Where it is not, somebody else can bring it back, and the page says so. */
+  readonly erases: boolean;
 }
 
-export const EVERYTHING: Abilities = { write: true, lead: true, costs: true, folder: true, pulls: true };
+export const EVERYTHING: Abilities = { write: true, lead: true, costs: true, folder: true, pulls: true, erases: true };
 
 /** Whether this card is for them to change: what was accepted is changed by the one who accepts. */
 export const mayChange = (can: Abilities, card: Pick<Card, 'stage'>): boolean => can.write && (can.lead || !ACCEPTED_STAGES.includes(card.stage));
