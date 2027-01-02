@@ -1,6 +1,7 @@
 // While a person decides about a card, agents write to the others. A board that is a folder compares the version of the whole file, so what the
 // person sends is late every time. The fresh board comes with the refusal, and the page looks at the card itself: nothing new on it, and the
-// decision goes once more; something new, and the person is told what, before anything is decided.
+// decision goes once more; something new, and the person is told what, before anything is decided. A server compares card by card, but it cannot know that the
+// page has read the board again since the card was opened, so there it is the page that says it too.
 import { ApiError } from '../api/client';
 import type { Board, Card } from '../domain/board';
 import { t } from '../i18n';

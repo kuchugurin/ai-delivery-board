@@ -605,28 +605,29 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
   const [known] = useState(() => new Known());
   useEffect(() => known.open(opened, board), [board, known, opened]);
   const wrote = useCallback((id: string, fields: readonly string[]) => known.wrote(id, fields, latest.current), [known]);
-  /** On this computer: the refusal for a person who has not seen something on this card yet. */
+  /** The refusal for a person who has not seen something on this card yet. */
   const tell = useCallback(
     (seen: Card | undefined, now: Board | null | undefined): OperationResult | null => {
-      const news = folder && seen !== undefined && now ? known.tell(seen, now) : null;
+      const news = seen !== undefined && now ? known.tell(seen, now) : null;
       return news === null ? null : { ok: false, message: news.words, fresh: now ?? undefined, news: news.card };
     },
-    [folder, known],
+    [known],
   );
   /**
    * A decision about one card: `seen` is what it is made on. It holds while nothing is new on that card, whatever agents have written to the others. A server
-   * compares card by card itself, so there the page adds nothing.
+   * compares card by card itself, but by the version the page sends, and the page has read the board again since the person opened the card: what came with
+   * that only the page knows. It says so before anything is sent, so nobody is asked for their finger in vain.
    */
   const decide = useCallback(
     async (seen: Card | undefined, send: (v: number) => Promise<BoardPayload>): Promise<OperationResult> => {
-      if (!folder || seen === undefined) return write(send);
+      if (seen === undefined) return write(send);
       const holds = (now: Board | null) => now === null || newsFor(seen, now) === null;
       const late = () => Promise.reject(new Error(t('The card has changed meanwhile. Look at it and try again.', 'Карточку тем временем изменили. Посмотрите и повторите.')));
       // Asked before every try, the first one too: while it waited for its turn, the page may have read the board again.
       const r = await write((v) => (holds(latest.current) ? send(v) : late()), holds);
       return r.ok ? r : (tell(seen, latest.current) ?? r);
     },
-    [folder, tell, write],
+    [tell, write],
   );
 
   /** By the board the page shows, or by a newer one that has just come. */
@@ -793,7 +794,7 @@ export function KanbanProvider({ tenant, projects = [], signedIn = true, initial
         const [seen, shown] = [board?.cards.find((c) => c.id === id), shownCode(id)];
         const send = (v: number) => api.updateCard(tenant, v, id, patch, reason, shown);
         // Accepted or sent back in the form: the same decision as by the buttons.
-        const decided = folder && seen?.stage === 'verify' && patch.stage !== undefined;
+        const decided = seen?.stage === 'verify' && patch.stage !== undefined;
         const r = decided
           ? await decide(known.seen(seen), send)
           : await write(send, (fresh) => {
