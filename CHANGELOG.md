@@ -9,6 +9,14 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## Unreleased
+
+**What has changed**
+
+- **The Russian page uses Russian words for the spend and for the sizes of tasks.** The tab "Costs" and the sizes Trivial, Small and Large have plainer names there; the English
+  page stays as it is. In the file of the board and for agents nothing changes: `trivial`, `small`, `full`. A table with the sizes in either language can be imported.
+- **In the tables of the spend, cards are sorted by size from large to small** and back, not by the alphabet.
+
 ## 0.16.0
 
 **What is new**

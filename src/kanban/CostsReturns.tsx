@@ -203,7 +203,7 @@ function compared(report: EconomicsReport, picture: ReturnsPicture): Widget {
     ],
     columns: [
       { id: 'cards', title: t('Cards', 'Карточек'), wide: 62, say: String, rank: 1 },
-      { id: 'mean', title: t('Average', 'Средняя'), wide: 62, say: price, hint: t(`The average price of the accepted ones, rework included. Of fewer than ${ENOUGH} it is not counted`, `Средняя цена принятых, вместе с переделками. Если их меньше ${ENOUGH}, не считается`) },
+      { id: 'mean', title: t('Average', 'В среднем'), wide: 62, say: price, hint: t(`The average price of the accepted ones, rework included. Of fewer than ${ENOUGH} it is not counted`, `Средняя цена принятых, вместе с переделками. Если их меньше ${ENOUGH}, не считается`) },
       { id: 'tokens', title: t('Tokens each', 'Токенов'), wide: 72, say: formatTokens, rank: 2, hint: t(`The average of the accepted ones. Of fewer than ${ENOUGH} it is not counted`, `В среднем на принятую. Если их меньше ${ENOUGH}, не считается`) },
     ],
   });

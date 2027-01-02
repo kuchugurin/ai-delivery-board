@@ -53,10 +53,10 @@ export const ACCEPTED_STAGES: readonly StageId[] = ['release', 'retro'];
 
 /** Task size on the screen. In the file, the API and the connector the field keeps its first name, `track`: agents write it. */
 export const TRACKS = [
-  { id: 'trivial', title: 'Trivial' },
-  { id: 'small', title: 'Small' },
+  { id: 'trivial', get title() { return t('Trivial', 'Мелкая'); } },
+  { id: 'small', get title() { return t('Small', 'Средняя'); } },
   // The stored value is older than the word people read.
-  { id: 'full', title: 'Large' },
+  { id: 'full', get title() { return t('Large', 'Крупная'); } },
 ] as const;
 export type TrackId = (typeof TRACKS)[number]['id'];
 
@@ -941,7 +941,7 @@ function cleanFields(data: unknown, partial: boolean): SentFields {
     out.title = line(data, 'title', LIMITS.title, t('Title', 'Название'));
   }
   if ('track' in data) {
-    if (!oneOf(TRACKS, data.track)) throw new Refusal('invalid_track', t('Task size (track) must be trivial, small or full (Large on the page).', 'Размер задачи (track) - trivial, small или full (на странице Large).'));
+    if (!oneOf(TRACKS, data.track)) throw new Refusal('invalid_track', t('Task size (track) must be trivial, small or full (Large on the page).', 'Размер задачи (track) - trivial, small или full (на странице "Крупная").'));
     out.track = data.track;
   }
   if ('data_class' in data) {

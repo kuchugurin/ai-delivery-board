@@ -76,7 +76,7 @@ export function KanbanWorkspace() {
           // Whoever sets dates finds it without being told; the others see it where it is used.
           ...((can.write && can.lead) || hasTimeline(board) || tab === 'timeline' ? [{ id: 'timeline', label: `${t('Timeline', 'Сроки')}${late > 0 ? ` · ${late}` : ''}` }] : []),
           ...(hasRequirements(board) || tab === 'requirements' ? [{ id: 'requirements', label: t('Requirements', 'Требования') }] : []),
-          ...(can.costs ? [{ id: 'economics', label: t('Costs', 'Экономика') }] : []),
+          ...(can.costs ? [{ id: 'economics', label: t('Costs', 'Расходы') }] : []),
           { id: 'activity', label: `${t("What's new", 'Что нового')}${unseenActivity > 0 && tab !== 'activity' ? ` · ${unseenActivity}` : ''}` },
         ]}
         selectedKey={tab}

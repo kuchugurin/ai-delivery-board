@@ -116,7 +116,7 @@ function tasksOf(report: EconomicsReport, i: Insights, measure: Measure, open: (
         },
         ...lengthOf(spent, measure),
         paint: toneOf(colourIn(models, model)),
-        hint: [c.title, c.id, FATE[fateOf(c.place)].title(), ...(x ? [t(`${trackTitle(c.track)} usually costs ${formatUsdShort(x.usual)}`, `обычная цена ${trackTitle(c.track)}: ${formatUsdShort(x.usual)}`)] : [])].filter(Boolean).join(', '),
+        hint: [c.title, c.id, FATE[fateOf(c.place)].title(), ...(x ? [t(`${trackTitle(c.track)} usually costs ${formatUsdShort(x.usual)}`, `обычная цена размера "${trackTitle(c.track)}": ${formatUsdShort(x.usual)}`)] : [])].filter(Boolean).join(', '),
         // An archived card opens in the archive; a deleted one is not anywhere.
         ...(c.place === null ? {} : { open: () => open(c.id) }),
       };
@@ -255,7 +255,7 @@ export function CostsOverview({ report, time, agent, sheet, onPick }: CostsOverv
         description={
           can.folder
             ? t('"Count again" reads the sessions of Claude Code, Codex and opencode on this computer.', '"Пересчитать" прочитает сессии Claude Code, Codex и opencode на этом компьютере.')
-            : t('The numbers come from the computers where the agents work. Connect one on the page "Costs" in the menu.', 'Числа присылают компьютеры, на которых работают агенты. Подключить их можно на странице "Экономика" в меню.')
+            : t('The numbers come from the computers where the agents work. Connect one on the page "Costs" in the menu.', 'Числа присылают компьютеры, на которых работают агенты. Подключить их можно на странице расходов в меню.')
         }
       />
     );
@@ -269,7 +269,7 @@ export function CostsOverview({ report, time, agent, sheet, onPick }: CostsOverv
   return (
     <Read.Provider value={{ at, setAt, nameOf: (n) => bucketName(step, buckets[n]?.start ?? '') }}>
       <CostsCanvas
-        label={t('Costs', 'Экономика')}
+        label={t('Costs', 'Расходы')}
         sheet={sheet}
         widgets={[
           chart({

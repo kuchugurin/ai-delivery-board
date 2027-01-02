@@ -15,6 +15,8 @@ import type { FactId } from './view';
 import styles from './Kanban.module.css';
 
 export const trackTitle = (id: Card['track']) => TRACKS.find((x) => x.id === id)?.title ?? id;
+/** The sizes from the largest, as a table sorted by them shows them. */
+export const trackWords = (): string[] => TRACKS.map((x) => x.title).reverse();
 export const dataClassTitle = (id: Card['data_class']) => DATA_CLASSES.find((d) => d.id === id)?.title ?? id;
 
 /** "20.10.2026": the card date as people read it, not as it is stored. */

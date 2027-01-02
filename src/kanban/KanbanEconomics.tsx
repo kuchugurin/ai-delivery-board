@@ -97,7 +97,7 @@ export function KanbanEconomics() {
   // The agent the open work is counted for is one for all the views.
   const agent = economics.config.agents.find((a) => a.id === picked) ?? economics.config.agents[0];
   return (
-    <CanvasWorkspace label={t('Costs', 'Экономика')}>
+    <CanvasWorkspace label={t('Costs', 'Расходы')}>
       <div className={styles.page} data-kanban-economics-tab={view}>
         <div className={styles.bar}>
           <CtbRadioGroup

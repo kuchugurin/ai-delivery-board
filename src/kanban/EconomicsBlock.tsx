@@ -61,7 +61,7 @@ function savedBasis(s: SavedForecast): string {
   const from =
     s.basis === 'manual'
       ? t('It is the estimate on the card.', 'Это оценка из карточки.')
-      : t(`The median of accepted cards of size ${size}: ${s.cards}.`, `Медиана принятых карточек размера ${size}, их было ${s.cards}.`);
+      : t(`The median of accepted cards of size ${size}: ${s.cards}.`, `Медиана принятых карточек размера "${size}", их было ${s.cards}.`);
   return `${when} ${from}`;
 }
 
@@ -73,7 +73,7 @@ function forecastBasis(data: CardEconomics): string {
   const volume = volumes.size === 1 ? t(` That is about ${[...volumes][0]} tokens.`, ` Это около ${[...volumes][0]} токенов.`) : '';
   if (bases.has('manual')) return `${BASIS_TITLES.manual[0]?.toUpperCase()}${BASIS_TITLES.manual.slice(1)}: ${tokens} ${t('tokens', 'токенов')}.`;
   const own = bases.has('agent_track') ? t(' An agent with enough such tasks has a median of its own.', ' У агента, у которого таких задач достаточно, медиана своя.') : '';
-  return `${t(`The median of accepted cards of size ${track}.`, `Медиана принятых карточек размера ${track}.`)}${own}${volume}`;
+  return `${t(`The median of accepted cards of size ${track}.`, `Медиана принятых карточек размера "${track}".`)}${own}${volume}`;
 }
 
 /** A table row is one agent: what it has already spent on the card and what the task will cost with it. */
@@ -150,7 +150,7 @@ export function EconomicsBlock({ data, config, counted, error }: EconomicsBlockP
   // One card, one forecast to look at: the kept one, and before the work starts those of the agents.
   const choice = data !== null && data.forecast.length > 0 && (saved === null || newEstimate(data));
   // Work that is over, or was thrown away, waits for no forecast.
-  const later = data !== null && isOpen(data) ? t(`It appears when ${MIN_HISTORY} cards of size ${trackOf(data)} with spend are accepted, or from an estimate on the card.`, `Появится, когда примут ${MIN_HISTORY} карточки размера ${trackOf(data)} с расходом, или по оценке в карточке.`) : null;
+  const later = data !== null && isOpen(data) ? t(`It appears when ${MIN_HISTORY} cards of size ${trackOf(data)} with spend are accepted, or from an estimate on the card.`, `Появится, когда примут ${MIN_HISTORY} карточки размера "${trackOf(data)}" с расходом, или по оценке в карточке.`) : null;
   const how = [
     {
       term: t('Actual', 'Факт'),
@@ -168,9 +168,9 @@ export function EconomicsBlock({ data, config, counted, error }: EconomicsBlockP
     },
   ];
   return (
-    <section className={kanban.viewSection} aria-label={t('Economics', 'Экономика')} data-kanban-economics={data?.id}>
+    <section className={kanban.viewSection} aria-label={t('Economics', 'Расходы')} data-kanban-economics={data?.id}>
       <h3 className={kanban.recordHead}>
-        <span className={kanban.recordHeadMain}>{t('Economics', 'Экономика')}</span> <CtbFieldInfo label={t('How it is counted', 'Как считается')} parts={how} placement="bottom start" />
+        <span className={kanban.recordHeadMain}>{t('Economics', 'Расходы')}</span> <CtbFieldInfo label={t('How it is counted', 'Как считается')} parts={how} placement="bottom start" />
       </h3>
       {error ? (
         <p className={styles.error}>{error}</p>

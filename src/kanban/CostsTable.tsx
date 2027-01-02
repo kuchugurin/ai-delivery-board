@@ -24,6 +24,8 @@ export interface Column {
   readonly tone?: 'full' | 'light';
   /** What it is, said when the pointer stands on its name. */
   readonly hint?: string;
+  /** Words with an order of their own, the first at the top: the alphabet would put a middle size last. */
+  readonly words?: readonly string[];
 }
 export interface TableLine {
   readonly id: string;
@@ -48,9 +50,10 @@ const GAP = 14;
 
 const isNone = (x: Values[string]): boolean => x === null || x === undefined || x === 0 || x === '';
 /** A line with nothing in this column stands at the end, whichever way it is sorted. */
-const order = (by: string, up: boolean) => (a: TableLine, b: TableLine) => {
+export const order = (by: string, up: boolean, words?: readonly string[]) => (a: TableLine, b: TableLine) => {
   const [x, y] = [a.values[by], b.values[by]];
   if (isNone(x) !== isNone(y)) return isNone(x) ? 1 : -1;
+  if (words) return (words.indexOf(String(x)) - words.indexOf(String(y))) * (up ? -1 : 1);
   const n = typeof x === 'number' && typeof y === 'number' ? y - x : String(x ?? '').localeCompare(String(y ?? ''));
   return up ? -n : n;
 };
@@ -103,7 +106,7 @@ function Table({ head, columns, by, lines, total, empty, apart: always = false, 
   const tones = shown.some((c) => c.tone === 'light');
 
   const sort = asked?.of === by && shown.some((c) => c.id === asked.by) ? asked : { of: by, by, up: false };
-  const sorted = [...lines].sort(order(sort.by, sort.up));
+  const sorted = [...lines].sort(order(sort.by, sort.up, columns.find((c) => c.id === sort.by)?.words));
   // A line is a row of the sheet; the head of the tile and the space under the lines take two.
   const fit = Math.max(1, room.rows - (apart ? 3 : 2));
   const open = all && lines.length > fit;

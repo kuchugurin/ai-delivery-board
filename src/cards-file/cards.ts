@@ -57,7 +57,10 @@ const MEANINGS: ReadonlyMap<string, readonly Field[]> = (() => {
   return all;
 })();
 
-const TRACK_WORDS: Readonly<Record<string, TrackId>> = Object.fromEntries(TRACKS.flatMap((x) => [[x.id, x.id], [same(x.title), x.id]]));
+// Both languages, whatever the page speaks: a table taken away from a Russian board comes to an English one, and older Russian tables have the English words.
+const TRACK_WORDS: Readonly<Record<string, TrackId>> = {
+  trivial: 'trivial', мелкая: 'trivial', small: 'small', средняя: 'small', full: 'full', large: 'full', крупная: 'full',
+};
 const DATA_WORDS: Readonly<Record<string, DataClassId>> = {
   public: 'public', открытые: 'public', internal: 'internal', внутренние: 'internal', confidential: 'confidential', конфиденциальные: 'confidential',
   personal: 'personal', 'personal data': 'personal', персональные: 'personal', 'персональные данные': 'personal',
@@ -132,7 +135,7 @@ export function blankTables(): Table[] {
     ['section', 20, t(`A short topic that gathers cards, up to ${LIMITS.newSection} characters.`, `Короткая тема, которая собирает карточки, до ${LIMITS.newSection} знаков.`)],
     ['milestone', 30, t(`What this task is needed for: a name from the sheet "${dates.title}", or one that is on the board. Can be left empty.`, `Для чего нужна эта задача: название с листа "${dates.title}" или точка, которая уже есть на доске. Можно не заполнять.`), { table: MILESTONES, column: TITLE }],
     ['stage', 12, t('Where the work stands. Empty: Inbox. Accepted work is not imported: a person accepts it on the board.', 'Где сейчас работа. Пусто - Inbox. Принятое не загружается: принимает человек на доске.'), open],
-    ['track', 10, t('How big it is. Empty: Small.', 'Насколько большая. Пусто - Small.'), TRACKS.map((x) => x.title)],
+    ['track', 10, t('How big it is. Empty: Small.', 'Насколько большая. Пусто - средняя.'), TRACKS.map((x) => x.title)],
     ['data', 20, t('What data it touches. Empty: Internal.', 'Какие данные затрагивает. Пусто - внутренние.'), DATA_CLASSES.map((x) => x.title)],
     ['owner', 18, t('Who will accept the work.', 'Кто примет работу.')],
     ['next', 36, t('The next step.', 'Следующий шаг.')],

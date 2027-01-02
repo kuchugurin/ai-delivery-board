@@ -20,7 +20,7 @@ import { Spread } from './CostsSpread';
 import { table } from './CostsTable';
 import type { Column, TableLine } from './CostsTable';
 import { FATE, FateBadge, Read, toneOf } from './CostsTiles';
-import { formatDate, trackTitle } from './KanbanCard';
+import { formatDate, trackTitle, trackWords } from './KanbanCard';
 import { useKanban } from './KanbanProvider';
 import { agoWord, periodTitle } from './Period';
 import type { Looked } from './Period';
@@ -92,7 +92,7 @@ function linesOf(report: EconomicsReport, agent: AgentProfile | undefined, retur
           c.title,
           c.id,
           FATE[fateOf(c.place)].title(),
-          u !== null && usd >= ABOVE * u ? t(`${trackTitle(c.track)} usually costs ${price(u)}`, `обычная цена ${trackTitle(c.track)}: ${price(u)}`) : '',
+          u !== null && usd >= ABOVE * u ? t(`${trackTitle(c.track)} usually costs ${price(u)}`, `обычная цена размера "${trackTitle(c.track)}": ${price(u)}`) : '',
           unpriced && usd > 0 ? t('one of the models has no price: it cost more', 'у одной из моделей нет цены: на деле дороже') : '',
         ].filter(Boolean).join(', '),
         // An archived card opens in the archive; a deleted one is not anywhere.
@@ -109,7 +109,7 @@ const cardColumns = (): Column[] => [
   { id: 'back', title: t('Sent back', 'Возвраты'), wide: 66, say: String, adds: true, rank: 3, hint: t('How many times the card was sent back', 'Сколько раз карточку возвращали') },
   { id: 'again', title: t('Rework', 'Переделка'), wide: 74, say: price, adds: true, rank: 4, hint: t('The part of the price spent after the card had been sent back', 'Часть цены, которую потратили после возврата') },
   { id: 'ahead', title: t('Ahead', 'Впереди'), wide: 62, say: formatUsdAbout, adds: true, rank: 4, hint: t('What is left of the forecast', 'Сколько осталось по прогнозу') },
-  { id: 'size', title: t('Size', 'Размер'), wide: 62, rank: 2 },
+  { id: 'size', title: t('Size', 'Размер'), wide: 62, rank: 2, words: trackWords() },
   { id: 'model', title: t('Model', 'Модель'), wide: 128, rank: 4 },
   { id: 'section', title: t('Section', 'Раздел'), wide: 110, rank: 5 },
   { id: 'place', title: t('Where it is', 'Где она'), wide: 70, rank: 5 },
@@ -128,7 +128,7 @@ function groupsOf(list: readonly CardEconomics[], idOf: (c: CardEconomics) => st
 }
 const groupColumns = (): Column[] => [
   { id: 'cards', title: t('Cards', 'Карточек'), wide: 62, say: String, adds: true, rank: 1 },
-  { id: 'mean', title: t('Average', 'Средняя'), wide: 62, say: price },
+  { id: 'mean', title: t('Average', 'В среднем'), wide: 62, say: price },
   { id: 'usual', title: t('Median', 'Медиана'), wide: 62, say: price, rank: 2, hint: TITLE.usual.hint() },
   { id: 'high', title: t('9 of 10 under', '9 из 10 до'), wide: 72, say: price, rank: 3, hint: TITLE.high.hint() },
   { id: 'back', title: t('Sent back', 'Возвраты'), wide: 66, say: (n) => `${Math.round(n * 100)}%`, rank: 4, hint: t(`Which part of the cards was sent back at least once. Of fewer than ${ENOUGH} it is not counted`, `Какую часть карточек возвращали хотя бы раз. Если их меньше ${ENOUGH}, не считается`) },
