@@ -1,5 +1,7 @@
 // The demo: made-up projects `shop` and `billing`, so that one can look around without pointing the board at projects of one's own.
 // `npm run demo` in a clone, `npx ai-delivery-board demo` without one. Delete its folder to start over.
+//
+// The cards are the same in both languages, word beside word. Each language has a folder of its own, so whatever was tried in one stays there.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,12 +9,23 @@ import { SCHEMA, localIso } from '../src/domain/board.ts';
 import type { Board, Card, ShelvedCard, StageId, StageMove, Timeline } from '../src/domain/board.ts';
 import { forecastToSave } from '../src/domain/economics.ts';
 import type { EconomicsConfig, UsageLedger, UsageSession } from '../src/domain/economics.ts';
+import { DEFAULT_LANG, langOfHeader } from '../src/i18n/index.ts';
+import type { Lang } from '../src/i18n/index.ts';
 import { appendActivity } from './activity.ts';
 import type { ActivityFacts, AgentIdentity } from './activity.ts';
 import { BoardDb } from './db.ts';
 import { HandOvers } from './hand-overs.ts';
 import { shipped } from './home.ts';
 import { Prices } from './prices.ts';
+
+/** The language of this computer, as far as the board speaks it. */
+export const langHere = (locale = Intl.DateTimeFormat().resolvedOptions().locale): Lang => langOfHeader(locale);
+export const demoFolder = (lang: Lang): string => (lang === DEFAULT_LANG ? 'demo' : `demo-${lang}`);
+
+/** One of the two: the demo is made before anybody has asked for a page, so the language is not that of a request. */
+type Say = (en: string, ru: string) => string;
+const SECTIONS = { Account: 'Кабинет', Catalog: 'Каталог', Checkout: 'Заказ', Delivery: 'Доставка', Documents: 'Документы', Payments: 'Платежи', Storefront: 'Витрина' } as const;
+type Section = keyof typeof SECTIONS;
 
 /** The demo is always about the last days: `days` ago at `time`. */
 const ago = (days: number, time = '10:00'): string => {
@@ -25,19 +38,19 @@ const at = ago(9);
 /** The same as a day, ahead of today or behind it. */
 const day = (ahead: number): string => ago(-ahead).slice(0, 10);
 
-const card = (n: number, section: string, title: string, stage: StageId, extra: Partial<Card> = {}): Card => ({
+const cardIn = (t: Say) => (n: number, section: Section, title: string, stage: StageId, extra: Partial<Card> = {}): Card => ({
   id: `K-${String(n).padStart(3, '0')}`,
   title,
   track: 'small',
   data_class: 'internal',
-  criteria: [{ text: 'Works on a phone', done: stage === 'release' }],
+  criteria: [{ text: t('Works on a phone', 'Работает на телефоне'), done: stage === 'release' }],
   docs: `docs/pdlc/K-${String(n).padStart(3, '0')}/`,
-  ok_owner: 'Anna',
+  ok_owner: t('Anna', 'Анна'),
   date: at.slice(0, 10),
   stage,
   state: '',
   next: '',
-  section,
+  section: t(section, SECTIONS[section]),
   record: '',
   source: null,
   created_at: at,
@@ -53,134 +66,157 @@ const accepted = (days: number, began = days + 3): StageMove[] => [
   { at: ago(days, '16:00'), from: 'verify', to: 'release' },
 ];
 
-const boards = {
+const boardsIn = (t: Say, card = cardIn(t)) => ({
   shop: [
-    card(1, 'Checkout', 'Gift cards', 'inbox', { criteria: [], state: 'An idea from support' }),
-    card(2, 'Catalog', 'Search by photo', 'discovery', { track: 'full', milestone: 'M-3', history: [{ at: ago(9, '10:30'), from: 'inbox', to: 'discovery' }] }),
-    card(3, 'Account', 'Order history export', 'plan', {
+    card(1, 'Checkout', t('Gift cards', 'Подарочные карты'), 'inbox', { criteria: [], state: t('An idea from support', 'Идея от поддержки') }),
+    card(2, 'Catalog', t('Search by photo', 'Поиск по фото'), 'discovery', { track: 'full', milestone: 'M-3', history: [{ at: ago(9, '10:30'), from: 'inbox', to: 'discovery' }] }),
+    card(3, 'Account', t('Order history export', 'Выгрузка истории заказов'), 'plan', {
       track: 'full',
       data_class: 'personal',
-      next: 'Choose the format of the file',
+      next: t('Choose the format of the file', 'Выбрать формат файла'),
       questions: [
-        { id: 1, text: 'How far back does the export go?', options: ['The last 12 months: enough for a tax return', 'All orders: the file may be large'], advice: 1, at: ago(3, '14:10'), asked_by: 'Claude Code', closed_at: ago(3, '15:00'), answer: 'The last 12 months: enough for a tax return', answered_by: null },
+        {
+          id: 1,
+          text: t('How far back does the export go?', 'За какой срок выгружать заказы?'),
+          options: [t('The last 12 months: enough for a tax return', 'За последние 12 месяцев: для налоговой хватает'), t('All orders: the file may be large', 'Все заказы: файл может быть большим')],
+          advice: 1,
+          at: ago(3, '14:10'),
+          asked_by: 'Claude Code',
+          closed_at: ago(3, '15:00'),
+          answer: t('The last 12 months: enough for a tax return', 'За последние 12 месяцев: для налоговой хватает'),
+          answered_by: null,
+        },
       ],
     }),
     // The other one to try: an agent has come to a choice that is not its own to make.
-    card(4, 'Catalog', 'Faster product page', 'build', {
+    card(4, 'Catalog', t('Faster product page', 'Быстрая страница товара'), 'build', {
       milestone: 'M-3',
       history: [
         { at: ago(6, '10:20'), from: 'inbox', to: 'plan' },
         { at: ago(1, '12:41'), from: 'plan', to: 'build' },
       ],
-      state: 'Images are lazy, fonts are next',
-      next: 'Your choice of the fonts, then the measurement',
+      state: t('Images are lazy, fonts are next', 'Фото грузятся при прокрутке, на очереди шрифты'),
+      next: t('Your choice of the fonts, then the measurement', 'Вам: решить про шрифт, потом агент замерит скорость'),
       questions: [
         {
           id: 1,
-          text: 'The brand font takes 0.9 seconds of the 2.4. What do we do with it?',
-          options: ['Show the text at once in a system font, then swap: the page jumps a little', 'Keep the brand font in headings only: about 0.6 seconds faster', 'Leave it as it is and speed up the rest'],
+          text: t('The brand font takes 0.9 seconds of the 2.4. What do we do with it?', 'Фирменный шрифт занимает 0,9 секунды из 2,4. Что с ним делать?'),
+          options: [
+            t('Show the text at once in a system font, then swap: the page jumps a little', 'Сразу показать текст обычным шрифтом, потом заменить: страница слегка дёрнется'),
+            t('Keep the brand font in headings only: about 0.6 seconds faster', 'Оставить фирменный шрифт только в заголовках: быстрее примерно на 0,6 секунды'),
+            t('Leave it as it is and speed up the rest', 'Оставить как есть и ускорять остальное'),
+          ],
           advice: 2,
           at: ago(1, '12:55'),
           asked_by: 'Codex',
         },
       ],
     }),
-    card(5, 'Checkout', 'Checkout without an account', 'verify', {
+    card(5, 'Checkout', t('Checkout without an account', 'Заказ без регистрации'), 'verify', {
       milestone: 'M-2',
       history: [
         { at: ago(4, '16:20'), from: 'build', to: 'verify' },
-        { at: ago(4, '18:05'), from: 'verify', to: 'build', reason: 'The email is still in the order after delivery' },
+        { at: ago(4, '18:05'), from: 'verify', to: 'build', reason: t('The email is still in the order after delivery', 'После доставки почта осталась в заказе') },
         {
           at: ago(1, '12:21'),
           from: 'build',
           to: 'verify',
-          own_decisions: ['The email is deleted by a nightly job, not at once: up to 24 hours after delivery', 'A guest order cannot be moved to an account later: left out'],
+          own_decisions: [
+            t('The email is deleted by a nightly job, not at once: up to 24 hours after delivery', 'Почту удаляет ночная задача, а не сразу: до 24 часов после доставки'),
+            t('A guest order cannot be moved to an account later: left out', 'Перенести гостевой заказ в кабинет потом нельзя: этого не делал'),
+          ],
         },
       ],
       track: 'full',
       criteria: [
-        { text: 'An order goes through without an account', done: true, result: '12 of 12 test orders', checked_by: 'Claude Code' },
-        { text: 'The email is not stored after delivery', done: false },
+        { text: t('An order goes through without an account', 'Заказ проходит без регистрации'), done: true, result: t('12 of 12 test orders', '12 из 12 тестовых заказов'), checked_by: 'Claude Code' },
+        { text: t('The email is not stored after delivery', 'Почта не хранится после доставки'), done: false },
       ],
-      next: 'Check the second criterion',
-      record: '**What it is.** A guest can buy without signing up.\n\n**How to check** · http://127.0.0.1:3000/checkout\n1. Put an item in the cart and check out\n   → the order page opens without a sign-in\n\n```commit\nfeat(checkout): K-005 guest checkout\n```',
+      next: t('Check the second criterion', 'Проверить второй критерий'),
+      record: t(
+        '**What it is.** A guest can buy without signing up.\n\n**How to check** · http://127.0.0.1:3000/checkout\n1. Put an item in the cart and check out\n   → the order page opens without a sign-in\n\n```commit\nfeat(checkout): K-005 guest checkout\n```',
+        '**Что это.** Гость покупает, не регистрируясь.\n\n**Как проверить** · http://127.0.0.1:3000/checkout\n1. Положите товар в корзину и оформите заказ\n   → страница заказа откроется без входа\n\n```commit\nfeat(checkout): K-005 заказ без регистрации\n```',
+      ),
     }),
-    card(6, 'Storefront', 'New footer', 'release', { track: 'trivial', criteria: [{ text: 'Links open', done: true }], history: accepted(8, 9) }),
-    card(7, 'Delivery', 'Pick-up points on the map', 'inbox'),
-    card(8, 'Catalog', 'Compare two products', 'inbox', { milestone: 'M-3' }),
-    card(9, 'Storefront', 'Dark theme', 'design', { track: 'full' }),
+    card(6, 'Storefront', t('New footer', 'Новый подвал сайта'), 'release', { track: 'trivial', criteria: [{ text: t('Links open', 'Ссылки открываются'), done: true }], history: accepted(8, 9) }),
+    card(7, 'Delivery', t('Pick-up points on the map', 'Пункты выдачи на карте'), 'inbox'),
+    card(8, 'Catalog', t('Compare two products', 'Сравнение двух товаров'), 'inbox', { milestone: 'M-3' }),
+    card(9, 'Storefront', t('Dark theme', 'Тёмная тема'), 'design', { track: 'full' }),
     // The one to try: the tests are green, and what was asked for is not there. Open it, read the results, send it back with a reason.
-    card(10, 'Checkout', 'One-step payment', 'verify', {
+    card(10, 'Checkout', t('One-step payment', 'Оплата в один шаг'), 'verify', {
       milestone: 'M-2',
-      state: 'All 412 tests pass',
-      next: 'Your decision: the check of the other agent has failed',
+      state: t('All 412 tests pass', 'Все 412 тестов проходят'),
+      next: t('Your decision: the check of the other agent has failed', 'Вам решать: проверка другого агента не прошла'),
       history: [
         { at: ago(2, '09:40'), from: 'plan', to: 'build' },
-        { at: ago(1, '17:15'), from: 'build', to: 'verify', own_decisions: ['The email goes out together with the payment: if the mail server is slow, nobody sends it again'] },
+        { at: ago(1, '17:15'), from: 'build', to: 'verify', own_decisions: [t('The email goes out together with the payment: if the mail server is slow, nobody sends it again', 'Письмо уходит вместе с оплатой: если почтовый сервер не ответил, повторно его никто не шлёт')] },
       ],
       criteria: [
-        { text: 'A payment goes through in one step', done: true, result: '40 of 40 payments', checked_by: 'Claude Code' },
-        { text: 'An email arrives after every payment', done: false, failed: true, result: '40 payments, 38 emails', check_by: 'other_agent', checked_by: 'Codex' },
+        { text: t('A payment goes through in one step', 'Оплата проходит в один шаг'), done: true, result: t('40 of 40 payments', '40 оплат из 40'), checked_by: 'Claude Code' },
+        { text: t('An email arrives after every payment', 'Письмо приходит после каждой оплаты'), done: false, failed: true, result: t('40 payments, 38 emails', '40 оплат, 38 писем'), check_by: 'other_agent', checked_by: 'Codex' },
       ],
-      record: '**What it is.** A customer pays in one step and gets an email about it.\n\n**How to check** · http://127.0.0.1:3000/checkout\n1. Pay for an order with the test card\n   → the email arrives within a minute\n\n```commit\nfeat(checkout): K-010 one-step payment\n```',
+      record: t(
+        '**What it is.** A customer pays in one step and gets an email about it.\n\n**How to check** · http://127.0.0.1:3000/checkout\n1. Pay for an order with the test card\n   → the email arrives within a minute\n\n```commit\nfeat(checkout): K-010 one-step payment\n```',
+        '**Что это.** Покупатель платит в один шаг и получает об этом письмо.\n\n**Как проверить** · http://127.0.0.1:3000/checkout\n1. Оплатите заказ тестовой картой\n   → письмо придёт в течение минуты\n\n```commit\nfeat(checkout): K-010 оплата в один шаг\n```',
+      ),
     }),
-    card(11, 'Account', 'Sign in with a passkey', 'release', { track: 'full', milestone: 'M-2', history: accepted(6) }),
-    card(12, 'Checkout', 'Promo code field', 'release', { milestone: 'M-2', history: accepted(1) }),
+    card(11, 'Account', t('Sign in with a passkey', 'Вход по отпечатку'), 'release', { track: 'full', milestone: 'M-2', history: accepted(6) }),
+    card(12, 'Checkout', t('Promo code field', 'Поле для промокода'), 'release', { milestone: 'M-2', history: accepted(1) }),
     // The same way to its end: sent back once, checked again, accepted, and dearer than usual because of that.
-    card(13, 'Catalog', 'Filter by size', 'release', {
+    card(13, 'Catalog', t('Filter by size', 'Отбор по размеру'), 'release', {
       milestone: 'M-3',
-      criteria: [{ text: 'The filter works in every category', done: true, result: '14 of 14', check_by: 'other_agent', checked_by: 'Codex' }],
+      criteria: [{ text: t('The filter works in every category', 'Отбор работает в каждом разделе'), done: true, result: t('14 of 14', '14 из 14'), check_by: 'other_agent', checked_by: 'Codex' }],
       history: [
         { at: ago(5, '10:00'), from: 'plan', to: 'build' },
         { at: ago(4, '15:20'), from: 'build', to: 'verify' },
-        { at: ago(4, '16:10'), from: 'verify', to: 'build', reason: 'Works in 3 categories of 14' },
+        { at: ago(4, '16:10'), from: 'verify', to: 'build', reason: t('Works in 3 categories of 14', 'Работает в 3 разделах из 14') },
         { at: ago(3, '17:30'), from: 'build', to: 'verify' },
         { at: ago(2, '16:00'), from: 'verify', to: 'release' },
       ],
     }),
   ],
-  billing: [card(1, 'Documents', 'Invoices in PDF', 'design'), card(2, 'Payments', 'Refund by one button', 'inbox')],
-};
+  billing: [card(1, 'Documents', t('Invoices in PDF', 'Счета в PDF'), 'design'), card(2, 'Payments', t('Refund by one button', 'Возврат одной кнопкой'), 'inbox')],
+});
 
 /** Accepted earlier and put away. The costs need them: three accepted cards of a size make a forecast, five make an average. */
-const earlier = (n: number, days: number, section: string, title: string, extra: Partial<Card> = {}): ShelvedCard => ({
-  ...card(n, section, title, 'release', { date: ago(days + 3).slice(0, 10), created_at: ago(days + 3), history: accepted(days), ...extra }),
+const earlierIn = (t: Say) => (n: number, days: number, section: Section, title: string, extra: Partial<Card> = {}): ShelvedCard => ({
+  ...cardIn(t)(n, section, title, 'release', { date: ago(days + 3).slice(0, 10), created_at: ago(days + 3), history: accepted(days), ...extra }),
   shelf: { at: ago(days - 1, '09:00'), from: 'release', reason: '' },
 });
-const archives: Readonly<Record<string, ShelvedCard[]>> = {
+const archivesIn = (t: Say, earlier = earlierIn(t)): Readonly<Record<string, ShelvedCard[]>> => ({
   shop: [
-    earlier(14, 12, 'Catalog', 'Sort by price', { milestone: 'M-3' }),
-    earlier(15, 14, 'Delivery', 'Courier delivery by the hour', { track: 'full', milestone: 'M-1' }),
-    earlier(16, 17, 'Account', 'Change the email address', { milestone: 'M-1' }),
-    earlier(17, 19, 'Checkout', 'Pay with a saved card', { track: 'full', milestone: 'M-1' }),
-    earlier(18, 21, 'Storefront', 'Banner on the first page', { milestone: 'M-1' }),
-    earlier(19, 24, 'Delivery', 'Track the parcel', { milestone: 'M-1' }),
+    earlier(14, 12, 'Catalog', t('Sort by price', 'Сортировка по цене'), { milestone: 'M-3' }),
+    earlier(15, 14, 'Delivery', t('Courier delivery by the hour', 'Курьер к нужному часу'), { track: 'full', milestone: 'M-1' }),
+    earlier(16, 17, 'Account', t('Change the email address', 'Смена адреса почты'), { milestone: 'M-1' }),
+    earlier(17, 19, 'Checkout', t('Pay with a saved card', 'Оплата сохранённой картой'), { track: 'full', milestone: 'M-1' }),
+    earlier(18, 21, 'Storefront', t('Banner on the first page', 'Баннер на главной'), { milestone: 'M-1' }),
+    earlier(19, 24, 'Delivery', t('Track the parcel', 'Где посылка'), { milestone: 'M-1' }),
   ],
-};
+});
 
 /**
  * What has to be ready, and by what day: one milestone is reached, one is near and waits for the human, one is far. The cards accepted above give the pace
  * for its forecast. `billing` has none, as a project that does not need dates.
  */
-const timelines: Readonly<Record<string, Timeline>> = {
+const timelinesIn = (t: Say): Readonly<Record<string, Timeline>> => ({
   shop: {
     next_milestone: 4,
     milestones: [
-      { id: 'M-1', title: 'First orders with delivery', due: day(-12), created_at: ago(27), shifts: [], reached: { at: ago(14, '16:10'), on: day(-14) } },
+      { id: 'M-1', title: t('First orders with delivery', 'Первые заказы с доставкой'), due: day(-12), created_at: ago(27), shifts: [], reached: { at: ago(14, '16:10'), on: day(-14) } },
       // The one somebody counts on: it keeps its first date and says why it moved.
       {
         id: 'M-2',
-        title: 'Checkout in under a minute',
+        title: t('Checkout in under a minute', 'Заказ меньше чем за минуту'),
         due: day(5),
         created_at: ago(27),
         pinned: { at: ago(9, '11:00'), first: day(1), cards: 3 },
-        shifts: [{ at: ago(5, '11:20'), from: day(1), to: day(5), cause: 'more_work', reason: 'Support asked for a checkout without an account' }],
+        shifts: [{ at: ago(5, '11:20'), from: day(1), to: day(5), cause: 'more_work', reason: t('Support asked for a checkout without an account', 'Поддержка попросила заказ без регистрации') }],
       },
-      { id: 'M-3', title: 'The right item is easy to find', due: day(40), created_at: ago(27), shifts: [] },
+      { id: 'M-3', title: t('The right item is easy to find', 'Нужный товар легко найти'), due: day(40), created_at: ago(27), shifts: [] },
     ],
     pauses: [],
   },
-};
+});
 
 const boardOf = (cards: Card[], archive: ShelvedCard[] = [], timeline?: Timeline): Board => ({
   schema: SCHEMA, version: 1, next_number: cards.length + archive.length + 1, next_journal: 1, wip: { plan: 3, build: 3 }, cards, archive, trash: [], journal: [], ...(timeline ? { timeline } : {}),
@@ -242,7 +278,9 @@ const done: readonly (readonly [days: number, time: string, agent: AgentIdentity
 ];
 
 /** Makes the demo in `root`, unless it is there from the last time, and returns the settings under which the board shows it. */
-export function makeDemo(root: string): Record<string, string> {
+export function makeDemo(root: string, lang: Lang = DEFAULT_LANG): Record<string, string> {
+  const t: Say = (en, ru) => (lang === 'ru' ? ru : en);
+  const [boards, archives, timelines] = [boardsIn(t), archivesIn(t), timelinesIn(t)];
   const example = shipped('config/economics.example.json');
   const prices = JSON.parse(readFileSync(example, 'utf8')) as EconomicsConfig;
   const ledgerOf = (sessions: UsageSession[]): UsageLedger => ({ schema: 1, updated_at: ago(1, '18:00'), sessions });
@@ -278,14 +316,23 @@ export function makeDemo(root: string): Record<string, string> {
     const by = { agent: 'Claude Code', model: 'claude-opus-5-6' };
     handOvers.add('shop', guest, {
       ...by, at: first.at, own_decisions: [],
-      solution: 'The email is kept with the order, and the order page shows it to the guest.', review: 'Nobody has read the code yet.', risks: 'The email is kept with the order.',
+      solution: t('The email is kept with the order, and the order page shows it to the guest.', 'Почта хранится вместе с заказом, и страница заказа показывает её гостю.'), review: t('Nobody has read the code yet.', 'Код ещё никто не читал.'), risks: t('The email is kept with the order.', 'Почта хранится вместе с заказом.'),
     });
     handOvers.settle('shop', guest, 'returned', back.at, back.reason ?? null, 1);
     handOvers.add('shop', guest, {
       ...by, at: second.at, own_decisions: second.own_decisions ?? [],
-      solution: 'A guest order keeps the email in the order itself until delivery, and a nightly job deletes it. A separate table of guests was not needed: nothing else is known about them.',
-      review: 'Read by a fresh session: 3 findings. Two fixed (the email stayed in the log; the job skipped cancelled orders), one left: the page has no text for an empty cart, it was so before.',
-      risks: 'The email of a guest could stay after delivery. The job deletes it within 24 hours, and a test counts what is left. A stranger could open the order by its number: the link has a random key.',
+      solution: t(
+        'A guest order keeps the email in the order itself until delivery, and a nightly job deletes it. A separate table of guests was not needed: nothing else is known about them.',
+        'Почта гостя лежит в самом заказе до доставки, потом её удаляет ночная задача. Отдельная таблица гостей не понадобилась: больше о них ничего не известно.',
+      ),
+      review: t(
+        'Read by a fresh session: 3 findings. Two fixed (the email stayed in the log; the job skipped cancelled orders), one left: the page has no text for an empty cart, it was so before.',
+        'Код читала новая сессия, 3 замечания. Два исправлены (почта оставалась в логе; задача пропускала отменённые заказы), одно осталось: у пустой корзины нет текста, так было и раньше.',
+      ),
+      risks: t(
+        'The email of a guest could stay after delivery. The job deletes it within 24 hours, and a test counts what is left. A stranger could open the order by its number: the link has a random key.',
+        'Почта гостя могла остаться после доставки. Задача удаляет её за сутки, а тест считает, сколько осталось. Чужой мог бы открыть заказ по номеру: в ссылке случайный ключ.',
+      ),
     });
   }
   const kept = new Prices(db);

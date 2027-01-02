@@ -12,8 +12,10 @@ import { localIso, validateBoard } from '../src/domain/board';
 import type { Board } from '../src/domain/board';
 import { forecastsOf } from '../src/domain/outlook';
 import { dayOfMilestone, hasTimeline, partsOf, standingOf, stretchesOf } from '../src/domain/timeline';
-import { makeDemo } from '../server/demo';
-import { Stop, projectsRoot } from '../server/main';
+import { demoFolder, langHere, makeDemo } from '../server/demo';
+import { BoardDb } from '../server/db';
+import { HandOvers } from '../server/hand-overs';
+import { Stop, main, projectsRoot } from '../server/main';
 import { createPage } from '../server/page';
 
 const place = realpathSync.native(mkdtempSync(join(tmpdir(), 'kanban-start-')));
@@ -99,13 +101,16 @@ describe('the project that opens the first time', () => {
   });
 });
 
-describe('the demo', () => {
-  const root = join(place, 'demo');
+const demoIn = (root: string): Record<string, Board> =>
+  Object.fromEntries(['shop', 'billing'].map((name) => [name, JSON.parse(readFileSync(join(root, name, 'board', 'tasks.json'), 'utf8')) as Board]));
+
+describe.each(['en', 'ru'] as const)('the demo, %s', (lang) => {
+  const root = join(place, demoFolder(lang));
   const today = localIso(new Date()).slice(0, 10);
   let demo: Record<string, Board>;
   beforeAll(() => {
-    makeDemo(root);
-    demo = Object.fromEntries(['shop', 'billing'].map((name) => [name, JSON.parse(readFileSync(join(root, name, 'board', 'tasks.json'), 'utf8')) as Board]));
+    makeDemo(root, lang);
+    demo = demoIn(root);
   });
 
   it('is two sound boards, and only one of them has dates', () => {
@@ -128,5 +133,53 @@ describe('the demo', () => {
       const times = [c.created_at, ...c.history.map((h) => h.at)];
       expect([...times].sort(), c.id).toEqual(times);
     }
+  });
+});
+
+describe('the demo in two languages', () => {
+  const [en, ru] = (['en', 'ru'] as const).map((lang) => {
+    const root = join(place, `both-${lang}`);
+    makeDemo(root, lang);
+    const db = new BoardDb(join(root, 'board.db'));
+    const boards = demoIn(root);
+    const said = boards.shop.cards.flatMap((c) => new HandOvers(db).of('shop', c));
+    db.close();
+    return { boards, said };
+  });
+  /** Every text, by where it stands. Whatever is not words (a day, a number, a mark) is the same in both. */
+  const texts = (x: unknown, at = ''): [string, string][] =>
+    typeof x === 'string' ? [[at, x]] : typeof x === 'object' && x !== null ? Object.entries(x).flatMap(([k, v]) => texts(v, `${at}/${k}`)) : [[at, JSON.stringify(x)]];
+  const WORDS = /\/(?:title|section|state|next|record|ok_owner|text|result|reason|answer|options\/\d+|own_decisions\/\d+|solution|review|risks|outcome_note)$/;
+
+  it('has the same cards, with the same numbers, days and marks', () => {
+    const bones = (x: unknown) => texts(x).map(([at, text]) => [at, WORDS.test(at) && !/\/criteria\/\d+\/state$/.test(at) ? text === '' : text]);
+    expect(bones(ru)).toEqual(bones(en));
+  });
+  it('says everything in the language it is in', () => {
+    const words = (x: unknown) => texts(x).filter(([at, text]) => WORDS.test(at) && text !== '' && text !== 'null');
+    expect(words(ru).length).toBeGreaterThan(80);
+    expect(words(ru).filter(([, text]) => !/[а-яё]/i.test(text))).toEqual([]);
+    expect(words(en).filter(([, text]) => /[а-яё]/i.test(text))).toEqual([]);
+  });
+  it('keeps the numbers that the words are about', () => {
+    const numbers = (x: unknown) => texts(x).filter(([at]) => WORDS.test(at)).map(([at, text]) => [at, (text.replace(/(\d),(\d)/g, '$1.$2').match(/\d+(?:\.\d+)?/g) ?? []).sort()]);
+    expect(numbers(ru.boards)).toEqual(numbers(en.boards));
+  });
+  it('is in the language of the computer, and each has a folder of its own: what was tried in one stays there', () => {
+    expect(['ru-RU', 'ru-KZ', 'ru', 'en-US', 'de-DE', 'kk-KZ', 'C'].map(langHere)).toEqual(['ru', 'ru', 'ru', 'en', 'en', 'en', 'en']);
+    expect([demoFolder('en'), demoFolder('ru')]).toEqual(['demo', 'demo-ru']);
+  });
+  it('a language it does not speak, or one for a board of your own, is refused in one line', async () => {
+    const said: string[] = [];
+    const [log, code] = [console.error, process.exitCode];
+    console.error = (x: string) => void said.push(x);
+    try {
+      await main(['demo', '--lang', 'de']);
+      await main([shop, '--lang', 'ru']);
+    } finally {
+      console.error = log;
+      process.exitCode = code;
+    }
+    expect(said).toEqual(['--lang is en or ru.', expect.stringContaining('--lang is for the demo')]);
   });
 });

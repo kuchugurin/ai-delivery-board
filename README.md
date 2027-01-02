@@ -78,7 +78,8 @@ two sites above on Linux. Then open a new terminal.
    ```
 
    → npm asks once whether to install the board (press Enter), and the browser opens it. Type the `Sign-in code` from the terminal: a
-   board with made-up cards, your projects are not touched. Open `K-010`: the tests are green, but one criterion failed the check.
+   board with made-up cards, your projects are not touched. The cards are in Russian on a computer set to Russian and in English on any other;
+   `--lang en` and `--lang ru` choose by hand. Open `K-010`: the tests are green, but one criterion failed the check.
    Press Send back and say what to redo. Ctrl+C in the terminal stops the demo
 2. **Start the board on your projects.** In the folder where they are:
 

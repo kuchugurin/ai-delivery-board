@@ -10,7 +10,9 @@ import { homedir } from 'node:os';
 import { dirname, join, parse, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { makeDemo } from './demo.ts';
+import { LANGS } from '../src/i18n/index.ts';
+import type { Lang } from '../src/i18n/index.ts';
+import { demoFolder, langHere, makeDemo } from './demo.ts';
 import { DEFAULT_PORT, fromPackage } from './first-steps.ts';
 import { home, shipped } from './home.ts';
 import { createPage } from './page.ts';
@@ -31,6 +33,7 @@ const HELP = `Usage: ${RUN} [command] [options]
                        (costs --help has the rest)
 
   --port <n>           Default: 7771
+  --lang <en|ru>       for the demo: the language of its cards. Default: the one of this computer
   --no-open            do not open the browser
   --version, --help
 
@@ -142,7 +145,7 @@ async function run(argv: readonly string[]): Promise<void> {
   if (argv[0] === 'costs') return costs(argv.slice(1), RUN);
   let parsed;
   try {
-    parsed = parseArgs({ args: [...argv], allowPositionals: true, options: { port: { type: 'string', default: String(DEFAULT_PORT) }, 'no-open': { type: 'boolean' }, version: { type: 'boolean' }, help: { type: 'boolean' } } });
+    parsed = parseArgs({ args: [...argv], allowPositionals: true, options: { port: { type: 'string', default: String(DEFAULT_PORT) }, lang: { type: 'string' }, 'no-open': { type: 'boolean' }, version: { type: 'boolean' }, help: { type: 'boolean' } } });
   } catch (e) {
     throw new Stop(`${(e as Error).message}\n\n${HELP}`);
   }
@@ -152,8 +155,13 @@ async function run(argv: readonly string[]): Promise<void> {
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Stop('--port is a number from 1 to 65535.');
   if (positionals.length > 1) throw new Stop(HELP);
-  if (positionals[0] === 'demo') Object.assign(process.env, makeDemo(home('demo')));
-  else chooseRoot(positionals[0]);
+  const isDemo = positionals[0] === 'demo';
+  if (values.lang !== undefined && !isDemo) throw new Stop(`--lang is for the demo: ${RUN} demo --lang ru. On your board the language is chosen on the page.`);
+  if (values.lang !== undefined && !(LANGS as readonly string[]).includes(values.lang)) throw new Stop('--lang is en or ru.');
+  if (isDemo) {
+    const lang = (values.lang as Lang | undefined) ?? langHere();
+    Object.assign(process.env, makeDemo(home(demoFolder(lang)), lang));
+  } else chooseRoot(positionals[0]);
   listen(port, !values['no-open'] && process.stdout.isTTY);
 }
 

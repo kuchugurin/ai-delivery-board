@@ -9,6 +9,13 @@ from you, and the entry says which. While `X` is 0, the entry says so under **Wh
 To update: start the board again, `npx ai-delivery-board@latest` takes the newest version. In a clone: `git pull && npm ci`, then start it
 again. Boards of an older schema are upgraded when they are read.
 
+## Unreleased
+
+**What is new**
+
+- **The demo speaks Russian too.** `npx ai-delivery-board@latest demo` opens the same cards in Russian on a computer set to Russian, and in English on any other; `--lang en` and
+  `--lang ru` choose by hand. Each language keeps what you have tried in a folder of its own.
+
 ## 0.15.1
 
 **What is fixed**

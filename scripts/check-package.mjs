@@ -116,6 +116,12 @@ try {
     assert.deepEqual(await toldIn(b, 'shop'), EVERYONE);
   }));
 
+  await step('the demo is in the language of the computer, or in the one that is named', async () => {
+    const titles = (args) => board(['demo', ...args], dirs.elsewhere, async (b) => assertTitle(await cardsOf(b, 'shop'), args[1] ?? (/^ru/i.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'ru' : 'en')));
+    const assertTitle = (cards, lang) => assert.equal(cards.find((c) => c.id === 'K-010').title, { en: 'One-step payment', ru: 'Оплата в один шаг' }[lang]);
+    for (const args of [[], ['--lang', 'ru'], ['--lang', 'en']]) await titles(args);
+  });
+
   await step('in the home folder it asks where the projects are', async () => {
     const { code, out } = await once(['--no-open'], dirs.user);
     assert.equal(code, 1);
