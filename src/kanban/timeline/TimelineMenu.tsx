@@ -5,13 +5,16 @@ import { CtbMenu } from '../../design-system';
 import type { CtbMenuItem } from '../../design-system';
 import { goesOn, isAccepted, milestoneOf, pauseOn } from '../../domain/board';
 import type { Board, Card, Milestone } from '../../domain/board';
+import { layoutOf } from '../../domain/outlook';
 import { dayPlus, inOrder, partsOf, standingOf } from '../../domain/timeline';
+import type { Move } from '../../domain/timeline';
 import { t } from '../../i18n';
 import { useKanban } from '../KanbanProvider';
-import { daysInTurn, neighbours, placeInColumn, queued } from './plan';
+import { withAll } from './dialogs';
+import { neighbours, placeInColumn, queued } from './plan';
 import type { TimelineDialog } from './TimelineDialogs';
 import type { Acts } from './useActs';
-import { dayLong, dayShort } from './words';
+import { dayLong, dayShort, daysBetween } from './words';
 
 export type Asked = { readonly kind: 'plan' } | { readonly kind: 'milestone' | 'card'; readonly id: string } | { readonly kind: 'day'; readonly day: string };
 export interface TimelineMenuHandle {
@@ -19,6 +22,8 @@ export interface TimelineMenuHandle {
 }
 export interface TimelineMenuProps {
   readonly today: string;
+  /** The dates that are tried now: the cards stand by them on the screen. */
+  readonly moves: readonly Move[] | undefined;
   readonly acts: Acts;
   readonly ask: (dialog: TimelineDialog) => void;
   /** The date goes to this day, as by hand. */
@@ -37,7 +42,7 @@ type ShiftId = keyof typeof SHIFTS;
 /** A week from today: a frame to pull at. */
 const FRAME = 6;
 
-export const TimelineMenu = forwardRef<TimelineMenuHandle, TimelineMenuProps>(function TimelineMenu({ today, acts, ask, put, copy, rename, begin, newCard, see }, ref) {
+export const TimelineMenu = forwardRef<TimelineMenuHandle, TimelineMenuProps>(function TimelineMenu({ today, moves, acts, ask, put, copy, rename, begin, newCard, see }, ref) {
   const { board, openCardRef } = useKanban();
   const [asked, setAsked] = useState<{ readonly about: Asked; readonly anchor: Element } | null>(null);
   useImperativeHandle(ref, () => ({ open: (about, anchor) => setAsked({ about, anchor }) }), []);
@@ -46,7 +51,8 @@ export const TimelineMenu = forwardRef<TimelineMenuHandle, TimelineMenuProps>(fu
   const about = asked?.about;
   const m = about?.kind === 'milestone' ? milestoneOf(board, about.id) : undefined;
   const card = about?.kind === 'card' ? board.cards.find((c) => c.id === about.id) : undefined;
-  const items = about === undefined ? [] : about.kind === 'plan' ? ofPlan(board, today) : about.kind === 'day' ? ofDay(about.day, today) : m ? ofMilestone(board, m, today) : card ? ofCard(board, card, today) : [];
+  const seen = card === undefined ? board : withAll(board, moves ?? [], today);
+  const items = about === undefined ? [] : about.kind === 'plan' ? ofPlan(board, today) : about.kind === 'day' ? ofDay(about.day, today) : m ? ofMilestone(board, m, today) : card ? ofCard(board, seen, card, today) : [];
 
   const change = acts.change;
   const act = (item: string) => {
@@ -62,7 +68,7 @@ export const TimelineMenu = forwardRef<TimelineMenuHandle, TimelineMenuProps>(fu
       else if (item === 'pin') void change({ do: 'edit', id: m.id, pinned: !m.pinned });
       else if (item === 'rename') rename(m.id);
       else if (item === 'new_card') newCard(m);
-      else if (item === 'in_turn') void change({ do: 'plan', cards: daysInTurn(stopOf(board, m), today) });
+      else if (item === 'unplan') void change({ do: 'plan', cards: plannedOf(board, m).map(({ id }) => ({ id })) });
       return;
     }
     if (card === undefined) return;
@@ -71,7 +77,7 @@ export const TimelineMenu = forwardRef<TimelineMenuHandle, TimelineMenuProps>(fu
     else if (item === 'earlier' || item === 'later') {
       const place = placeBeside(board, card, item);
       if (place !== undefined) void acts.act({ kind: 'place', id: card.id, stage: card.stage, before: place });
-    } else if (item === 'plan') void change({ do: 'plan', cards: [{ id: card.id, from: today, to: dayPlus(today, FRAME) }] });
+    } else if (item === 'plan') void change({ do: 'plan', cards: [{ id: card.id, ...(laidDays(seen, card, today) ?? { from: today, to: dayPlus(today, FRAME) }) }] });
     else if (item === 'unplan') void change({ do: 'plan', cards: [{ id: card.id }] });
     else if (item === 'out') void acts.act({ kind: 'card', id: card.id, patch: { milestone: null } });
     else if (item.startsWith(INTO)) void acts.act({ kind: 'card', id: card.id, patch: { milestone: item.slice(INTO.length) } });
@@ -81,10 +87,14 @@ export const TimelineMenu = forwardRef<TimelineMenuHandle, TimelineMenuProps>(fu
   return <CtbMenu label={label} items={items} anchor={items.length > 0 ? (asked?.anchor ?? null) : null} onAction={act} onClose={close} />;
 });
 
-const stopOf = (board: Board, m: Milestone) => {
-  const parts = partsOf(board).get(m.id) ?? { open: [], accepted: [] };
-  return { m, parts, standing: standingOf(m, parts), cards: [], board };
-};
+/** The cards of a milestone whose days a person has planned. */
+const plannedOf = (board: Board, m: Milestone): Card[] => (partsOf(board).get(m.id)?.open ?? []).filter((c) => c.planned);
+/** Where the layout puts a card when nobody has planned it. */
+const laidOf = (board: Board, card: Card, today: string) => layoutOf({ ...board, cards: board.cards.map((c) => (c.id === card.id ? { ...c, planned: undefined } : c)) }, today).get(card.id);
+function laidDays(board: Board, card: Card, today: string): { readonly from: string; readonly to: string } | undefined {
+  const laid = laidOf(board, card, today);
+  return laid === undefined || laid.kind === 'far' ? undefined : { from: laid.from, to: laid.to };
+}
 /** The open cards that stand in one queue with this one. */
 const queueOf = (board: Board, card: Card): Card[] => {
   const at = milestoneOf(board, card.milestone)?.id;
@@ -151,6 +161,7 @@ function ofMilestone(board: Board, m: Milestone, today: string): CtbMenuItem[] {
     return { id, label, hint: to < today ? t('Not possible: this day has passed', 'Нельзя: этот день уже прошёл') : t(`To ${dayLong(to, today)}`, `На ${dayLong(to, today)}`), isDisabled: to < today };
   };
   const idle = parts.open.filter((c) => c.stage === 'inbox').length;
+  const planned = plannedOf(board, m).length;
   const canReach = standing === 'accepted' || standing === 'empty';
   return [
     ...(canReach ? [{ id: 'reach', label: t('Reached', 'Точка пройдена'), icon: 'check', hint: standing === 'accepted' ? t('All its cards are accepted, and you are content with the result', 'Все карточки приняты, результат вас устраивает') : t('It has no cards, and the result is there', 'Карточек в ней нет, а результат есть') } as const] : []),
@@ -165,7 +176,9 @@ function ofMilestone(board: Board, m: Milestone, today: string): CtbMenuItem[] {
     log,
     { id: 'cards', label: t('Choose cards on the board…', 'Выбрать карточки с доски…'), icon: 'list-checks', separated: true, hint: t('Tick what has to be done by this day', 'Отметить, что нужно сделать к этой дате') },
     { id: 'new_card', label: t('New card', 'Новая карточка'), icon: 'plus', hint: t('It comes here and to the board, in Inbox', 'Появится здесь и на доске, в Inbox') },
-    { id: 'in_turn', label: t('Place in turn', 'Расставить по очереди'), icon: 'levels', isDisabled: idle === 0, hint: idle === 0 ? t('Every card has begun already', 'Все карточки уже начаты') : t('Cards that have not begun get their days one after another, up to the date', 'Дни неначатых карточек встанут друг за другом до даты') },
+    ...(planned === 0
+      ? []
+      : [{ id: 'unplan', label: t('Back to the automatic days', 'Вернуть всё в раскладку'), icon: 'levels', hint: t(`Planned by hand: ${planned}. These cards will take their turn by themselves again`, `Намечено руками: ${planned}. Эти карточки снова встанут сами`) } as const]),
     { ...rename, separated: true },
     letter,
     { id: 'cancel', label: t('Cancel the milestone…', 'Отменить точку…'), icon: 'close', separated: true, hint: t('The result is not needed any more. Its cards stay, and it can be reopened', 'Результат больше не нужен. Карточки останутся, вернуть можно') },
@@ -173,7 +186,9 @@ function ofMilestone(board: Board, m: Milestone, today: string): CtbMenuItem[] {
   ];
 }
 
-function ofCard(board: Board, card: Card, today: string): CtbMenuItem[] {
+/** `seen`: the board as it is on the screen, with the dates that are tried. */
+function ofCard(board: Board, seen: Board, card: Card, today: string): CtbMenuItem[] {
+  const auto = laidDays(seen, card, today);
   const now = milestoneOf(board, card.milestone);
   const { before, after } = neighbours(queueOf(board, card), card);
   const isOpen = !isAccepted(card.stage);
@@ -192,8 +207,16 @@ function ofCard(board: Board, card: Card, today: string): CtbMenuItem[] {
     ...(!isOpen
       ? []
       : card.planned
-        ? [{ id: 'unplan', label: t('Take the planned days away', 'Убрать намеченные дни'), icon: 'calendar', hint: t('The frame goes away, the card stays', 'Рамка исчезнет, карточка останется') } as const]
-        : [{ id: 'plan', label: t('Plan its days', 'Наметить дни'), icon: 'calendar', hint: t('A frame of a week from today: pull it by its edges', 'Рамка на неделю с сегодня. Дальше тяните её за края') } as const]),
+        ? [
+            laidOf(seen, card, today) === undefined
+              ? ({ id: 'unplan', label: t('Take the planned days away', 'Убрать намеченные дни'), icon: 'calendar', hint: t('The frame goes away, the card stays', 'Рамка исчезнет, карточка останется') } as const)
+              : ({ id: 'unplan', label: t('Back to the automatic days', 'Вернуть в раскладку'), icon: 'calendar', hint: t('The card takes its turn again and moves by itself', 'Карточка снова встанет по очереди и будет двигаться сама') } as const),
+          ]
+        : [
+            auto === undefined
+              ? ({ id: 'plan', label: t('Plan its days', 'Наметить дни'), icon: 'calendar', hint: t('A frame of a week from today: pull it by its edges', 'Рамка на неделю с сегодня. Дальше тяните её за края') } as const)
+              : ({ id: 'plan', label: t('Keep these days', 'Закрепить эти дни'), icon: 'calendar', hint: t(`${daysBetween(auto.from, auto.to, today)}. The card stays on them, and the others stand around it`, `${daysBetween(auto.from, auto.to, today)}. Карточка останется на них, остальные встанут вокруг`) } as const),
+          ]),
     { id: 'rename', label: t('Rename', 'Переименовать'), icon: 'edit', isDisabled: !isOpen, hint: isOpen ? undefined : t('Not possible: it is accepted as it is', 'Нельзя: её приняли такой, какая она есть') },
     {
       id: 'into',

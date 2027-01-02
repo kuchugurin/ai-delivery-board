@@ -2,7 +2,7 @@
 // letter say the same thing in the same words.
 import { causeTitle, goesOn, isValidDate, localIso, milestoneOf, pauseOn } from '../../domain/board.ts';
 import type { Board, Milestone, Shift } from '../../domain/board.ts';
-import type { Forecast } from '../../domain/outlook.ts';
+import type { Forecast, Laid } from '../../domain/outlook.ts';
 import { daysTo, inOrder, isMoment, partsOf } from '../../domain/timeline.ts';
 import { count, locale, t } from '../../i18n/index.ts';
 
@@ -77,8 +77,8 @@ export function silence(f: Forecast): string {
 }
 
 /** "12-26 янв", "28 дек - 12 янв". */
-const daysBetween = (from: string, to: string, today: string): string =>
-  from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}-${dayShort(to, today)}` : `${dayShort(from, today)} - ${dayShort(to, today)}`;
+export const daysBetween = (from: string, to: string, today: string): string =>
+  from === to ? dayShort(to, today) : from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}-${dayShort(to, today)}` : `${dayShort(from, today)} - ${dayShort(to, today)}`;
 
 /** Beside its band on the scale. An empty string: there is no band. */
 export function bandWords(f: Forecast | undefined, today: string): string {
@@ -98,6 +98,35 @@ export function forecastWords(f: Forecast | undefined, open: number, today: stri
   return f.safe === f.likely
     ? t(`At this pace: by ${likely}.`, `По темпу: к ${likely}.`)
     : t(`At this pace: by ${likely}, to be safe - by ${dayLong(f.safe, today)}.`, `По темпу: к ${likely}, с запасом - к ${dayLong(f.safe, today)}.`);
+}
+
+// ---------------------------------------------------------------------------------------------- the days of a card
+
+/** Nearer than this a day is named as it is. Further the pace does not hold so exactly, and only the part of the month is named. */
+const NAMED = 21;
+/** "середина января". */
+function partOfMonth(day: string): string {
+  const [date, month] = [Number(day.slice(8)), inUtc(day, { day: 'numeric', month: 'long' }).replace(/\d+/, '').trim()];
+  return date <= 10 ? t(`early ${month}`, `начало ${month}`) : date <= 20 ? t(`mid-${month}`, `середина ${month}`) : t(`late ${month}`, `конец ${month}`);
+}
+/** In the column beside the card: when its turn comes. */
+export const laidWords = (x: Laid, today: string): string =>
+  x.kind === 'far'
+    ? t('not soon', 'не скоро')
+    : daysTo(today, x.to) > NAMED
+      ? partOfMonth(x.to)
+      : x.kind === 'even'
+        ? t(`until ${dayShort(x.to, today)}`, `до ${dayShort(x.to, today)}`)
+        : t(`by ${dayShort(x.to, today)}`, `к ${dayShort(x.to, today)}`);
+export const evenWords = (): string => t('The days are shared evenly up to the date. This is not a forecast yet', 'Дни поделены поровну до даты. Это ещё не прогноз');
+/** The same as sentences: both days of the forecast, or why it is none. `due`: the date of its milestone. */
+export function laidHint(x: Laid, due: string | undefined, today: string): string {
+  const late = x.late && due !== undefined ? [t(`Its milestone is earlier: ${dayLong(due, today)}`, `Дата точки раньше: ${dayLong(due, today)}`)] : [];
+  if (x.kind === 'far') return [t('At this pace its turn comes in more than two months', 'При нынешнем темпе очередь дойдёт больше чем через два месяца'), ...late].join('. ');
+  if (x.kind === 'even') return [x.from === x.to ? dayLong(x.to, today) : `${dayLong(x.from, today)} - ${dayLong(x.to, today)}`, evenWords(), ...late].join('. ');
+  const likely = dayLong(x.to, today);
+  const safe = x.safe === null ? t('to be safe - more than two months ahead', 'с запасом - больше чем через два месяца') : x.safe === x.to ? '' : t(`to be safe - ${dayLong(x.safe, today)}`, `с запасом - ${dayLong(x.safe, today)}`);
+  return [[t(`Most likely ${likely}`, `Скорее всего ${likely}`), safe].filter((w) => w !== '').join(', '), t('If the pace stays as it is', 'Если темп не изменится'), ...late].join('. ');
 }
 
 // ---------------------------------------------------------------------------------------------- what has become of a date

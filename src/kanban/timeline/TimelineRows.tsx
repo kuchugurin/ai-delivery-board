@@ -5,19 +5,19 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'reac
 import { CtbButton, CtbIcon, CtbTextField } from '../../design-system';
 import { acceptedAt, goesOn, isAccepted, openQuestions, stageTitle } from '../../domain/board';
 import type { Card, Milestone } from '../../domain/board';
-import type { Forecast } from '../../domain/outlook';
+import type { Forecast, Laid } from '../../domain/outlook';
 import { daysTo, isBegun, stretchesOf } from '../../domain/timeline';
-import type { Standing } from '../../domain/timeline';
+import type { Parts, Standing } from '../../domain/timeline';
 import { locale, t } from '../../i18n';
 import type { Lang } from '../../i18n';
 import kanban from '../Kanban.module.css';
 import { QuickAdd } from '../QuickAdd';
-import { againWords, factsOf, foldedOf, isAgain, isWaiting } from './plan';
+import { againWords, factsOf, foldedOf, isAgain, isPlanLate, isWaiting, wholeOf } from './plan';
 import type { Stop } from './plan';
 import { barsOf, sideOf, spanOf, widthOf, xOf } from './scale';
 import type { Axis } from './scale';
 import type { Step, Verdict } from './verdict';
-import { bandWords, dayLong, dayShort, daysWords, forecastWords, localDay, pinnedLines } from './words';
+import { bandWords, dayLong, dayShort, daysWords, evenWords, forecastWords, laidHint, laidWords, localDay, pinnedLines } from './words';
 import styles from './Timeline.module.css';
 
 /** What all rows are drawn on: the same object as long as the scale stays as it is. */
@@ -229,7 +229,7 @@ export const PassedNodes = memo(function PassedNodes({ stops, sheet, goesDown }:
   );
 });
 
-export const CardRow = memo(function CardRow({ card, turn, line, due, planned, away, mark, naming, sheet, does, hands }: {
+export const CardRow = memo(function CardRow({ card, turn, line, due, planned, laid, away, mark, naming, sheet, does, hands }: {
   readonly card: Card;
   /** Its place in the queue of its milestone; `null`: it is accepted; `undefined`: it stands in no milestone. */
   readonly turn: number | null | undefined;
@@ -239,6 +239,8 @@ export const CardRow = memo(function CardRow({ card, turn, line, due, planned, a
   readonly due: string | undefined;
   /** The days it is planned for; those that are tried now count. */
   readonly planned: Days | undefined;
+  /** Where the layout puts it; what a person has planned goes before that. */
+  readonly laid: Laid | undefined;
   /** It is in the hand now. */
   readonly away: boolean;
   /** A card in the hand would stand before this one, or after it. */
@@ -254,6 +256,9 @@ export const CardRow = memo(function CardRow({ card, turn, line, due, planned, a
   const [stretches, done] = [stretchesOf(card), accepted ? acceptedAt(card) : null];
   const doneOn = done === null ? null : localDay(done);
   const canDraw = hands !== null && !accepted && !isWaiting(card) && planned === undefined && !('shelf' in card);
+  const own = accepted ? undefined : planned;
+  const auto = accepted || own !== undefined ? undefined : laid;
+  const days = own ?? (auto === undefined || auto.kind === 'far' ? undefined : auto);
   return (
     // A press anywhere on the row opens the card, as in the list. For the keyboard the title is a button.
     <div
@@ -299,15 +304,25 @@ export const CardRow = memo(function CardRow({ card, turn, line, due, planned, a
       <div role="cell" data-yours={isWaiting(card) ? '' : undefined} title={stageHint(card)}>
         {stageTitle(card.stage)}
       </div>
-      <div role="cell" />
-      <Scale sheet={sheet} {...(canDraw ? { 'data-draws': '' as const, onPointerDown: (e: PointerEvent) => hands.takeDays(e, card, 'new') } : {})}>
+      <div role="cell">
+        {own !== undefined ? (
+          <span className={styles.when} data-own="" data-late={isPlanLate(own, due, today) ? '' : undefined} title={t('Planned by hand', 'Намечено руками')}>
+            {dayShort(own.to, today)}
+          </span>
+        ) : auto !== undefined ? (
+          <span className={styles.when} data-late={auto.late ? '' : undefined} title={laidHint(auto, due, today)}>
+            {laidWords(auto, today)}
+          </span>
+        ) : null}
+      </div>
+      <Scale sheet={sheet} edge={auto?.kind === 'far' ? <span className={styles.beyond} title={laidHint(auto, due, today)}>{t('more than two months ahead', 'дальше двух месяцев')}</span> : null} {...(canDraw ? { 'data-draws': '' as const, onPointerDown: (e: PointerEvent) => hands.takeDays(e, card, 'new') } : {})}>
         {line ? <Due passed={line.passed} /> : null}
         {barsOf(axis, stretches, now).map((b, i) => (
           <i key={i} className={styles.bar} data-waits={b.waits ? '' : undefined} title={words} style={span(b.x, b.wide)} />
         ))}
         {doneOn ? <i className={styles.got} title={t(`Accepted on ${dayLong(doneOn, today)}`, `Принята ${dayLong(doneOn, today)}`)} style={at(xOf(axis, doneOn))} /> : null}
-        {planned && !accepted ? <Frame card={card} days={planned} due={due} sheet={sheet} hands={hands} /> : null}
-        {canDraw ? (
+        {days ? <Frame card={card} days={days} laid={own === undefined ? auto : undefined} due={due} sheet={sheet} hands={hands} /> : null}
+        {canDraw && auto === undefined ? (
           <span className={styles.hint} style={at(now + 14)}>
             {t('draw over its days with the mouse', 'проведите мышью, когда её делать')}
           </span>
@@ -327,28 +342,40 @@ export const CardRow = memo(function CardRow({ card, turn, line, due, planned, a
 
 /** Narrower than this there is no room for the number of days. */
 const ROOM = 54;
-/** The days a person has drawn for a card. When its work has begun, only the end of them can be moved. */
-function Frame({ card, days, due, sheet: { axis, today, now }, hands }: { readonly card: Card; readonly days: Days; readonly due: string | undefined; readonly sheet: Sheet; readonly hands: Hands | null }) {
+/**
+ * The days of a card: those a person has drawn, or with `laid` those of the layout, which become a person's own when they are pulled. One button for both, so the keyboard stays on it. When
+ * the work has begun, only the end can be moved.
+ */
+function Frame({ card, days, laid, due, sheet: { axis, today, now }, hands }: { readonly card: Card; readonly days: Days; readonly laid: Laid | undefined; readonly due: string | undefined; readonly sheet: Sheet; readonly hands: Hands | null }) {
   const [begun, long] = [isBegun(card), daysTo(days.from, days.to) + 1];
   const whole = spanOf(axis, days.from, days.to);
   const x = begun ? Math.max(whole.x, now + 2) : whole.x;
   const wide = Math.max(6, whole.x + whole.wide - x);
-  const isLate = due !== undefined && days.to > due;
-  const words = [
-    `${dayLong(days.from, today)} - ${dayLong(days.to, today)}, ${daysWords(long)}`,
-    ...(isLate ? [t(`Ends after its milestone: ${dayLong(due, today)}`, `Кончается позже точки: ${dayLong(due, today)}`)] : []),
-    ...(hands ? [begun ? t('Its end can be pulled', 'Конец можно тянуть') : t('Move it, or pull it by its edges', 'Двигается и тянется за края')] : []),
-  ].join('. ');
-  const face = wide > ROOM ? daysWords(long) : '';
-  if (hands === null) return <span role="img" aria-label={words} className={styles.frame} data-late={isLate ? '' : undefined} title={words} style={span(x, wide)}>{face}</span>;
+  const isLate = laid?.late ?? isPlanLate(days, due, today);
+  const words = (
+    laid === undefined
+      ? [
+          `${dayLong(days.from, today)} - ${dayLong(days.to, today)}, ${daysWords(long)}`,
+          ...(isLate && due !== undefined ? [days.to > due ? t(`Ends after its milestone: ${dayLong(due, today)}`, `Кончается позже точки: ${dayLong(due, today)}`) : t(`The date of its milestone has passed: ${dayLong(due, today)}`, `Дата точки уже прошла: ${dayLong(due, today)}`)] : []),
+          ...(hands ? [begun ? t('Its end can be pulled', 'Конец можно тянуть') : t('Move it, or pull it by its edges', 'Двигается и тянется за края')] : []),
+        ]
+      : [laidHint(laid, due, today), ...(hands ? [t('Pull it to set days of your own', 'Потяните, чтобы поставить на свои дни')] : [])]
+  ).join('. ');
+  const face = laid === undefined && wide > ROOM ? daysWords(long) : '';
+  if (hands === null) return <span role="img" aria-label={words} className={styles.frame} data-laid={laid?.kind} data-late={isLate ? '' : undefined} title={words} style={span(x, wide)}>{face}</span>;
   return (
     <button
       type="button"
       className={styles.frame}
+      data-laid={laid?.kind}
       data-late={isLate ? '' : undefined}
       data-timeline-days={card.id}
       title={words}
-      aria-label={t(`Planned days of ${card.id}: ${words}. Arrows move them, Shift with arrows moves the end`, `Намеченные дни ${card.id}: ${words}. Стрелки двигают, Shift и стрелки - конец`)}
+      aria-label={
+        laid === undefined
+          ? t(`Planned days of ${card.id}: ${words}. Arrows move them, Shift with arrows moves the end`, `Намеченные дни ${card.id}: ${words}. Стрелки двигают, Shift и стрелки - конец`)
+          : t(`Days of ${card.id}: ${words}. Arrows move them, Shift with arrows moves the end`, `Дни ${card.id}: ${words}. Стрелки двигают, Shift и стрелки - конец`)
+      }
       style={span(x, wide)}
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -422,8 +449,9 @@ export interface GroupProps {
   readonly open: boolean;
   /** The accepted cards are unfolded too, where they are one row. */
   readonly openAccepted: boolean;
-  /** The days of its cards that are tried now. */
+  /** The days of its cards that are tried now, and those the layout gives to the others. */
   readonly plans: ReadonlyMap<string, Days>;
+  readonly laid: ReadonlyMap<string, Laid>;
   /** The card in the hand, when it is of this milestone; when it would leave it, and when it would come to it. */
   readonly away: Card | null;
   readonly leaving: Card | null;
@@ -440,7 +468,7 @@ export interface GroupProps {
   readonly hands: Hands | null;
 }
 
-export const Group = memo(function Group({ stop, sheet, said, verdict, steps, day, text, side, moved, from, up, on, open, openAccepted, plans, away, leaving, coming, mark, naming, adding, held, copied, does, hands }: GroupProps) {
+export const Group = memo(function Group({ stop, sheet, said, verdict, steps, day, text, side, moved, from, up, on, open, openAccepted, plans, laid, away, leaving, coming, mark, naming, adding, held, copied, does, hands }: GroupProps) {
   const { m, parts, standing, cards } = stop;
   const { axis, today } = sheet;
   const [goes, kind, x] = [goesOn(m), kindOf(standing, said), xOf(axis, day)];
@@ -496,7 +524,8 @@ export const Group = memo(function Group({ stop, sheet, said, verdict, steps, da
         </div>
         <Scale sheet={sheet} edge={isOut(side) ? date : null}>
           <Way from={from} up={up} to={x} on={on} m={m} hands={goes ? hands : null} />
-          {goes ? <Lane said={said} due={x} axis={axis} today={today} open={parts.open.length} /> : null}
+          {goes && !open ? <WholeBar parts={parts} said={said} laid={laid} sheet={sheet} /> : null}
+          {goes ? <Lane said={said} due={x} axis={axis} today={today} open={parts.open.length} isFolded={!open} /> : null}
           <Place stop={stop} kind={kind} day={day} text={text} side={side} x={x} axis={axis} today={today} said={said} moved={moved} hands={goes ? hands : null} />
           {isOut(side) ? null : date}
         </Scale>
@@ -509,8 +538,8 @@ export const Group = memo(function Group({ stop, sheet, said, verdict, steps, da
         </div>
       </div>
       {open && steps.length > 0 && hands !== null ? <Steps m={m} steps={steps} line={line} sheet={sheet} hands={hands} /> : null}
-      {open || again ? <Caption stop={stop} day={day} line={line} sheet={sheet} held={held} lead={hands !== null} /> : null}
-      {open ? <Cards stop={stop} due={goes ? day : undefined} line={line} openAccepted={openAccepted} plans={plans} away={away?.id} mark={mark} naming={naming} sheet={sheet} does={does} hands={hands} /> : null}
+      {open || again ? <Caption stop={stop} day={day} line={line} sheet={sheet} held={held} lead={hands !== null} isEven={parts.open.some((c) => laid.get(c.id)?.kind === 'even')} /> : null}
+      {open ? <Cards stop={stop} due={goes ? day : undefined} line={line} openAccepted={openAccepted} plans={plans} laid={laid} away={away?.id} mark={mark} naming={naming} sheet={sheet} does={does} hands={hands} /> : null}
       {open && goes && hands !== null ? (
         <div role="row" className={styles.row} data-add="">
           <div role="cell" className={styles.title}>
@@ -536,10 +565,10 @@ export const Group = memo(function Group({ stop, sheet, said, verdict, steps, da
 const LINES = { passed: { passed: true }, ahead: { passed: false } } as const;
 
 /** How much is left by the date, and what waits or stands still. */
-const Caption = memo(function Caption({ stop, day, line, sheet, held, lead }: { readonly stop: Stop; readonly day: string; readonly line: { readonly passed: boolean }; readonly sheet: Sheet; readonly held: (card: string) => boolean; readonly lead: boolean }) {
+const Caption = memo(function Caption({ stop, day, line, sheet, held, lead, isEven }: { readonly stop: Stop; readonly day: string; readonly line: { readonly passed: boolean }; readonly sheet: Sheet; readonly held: (card: string) => boolean; readonly lead: boolean; readonly isEven: boolean }) {
   const { m, parts } = stop;
   const [left, by, facts] = [parts.open.length, dayLong(day, sheet.today), factsOf(stop, lead, held)];
-  const words = !goesOn(m) ? '' : left === 0 && parts.accepted.length === 0 ? t(`Nothing is chosen for ${by} yet`, `К ${by} ещё ничего не выбрано`) : left === 0 ? t(`By ${by}: all accepted`, `К ${by} всё принято`) : t(`By ${by} accept ${left} more, in this order`, `К ${by} нужно принять ещё ${left}, по порядку`);
+  const words = !goesOn(m) ? '' : left === 0 && parts.accepted.length === 0 ? t(`Nothing is chosen for ${by} yet`, `К ${by} ещё ничего не выбрано`) : left === 0 ? t(`By ${by}: all accepted`, `К ${by} всё принято`) : isEven ? t(`By ${by} accept ${left} more. The days are shared evenly, no forecast yet`, `К ${by} нужно принять ещё ${left}. Дни пока поровну, это не прогноз`) : t(`By ${by} accept ${left} more, in this order`, `К ${by} нужно принять ещё ${left}, по порядку`);
   if (words === '' && facts.waits === '' && facts.still === '') return null;
   return (
     <div role="row" className={styles.row} data-caption="">
@@ -596,12 +625,13 @@ const Steps = memo(function Steps({ m, steps, line, sheet, hands }: { readonly m
 });
 
 /** Apart from the row of their milestone, which is drawn with every day it passes. */
-const Cards = memo(function Cards({ stop: { m, cards }, due, line, openAccepted, plans, away, mark, naming, sheet, does, hands }: {
+const Cards = memo(function Cards({ stop: { m, cards }, due, line, openAccepted, plans, laid, away, mark, naming, sheet, does, hands }: {
   readonly stop: Stop;
   readonly due: string | undefined;
   readonly line: { readonly passed: boolean };
   readonly openAccepted: boolean;
   readonly plans: ReadonlyMap<string, Days>;
+  readonly laid: ReadonlyMap<string, Laid>;
   readonly away: string | undefined;
   readonly mark: { readonly id: string; readonly low: boolean } | null;
   readonly naming: string | null;
@@ -620,6 +650,7 @@ const Cards = memo(function Cards({ stop: { m, cards }, due, line, openAccepted,
       line={goes ? line : undefined}
       due={due}
       planned={plans.get(card.id) ?? card.planned}
+      laid={laid.get(card.id)}
       away={away === card.id}
       mark={mark?.id === card.id ? (mark.low ? 'low' : 'top') : undefined}
       naming={naming === card.id}
@@ -650,17 +681,40 @@ function Way({ from, up, to, on, m, hands }: { readonly from: number | null; rea
   );
 }
 
+/** A folded milestone in one bar, what its cards show when they are seen: from the first day of work to the forecast, or to the last card when it stands further. */
+function WholeBar({ parts, said, laid, sheet: { axis, today, now } }: { readonly parts: Parts; readonly said: Forecast | undefined; readonly laid: ReadonlyMap<string, Laid>; readonly sheet: Sheet }) {
+  const { began, ended, ahead, isFar, isEven } = wholeOf(parts, said, laid, today);
+  const [start, stop] = [began === undefined ? now : Math.min(now, xOf(axis, began)), ended === undefined ? now : Math.min(now, xOf(axis, ended))];
+  const since = began === undefined ? t('Not begun yet', 'Ещё не начата') : t(`In work since ${dayLong(began, today)}`, `В работе с ${dayLong(began, today)}`);
+  const bar = () => {
+    if (ahead === undefined) return null;
+    const from = ahead.from === today ? now : Math.max(now, spanOf(axis, ahead.from, ahead.from).x);
+    const last = spanOf(axis, ahead.to, ahead.to);
+    // The band of the forecast begins in the middle of its day. Further than the count goes there is no day to end on: the bar goes out of the scale.
+    const end = isFar ? Math.round(axis.days * axis.px) : ahead.to === said?.likely ? xOf(axis, ahead.to) : last.x + last.wide;
+    const until = isFar ? t('more than two months ahead', 'дальше двух месяцев') : dayLong(ahead.to, today);
+    const words = [since, t(`The last of its cards: ${until}`, `Последняя карточка: ${until}`), ...(isEven ? [evenWords()] : [])].join('. ');
+    return end > from ? <i className={styles.whole} data-even={isEven ? '' : undefined} title={words} style={span(from, end - from)} /> : null;
+  };
+  return (
+    <>
+      {stop > start ? <i className={styles.whole} data-worked="" title={since} style={span(start, stop - start)} /> : null}
+      {bar()}
+    </>
+  );
+}
+
 /** Between the band and its words. */
 const GAP = 6;
 /** The forecast under the date: where it ends, and what is left until the date or missing after it. */
-export function Lane({ said, due, axis, today, open, helps = false, words = true }: { readonly said: Forecast | undefined; readonly due: number; readonly axis: Axis; readonly today: string; readonly open: number; readonly helps?: boolean; readonly words?: boolean }) {
+export function Lane({ said, due, axis, today, open, helps = false, words = true, isFolded = false }: { readonly said: Forecast | undefined; readonly due: number; readonly axis: Axis; readonly today: string; readonly open: number; readonly helps?: boolean; readonly words?: boolean; /** The bar of the whole milestone lies before the band, up to it. */ readonly isFolded?: boolean }) {
   if (said === undefined || said.likely === null) return null;
   const [a, b] = [xOf(axis, said.likely), said.safe === null ? Math.round(axis.days * axis.px) : xOf(axis, said.safe)];
   const wide = Math.max(8, b - a);
   const [text, tone] = [bandWords(said, today), helps ? 'helps' : said.late ? 'late' : undefined];
   // On the side where the dots to the date are not.
-  const isLeft = a + wide < due && a > widthOf(text) + 2 * GAP;
-  const gap = a > due ? span(due, a - due) : a + wide < due ? span(a + wide, due - a - wide) : null;
+  const isLeft = !isFolded && a + wide < due && a > widthOf(text) + 2 * GAP;
+  const gap = a > due ? (isFolded ? null : span(due, a - due)) : a + wide < due ? span(a + wide, due - a - wide) : null;
   return (
     <>
       {gap ? <i className={styles.gap} data-tone={a > due ? tone : undefined} style={gap} /> : null}

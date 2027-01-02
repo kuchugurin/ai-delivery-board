@@ -820,6 +820,43 @@
     border-color: var(--late);
     color: var(--late);
   }
+  /* The days of the layout: a forecast like the band, and not a plan of somebody. Without a pace there is no forecast, and nothing is hatched. */
+  .frame[data-laid],
+  .legend [data-key='laid'] {
+    --of: color-mix(in srgb, var(--semantic-color-text-primary) 52%, var(--semantic-color-surface));
+    border: 1px solid var(--of);
+    border-radius: 3px;
+    background: repeating-linear-gradient(135deg, var(--of) 0 2px, var(--semantic-color-surface) 2px 5px);
+  }
+  .frame[data-laid] {
+    inset-block-start: calc(50% - 5px);
+    block-size: 10px;
+  }
+  .frame[data-laid='even'] {
+    border-style: dashed;
+    background: var(--row);
+  }
+  .frame[data-laid][data-late] {
+    --of: var(--late);
+  }
+  button.frame[data-laid]:hover {
+    --of: var(--tried);
+  }
+  /* A bar of ten pixels is hard to take: it is taken a little above and below it too. */
+  button.frame[data-laid] {
+    overflow: visible;
+  }
+  button.frame[data-laid]::before {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+  .frame[data-laid] > i {
+    inset-block: -7px;
+  }
+  .frame[data-laid]:hover > i::after {
+    display: none;
+  }
   .frame > i {
     position: absolute;
     inset-block: 0;
@@ -837,6 +874,63 @@
     inset-inline-start: 4px;
     inline-size: 2px;
     background: currentcolor;
+  }
+
+  /* A folded milestone: one bar for all its cards, on the line of the forecast. */
+  .whole,
+  .legend [data-key='ahead'] {
+    --of: color-mix(in srgb, var(--semantic-color-text-primary) 26%, var(--semantic-color-surface));
+    box-sizing: border-box;
+    block-size: 8px;
+    border: 1px solid var(--of);
+    border-radius: 3px;
+    background: repeating-linear-gradient(135deg, var(--of) 0 2px, var(--semantic-color-surface) 2px 5px);
+  }
+  .whole {
+    inset-block-start: calc(var(--lane) - 4px);
+  }
+  .whole[data-even] {
+    border-style: dashed;
+    background: var(--row);
+  }
+  .whole[data-worked] {
+    border: 0;
+    background: var(--work);
+  }
+
+  /* When the turn of a card comes. */
+  .when {
+    color: var(--semantic-color-text-muted);
+    white-space: nowrap;
+  }
+  .when[data-own] {
+    color: inherit;
+  }
+  .when[data-late] {
+    color: var(--late);
+  }
+  .beyond {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 0;
+    translate: 0 -50%;
+    padding-inline: 6px;
+    background: var(--row);
+    color: var(--semantic-color-text-muted);
+    font-size: var(--font-size-100);
+    white-space: nowrap;
+  }
+
+  /* Two words in one place: the wider of them makes the width. */
+  .either {
+    display: inline-grid;
+  }
+  .either > span {
+    grid-area: 1 / 1;
+    text-align: start;
+  }
+  .either > [data-off] {
+    visibility: hidden;
   }
 
   /* What a hand can do here, for the one that is over the row. */
@@ -866,7 +960,7 @@
   }
 
   /* A bar is thin, and what it says is read by pointing at it. */
-  :is(.bar, .band, .first, .got)::after {
+  :is(.bar, .band, .whole, .first, .got)::after {
     content: '';
     position: absolute;
     inset: -8px 0;
@@ -1057,6 +1151,13 @@
   .legend [data-key='plan'] {
     border: 1.5px solid var(--semantic-color-text-muted);
     background: color-mix(in srgb, var(--semantic-color-text-primary) 6%, transparent);
+  }
+  .legend [data-key='worked'] {
+    block-size: 8px;
+  }
+  .legend [data-key='ahead'],
+  .legend [data-key='laid'] {
+    background: repeating-linear-gradient(135deg, var(--of) 0 2px, var(--semantic-color-surface) 2px 5px);
   }
   .legend [data-key='due'] {
     inline-size: 2px;
@@ -1294,7 +1395,7 @@
     :is(.page, .row:hover, .row[data-drop], .row[data-help]) {
       --row: Canvas;
     }
-    :is(.lines i, .track, .up, .out, .due, .node, .first, .band, .gap, .bar, .got, .squares > i, .frame, .fromAbove, .toBelow, .todayLine > i, .legend [data-key]),
+    :is(.lines i, .track, .up, .out, .due, .node, .first, .band, .whole, .gap, .bar, .got, .squares > i, .frame, .fromAbove, .toBelow, .todayLine > i, .legend [data-key]),
     .todayLine::before {
       forced-color-adjust: none;
     }

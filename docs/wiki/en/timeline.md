@@ -31,6 +31,12 @@ Today stands on the left, all that is ahead is on the right. Milestones that are
   card for the next milestone, move the date. Press a step to do it.
 - Under a milestone stand its cards: the accepted ones first, then the others in the order in which they are to be accepted. It is the order of the columns of the board. The line of
   the date goes through all the rows: whatever the milestone needs has to end on the left of it.
+- **The layout**: every card that is not accepted yet stands on days by itself. The nearest milestone goes first, inside of it the order of the board, and the cards of no milestone
+  come after all. A bar ends on the day by which the card will most likely be accepted at your pace, and the last card of a milestone ends on the first day of its forecast. Accept a
+  card, add one or move a date, and the layout is counted again. It is not written down anywhere.
+- A day is named exactly for three weeks ahead, and further only a part of the month: `late January`. Both days of the forecast are seen when you point at it. A card that misses the
+  date of its milestone is red. While there is no pace, the cards share the days up to the date evenly, the bars are dashed, and the board says that this is no forecast.
+- **Fold** above the scale leaves only the milestones, each with one bar from the first work to the forecast. The same button brings the cards back.
 
 What every colour and line means is said by the **Legend** above the scale. That window is moved by its heading and is not in the way of the work.
 
@@ -38,7 +44,8 @@ What every colour and line means is said by the **Legend** above the scale. That
 
 - **A date** is dragged along the scale by its ring or by its line. **A card** is dragged higher or lower to change its turn, and onto another milestone to put it there.
 - **The days of a card** you draw yourself: go over its empty row with the mouse, and a frame appears. It is moved and pulled by its edges, and is red when it ends after the milestone.
-  This is your plan: the forecast does not know of it, and agents only read it. **Place in turn** in the menu of a milestone spreads the cards that have not begun evenly up to the date.
+  This is your plan: the forecast does not know of it, and agents only read it. A bar of the layout can be pulled too: its days become your own, and the others stand around it.
+  **Back to the automatic days** in the menu of a card or of a milestone lets them go.
 - **The menu** of the right mouse button: on a milestone, on a card, on an empty day. The sign `...` on the right opens the same one. Under every item it says what it does, and when it
   is not possible now, why.
 - **Rename a milestone**: press its name twice.

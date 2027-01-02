@@ -2,8 +2,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Board, Milestone } from '../../domain/board';
 import type { TimelineChange } from '../../domain/timeline';
+import { t } from '../../i18n';
 import { useKanban } from '../KanbanProvider';
-import { backOf } from './past';
+import { backNow, backOf } from './past';
 import type { Command, Done } from './past';
 
 /** Further back nobody goes with a button. */
@@ -89,8 +90,11 @@ export function useActs(): Acts {
     if (last === undefined) return;
     // Refused, it is not offered again: somebody has gone on from there.
     keep({ done: done.slice(0, -1), undone, n: n - 1 });
-    if ((await send(last.back)) !== null) keep({ ...now.current.past, undone: [...undone, last] });
-  }, [keep, send]);
+    const { go, lost } = now.current.board === null ? { go: last.back, lost: [] } : backNow(now.current.board, last.back, now.current.today);
+    if ((await send(go)) === null) return;
+    keep({ ...now.current.past, undone: [...undone, last] });
+    if (lost.length > 0) showNotice(t(`Days that are over were not planned again: ${lost.join(', ')}`, `Дни, которые уже прошли, не вернулись: ${lost.join(', ')}`));
+  }, [keep, send, showNotice]);
   const undo = useCallback(() => inLine(step), [inLine, step]);
   const redo = useCallback(
     () =>

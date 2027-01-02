@@ -121,6 +121,13 @@ export function withMoves(board: Board, moves: readonly Move[]): Board {
   return { ...board, timeline: { ...board.timeline, milestones: board.timeline.milestones.map((m) => ({ ...m, due: to.get(m.id) ?? m.due })) } };
 }
 
+/** The same, and the planned days of the cards that travel with them: the board as it is on the screen while dates are tried. */
+export function withAll(board: Board, moves: readonly Move[], today: string): Board {
+  if (moves.length === 0) return board;
+  const plans = plansWith(board, moves, today);
+  return { ...withMoves(board, moves), cards: board.cards.map((c) => ({ ...c, planned: plans.get(c.id) ?? c.planned })) };
+}
+
 // ---------------------------------------------------------------------------------------------- what is sent
 
 /** After a verb: "Move 3 milestones". */

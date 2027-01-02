@@ -39,6 +39,8 @@ export interface TimeScale {
   readonly open: ReadonlySet<string> | null;
   readonly fold: (row: string) => void;
   readonly unfold: (rows: readonly string[]) => void;
+  /** Folds all there is, or brings back what was unfolded before; `going`: the milestones that go on. */
+  readonly foldAll: (going: readonly string[]) => void;
   /** The last milestone that was asked for and shown (askedMilestone in KanbanProvider). */
   readonly shown: MutableRefObject<number>;
 }
@@ -48,6 +50,11 @@ interface Ends {
   readonly furthest: boolean;
   readonly closest: boolean;
 }
+type Rows = Pick<ReadonlySet<string>, 'has'>;
+/** No card of these milestones is shown. One that is reached or removed may still be among the unfolded rows, and does not count. */
+export const isAllFolded = (open: Rows | null, going: readonly string[]): boolean => !going.some((id) => open?.has(id));
+/** What was unfolded before comes back beside what the person has opened since; with nothing to bring back, all the milestones are unfolded. */
+export const unfoldedAgain = (open: ReadonlySet<string> | null, kept: ReadonlySet<string>, going: readonly string[]): ReadonlySet<string> => new Set([...(open ?? []), ...(isAllFolded(kept, going) ? going : kept)]);
 const NOTHING: Ends = { isSeen: false, furthest: true, closest: true };
 const endsOf = (seen: Seen | null): Ends => (seen === null ? NOTHING : { isSeen: true, furthest: seen.px <= seen.least * 1.001, closest: seen.px >= seen.most * 0.999 });
 
@@ -60,6 +67,15 @@ export function useTimeScale(): TimeScale {
   const shown = useRef(0);
   const fold = useCallback((row: string) => setOpen((was) => toggled(was ?? new Set(), row)), []);
   const unfold = useCallback((rows: readonly string[]) => setOpen((was) => new Set([...(was ?? []), ...rows])), []);
+  const kept = useRef<ReadonlySet<string>>(new Set());
+  const foldAll = useCallback(
+    (going: readonly string[]) => {
+      if (isAllFolded(open, going)) return setOpen(unfoldedAgain(open, kept.current, going));
+      kept.current = open ?? new Set();
+      setOpen(new Set());
+    },
+    [open],
+  );
   const tell = useCallback((next: Seen | null) => {
     seen.current = next;
     const ends = endsOf(next);
@@ -86,7 +102,7 @@ export function useTimeScale(): TimeScale {
   const home = useCallback(() => anew('home'), [anew]);
   const whole = useCallback(() => anew('whole'), [anew]);
   return useMemo(
-    () => ({ view, isSeen, furthest, closest, closer, further, zoom, home, whole, rounds, show, tell, open, fold, unfold, shown }),
-    [view, isSeen, furthest, closest, closer, further, zoom, home, whole, rounds, tell, open, fold, unfold],
+    () => ({ view, isSeen, furthest, closest, closer, further, zoom, home, whole, rounds, show, tell, open, fold, unfold, foldAll, shown }),
+    [view, isSeen, furthest, closest, closer, further, zoom, home, whole, rounds, tell, open, fold, unfold, foldAll],
   );
 }

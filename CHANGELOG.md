@@ -15,6 +15,14 @@ again. Boards of an older schema are upgraded when they are read.
 
 - **The demo speaks Russian too.** `npx ai-delivery-board@latest demo` opens the same cards in Russian on a computer set to Russian, and in English on any other; `--lang en` and
   `--lang ru` choose by hand. Each language keeps what you have tried in a folder of its own.
+- **The cards place themselves on the timeline.** Every card that is not accepted stands on the days when its turn comes, by the order of the board and your pace of the last three
+  weeks. Accept a card, add one or move a date, and the others move at once. Pull a card to days of your own and it stays there, with the others around it. A card that ends after
+  its milestone is red. While there is no pace yet, the cards share the days evenly, and the page says that this is no forecast.
+- **"Fold" above the timeline** leaves only the milestones, each with one bar from the first work to the forecast. The same button brings the cards back.
+
+**What has changed**
+
+- "Place in turn" is gone from the menu of a milestone: the cards do it by themselves. Days you have set stay; "Back to the automatic days" in the menu of a card lets them go.
 
 ## 0.15.1
 

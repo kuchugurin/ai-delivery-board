@@ -1,8 +1,9 @@
 // What the timeline shows and in what order: the milestones, the cards of each, what waits and what stands still. The table and the path of a phone are drawn from it.
-import { STAGE_IDS, acceptedAt, goesOn, isAccepted, milestoneOf, openQuestions } from '../../domain/board';
+import { acceptedAt, goesOn, isAccepted, milestoneOf, openQuestions } from '../../domain/board';
 import type { Board, Card, Milestone } from '../../domain/board';
-import { dayOfMilestone, dayPlus, daysTo, inOrder, partsOf, standingOf, stretchesOf, waitingOf, waitsForHuman } from '../../domain/timeline';
-import type { Parts, PlannedCardDays, Standing } from '../../domain/timeline';
+import type { Forecast, Laid } from '../../domain/outlook';
+import { dayOfMilestone, inOrder, inTurn, partsOf, standingOf, stretchesOf, waitingOf, waitsForHuman } from '../../domain/timeline';
+import type { Parts, Standing } from '../../domain/timeline';
 import { t } from '../../i18n';
 import { sinceOf } from '../age';
 import { daysWords, localDay } from './words';
@@ -29,12 +30,10 @@ export interface Plan {
   readonly loose: readonly Card[];
 }
 
-/** The nearer a card is to being accepted, the earlier its turn; those of one stage go as they stand on the board. */
-const nearness = (card: Card): number => -STAGE_IDS.indexOf(card.stage);
 /** What is done comes first, in the order it was accepted. Then the queue: the order in which the others are to be accepted. */
 export function queued(cards: readonly Card[]): Card[] {
   const done = cards.filter((c) => isAccepted(c.stage)).map((card) => ({ card, at: Date.parse(acceptedAt(card) ?? '') || 0 }));
-  return [...done.sort((a, b) => a.at - b.at).map((x) => x.card), ...cards.filter((c) => !isAccepted(c.stage)).sort((a, b) => nearness(a) - nearness(b))];
+  return [...done.sort((a, b) => a.at - b.at).map((x) => x.card), ...inTurn(cards.filter((c) => !isAccepted(c.stage)))];
 }
 
 /** `found`: which cards and milestones the search has found; `null` when nothing is searched for. */
@@ -74,6 +73,38 @@ export const plannedDays = (cards: readonly Card[]): string[] => cards.flatMap((
 export const firstDays = (cards: readonly Card[]): string[] => cards.flatMap((c) => stretchesOf(c).slice(0, 1).map((s) => localDay(s.from)));
 
 // ---------------------------------------------------------------------------------------------- what waits and what stands still
+
+interface Days {
+  readonly from: string;
+  readonly to: string;
+}
+/** Days a person has planned that do not hold: they end after the date of the milestone, or that date has passed and the card is not accepted. */
+export const isPlanLate = (days: Days, due: string | undefined, today: string): boolean => due !== undefined && (days.to > due || due < today);
+
+/** What a folded milestone shows in one bar. */
+export interface Whole {
+  /** The first day of work, and the last one when everything is accepted. */
+  readonly began: string | undefined;
+  readonly ended: string | undefined;
+  /** From what day to what day the cards that are left stand, laid out or planned by hand; `undefined`: there are none ahead. */
+  readonly ahead: Days | undefined;
+  /** The last of them is further than the count goes. */
+  readonly isFar: boolean;
+  /** The days are only shared evenly. */
+  readonly isEven: boolean;
+}
+export function wholeOf(parts: Parts, said: Forecast | undefined, laid: ReadonlyMap<string, Laid>, today: string): Whole {
+  const all = [...parts.accepted, ...parts.open];
+  const began = firstDays(all).sort()[0];
+  const ended = parts.open.length > 0 ? undefined : all.flatMap((c) => [acceptedAt(c)].filter((at) => at !== null).map(localDay)).sort().at(-1);
+  const left = parts.open.filter((c) => !waitsForHuman(c.stage)).map((c) => c.planned ?? laid.get(c.id));
+  const days = left.filter((x) => x !== undefined).filter((x) => 'from' in x);
+  const isFar = said?.why === 'far' || left.some((x) => x !== undefined && 'kind' in x && x.kind === 'far');
+  const first = days.map((x) => x.from).sort()[0] ?? today;
+  const last = [...days.map((x) => x.to), ...(said?.likely ? [said.likely] : [])].sort().at(-1) ?? today;
+  const from = began === undefined && first > today ? first : today;
+  return { began, ended, ahead: left.length === 0 || (!isFar && (last < from || (days.length === 0 && !said?.likely))) ? undefined : { from, to: last }, isFar, isEven: days.some((x) => 'kind' in x && x.kind === 'even') };
+}
 
 /** Whether this card waits for the human now: work to accept, or a question. */
 export const isWaiting = (card: Card): boolean => !isAccepted(card.stage) && (waitsForHuman(card.stage) || openQuestions(card).length > 0);
@@ -136,12 +167,4 @@ export function neighbours(queue: readonly Card[], card: Card): { readonly befor
   const mates = queue.filter((c) => c.stage === card.stage);
   const i = mates.findIndex((c) => c.id === card.id);
   return { before: i > 0 ? mates[i - 1] : undefined, after: i < 0 ? undefined : mates[i + 1] };
-}
-
-/** The cards that have not begun one after another, up to the date and in equal parts, after the days planned for those that have. A day each at least, and then the last ones end too late: that is seen. */
-export function daysInTurn({ m, parts }: Stop, today: string): PlannedCardDays[] {
-  const [idle, begun] = [parts.open.filter((c) => c.stage === 'inbox'), parts.open.filter((c) => c.stage !== 'inbox')];
-  const first = [today, ...begun.flatMap((c) => (c.planned ? [dayPlus(c.planned.to, 1)] : []))].sort().at(-1) as string;
-  const long = Math.max(1, Math.floor((daysTo(first, m.due) + 1) / Math.max(1, idle.length)));
-  return idle.map((c, i) => ({ id: c.id, from: dayPlus(first, i * long), to: dayPlus(first, (i + 1) * long - 1) }));
 }

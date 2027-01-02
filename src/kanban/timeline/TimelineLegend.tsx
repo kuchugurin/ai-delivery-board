@@ -7,7 +7,7 @@ import type { CtbWindowGeometry } from '../../design-system';
 import { t } from '../../i18n';
 import styles from './Timeline.module.css';
 
-const [WIDTH, HEIGHT, MARGIN] = [400, 700, 20];
+const [WIDTH, HEIGHT, MARGIN] = [400, 850, 20];
 /** In the corner where the days are the furthest: today and what is near stay in sight. All of it is read without scrolling, where the window is high enough. */
 const corner = (): CtbWindowGeometry => {
   const height = Math.min(HEIGHT, window.innerHeight - 2 * MARGIN);
@@ -29,7 +29,7 @@ export function TimelineLegend({ across, onClose }: { readonly across: boolean; 
   const dates = [
     line(mark('band'), t('forecast', 'прогноз'), t('When all will be accepted at your pace: from the likely day to the safe one', 'Когда всё примут при вашем темпе: от вероятного дня до надёжного')),
     line(mark('gap'), t('days to spare', 'запас до даты'), t('Between the forecast and the date', 'Дни между прогнозом и датой')),
-    line(mark('late'), t('will not make it', 'не успеваем'), across ? t('Not even twice as fast', 'Не успеть и вдвое быстрее') : t('Not even twice as fast. A red frame: the card ends after its milestone', 'Не успеть и вдвое быстрее. Красная рамка - карточка кончается позже точки')),
+    line(mark('late'), t('will not make it', 'не успеваем'), across ? t('Not even twice as fast', 'Не успеть и вдвое быстрее') : t('Not even twice as fast. A red card ends after its milestone', 'Не успеть и вдвое быстрее. Красная карточка кончается позже точки')),
   ];
   const parts: ReadonlyArray<{ readonly title: string; readonly lines: readonly Line[] }> = across
     ? [{ title: t('Dates and the forecast', 'Дата и прогноз'), lines: [waits, ...dates] }]
@@ -41,12 +41,15 @@ export function TimelineLegend({ across, onClose }: { readonly across: boolean; 
             line(mark('work'), t('with an agent', 'у агента'), t('On these days an agent worked on the card', 'В эти дни над карточкой работал агент')),
             waits,
             line(mark('idle'), t('not begun', 'не начато'), t('Nobody has taken the card yet', 'За карточку ещё не брались')),
-            line(mark('plan'), t('your plan', 'ваш план'), t('The days you have drawn yourself. The forecast does not know of them', 'Дни, которые вы наметили сами. На прогноз не влияют')),
+            line(mark('laid'), t('its turn', 'раскладка'), t('When the turn of the card comes, by the order of the board and your pace. It moves by itself', 'Когда до карточки дойдёт очередь: порядок доски и ваш темп. Двигается сама')),
+            line(mark('plan'), t('your plan', 'ваш план'), t('The days you have set yourself. The others stand around them, the forecast does not change', 'Дни, которые вы наметили сами. Остальные встают вокруг, прогноз не меняется')),
           ],
         },
         {
           title: t('The date and the forecast', 'Дата и прогноз'),
           lines: [
+            line(mark('worked'), t('folded: in work', 'свёрнута: в работе'), t('The cards of a folded milestone have been in work since this day', 'Над карточками свёрнутой точки работают с этого дня')),
+            line(mark('ahead'), t('folded: ahead', 'свёрнута: впереди'), t('When the turn of its cards comes, up to the last of them', 'Когда до её карточек дойдёт очередь, до последней из них')),
             line(mark('due'), t('the date', 'дата точки'), t('All its cards have to be ready on the left of this line', 'Все её карточки должны быть готовы левее этой линии')),
             ...dates,
             line(mark('helps'), t('what would help', 'что поможет'), t('What the forecast would be after such a step, and all that you move now', 'Каким станет прогноз после такого шага, и всё, что вы сейчас двигаете')),

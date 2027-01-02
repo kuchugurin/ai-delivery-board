@@ -2,7 +2,7 @@
 // move that somebody was told the cause of is not wiped by a button (backOf gives null), and neither is what cannot come back as it was.
 import type { Board, StageId } from '../../domain/board.ts';
 import { milestoneOf } from '../../domain/board.ts';
-import { plansAlong } from '../../domain/timeline.ts';
+import { isBegun, plansAlong } from '../../domain/timeline.ts';
 import type { PlannedCardDays, TimelineChange } from '../../domain/timeline.ts';
 
 export type Command =
@@ -63,4 +63,25 @@ export function backOf(board: Board, command: Command, today: string, made?: str
   const own = { ...(change.title === undefined ? {} : { title: m.title }), ...(change.pinned && !m.pinned ? { pinned: false } : {}), ...(taken.length > 0 ? { add: taken } : {}), ...(from.has(null) ? { take: from.get(null) as string[] } : {}) };
   const others = [...from].flatMap(([id, add]) => (id === null ? [] : [timeline({ do: 'edit', id, add })]));
   return [...others, ...(Object.keys(own).length > 0 ? [timeline({ do: 'edit', id: m.id, ...own })] : [])];
+}
+
+/**
+ * A step back as far as the board still takes it. Days that are over cannot be planned again, and one such card in the list would keep all the others from coming back. `lost`: the
+ * cards that stay without their days. When nothing of the step is left, it is sent as it was, and the board says why.
+ */
+export function backNow(board: Board, back: readonly Command[], today: string): { readonly go: readonly Command[]; readonly lost: readonly string[] } {
+  const lost: string[] = [];
+  const go = back.flatMap((c): Command[] => {
+    if (c.kind !== 'timeline' || c.change.do !== 'plan') return [c];
+    const cards = c.change.cards.flatMap((x) => {
+      const card = board.cards.find((k) => k.id === x.id);
+      if (card === undefined || x.from === undefined || x.to === undefined) return [x];
+      if (x.to < today) return lost.push(x.id), [];
+      // The first day may stay behind only where it stands there already; a date that comes back with it moves the days of the card first.
+      const stands = isBegun(card) || (back.length === 1 && x.from === card.planned?.from);
+      return [x.from < today && !stands ? { ...x, from: today } : x];
+    });
+    return cards.length > 0 ? [timeline({ do: 'plan', cards })] : [];
+  });
+  return go.length > 0 ? { go, lost } : { go: back, lost: [] };
 }

@@ -93,6 +93,9 @@ export function partsOf(board: Board): ReadonlyMap<string, Parts> {
   return all;
 }
 
+/** The queue: the nearer a card is to being accepted, the earlier its turn; those of one stage go as they stand on the board. */
+export const inTurn = (cards: readonly Card[]): Card[] => [...cards].sort((a, b) => STAGE_IDS.indexOf(b.stage) - STAGE_IDS.indexOf(a.stage));
+
 /** Whether this project has a timeline at all: without one nothing on the page and nothing for agents speaks of it. */
 export const hasTimeline = (board: Pick<Board, 'timeline'>): boolean => {
   const it = board.timeline;

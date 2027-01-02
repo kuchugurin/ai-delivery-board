@@ -7,11 +7,12 @@ import type { CSSProperties, FocusEvent, KeyboardEvent, MutableRefObject, Pointe
 import { CtbIcon, CtbTextField } from '../../design-system';
 import { LIMITS, goesOn, isAccepted, milestoneOf } from '../../domain/board';
 import type { Board, Card, Milestone } from '../../domain/board';
-import type { Forecast } from '../../domain/outlook';
+import { layoutOf } from '../../domain/outlook';
+import type { Forecast, Laid } from '../../domain/outlook';
 import { dayOfMilestone, dayPlus, daysTo, isBegun } from '../../domain/timeline';
 import { lang, t } from '../../i18n';
 import kanban from '../Kanban.module.css';
-import { plansWith } from './dialogs';
+import { plansWith, withMoves } from './dialogs';
 import { daysOf, firstDays, placeInColumn, plannedDays, queued } from './plan';
 import type { Plan, Stop } from './plan';
 import { dayAt, rangeOf, spanOf, widthOf, xOf } from './scale';
@@ -150,6 +151,17 @@ export function TimelineTable({ board, plan, today, calm, said, open, isFound, l
     const along = moves?.length ? plansWith(board, moves, today) : NO_PLANS;
     return drawn === null ? along : new Map([...along, [drawn.id, drawn.days]]);
   }, [board, moves, today, drawn]);
+  /** Where the layout puts the cards, with all that is tried now. While it says the same of a card, and of all of them, that is the same object: a row is drawn anew only when its days are others. */
+  const lastLaid = useRef<ReadonlyMap<string, Laid>>(new Map());
+  const laid = useMemo(() => {
+    const was = lastLaid.current;
+    const cards = plans.size === 0 ? board.cards : board.cards.map((c) => ((planned) => (planned === undefined ? c : { ...c, planned }))(plans.get(c.id)));
+    const now = new Map([...layoutOf({ ...withMoves(board, moves ?? []), cards }, today)].map(([id, x]) => [id, ((old) => (old !== undefined && JSON.stringify(old) === JSON.stringify(x) ? old : x))(was.get(id))]));
+    const isSame = now.size === was.size && [...now].every(([id, x]) => was.get(id) === x);
+    return (lastLaid.current = isSame ? was : now);
+  }, [board, moves, plans, today]);
+  /** The days a card has on the scale, whoever has set them. */
+  const daysNow = (card: Card): Days | undefined => card.planned ?? ((x) => (x === undefined || x.kind === 'far' ? undefined : { from: x.from, to: x.to }))(laid.get(card.id));
   /** What would help is said while nothing is tried, and stays as it is as long as something is: the rows must not jump under the hand. */
   const steps = useMemo(() => {
     if (!lead) return new Map<string, readonly Step[]>();
@@ -229,7 +241,7 @@ export function TimelineTable({ board, plan, today, calm, said, open, isFound, l
     event.stopPropagation();
     const box = cell.current.getBoundingClientRect();
     const start = clamp(dayAt(axis, event.clientX - box.left + pan));
-    const was = card.planned ?? { from: start, to: start };
+    const was = daysNow(card) ?? { from: start, to: start };
     let next = was;
     overDays(
       event,
@@ -245,10 +257,11 @@ export function TimelineTable({ board, plan, today, calm, said, open, isFound, l
   };
   const daysByKeys = (event: KeyboardEvent, card: Card) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (by === undefined || card.planned === undefined || drawn !== null) return;
+    const was = daysNow(card);
+    if (by === undefined || was === undefined || drawn !== null) return;
     event.preventDefault();
-    const next = inOrder(card, card.planned, event.shiftKey ? 'to' : 'whole', by);
-    if (next.from !== card.planned.from || next.to !== card.planned.to) putDays(card, next);
+    const next = inOrder(card, was, event.shiftKey ? 'to' : 'whole', by);
+    if (next.from !== was.from || next.to !== was.to) putDays(card, next);
   };
 
   /** Where the card would stand if it was let go here; `null`: it stays where it is. */
@@ -377,6 +390,7 @@ export function TimelineTable({ board, plan, today, calm, said, open, isFound, l
         open={open.has(id)}
         openAccepted={open.has(acceptedOf(id))}
         plans={plans}
+        laid={laid}
         away={home === id ? inHand : null}
         leaving={home === id && over !== null ? inHand : null}
         coming={over === id ? inHand : null}
@@ -435,6 +449,7 @@ export function TimelineTable({ board, plan, today, calm, said, open, isFound, l
                       line={undefined}
                       due={undefined}
                       planned={plans.get(card.id) ?? card.planned}
+                      laid={laid.get(card.id)}
                       away={inHand?.id === card.id}
                       mark={to?.over === LOOSE && to.mark?.id === card.id ? (to.mark.low ? 'low' : 'top') : undefined}
                       naming={naming === card.id}

@@ -207,6 +207,7 @@ export function KanbanTimeline({ desk, calm }: { readonly desk: Desk; readonly c
       <TimelineMenu
         ref={menu}
         today={today}
+        moves={moves}
         acts={acts}
         ask={ask}
         put={trying.put}

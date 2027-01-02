@@ -11,6 +11,8 @@ import {
   ChevronLeft,
   ChevronUp,
   ChevronsRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   X,
   Search,
   Plus,
@@ -105,6 +107,9 @@ const ICONS = {
   'chevron-left': ChevronLeft,
   'chevron-up': ChevronUp,
   'chevrons-right': ChevronsRight,
+  /** FOLD ALL THE GROUPS AT ONCE, and bring back what was in them. One group is folded by its own chevron. */
+  'fold-all': ChevronsDownUp,
+  'unfold-all': ChevronsUpDown,
   close: X,
   search: Search,
   plus: Plus,

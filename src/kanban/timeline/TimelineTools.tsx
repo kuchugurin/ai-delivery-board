@@ -2,17 +2,23 @@
 // speak of it is left.
 import { useState } from 'react';
 import { CtbButton, CtbIcon, CtbIconButton } from '../../design-system';
+import { goesOn } from '../../domain/board';
 import { t } from '../../i18n';
 import kanban from '../Kanban.module.css';
 import { useKanban } from '../KanbanProvider';
 import { ClientSheet } from './ClientSheet';
 import type { Desk } from './useDesk';
+import { isAllFolded } from './useTimeScale';
 import styles from './Timeline.module.css';
 
 export function TimelineTools({ desk: { scale, acts, legend, showLegend, across, showAcross, full, toggleFull } }: { readonly desk: Desk }) {
-  const { board, can, tenant, today, openTimelineOf } = useKanban();
+  const { board, can, tenant, today, filter, openTimelineOf } = useKanban();
   const [sheet, setSheet] = useState(false);
   const isEmpty = (board?.timeline?.milestones ?? []).length === 0;
+  const going = (board?.timeline?.milestones ?? []).filter(goesOn).map((m) => m.id);
+  const isFolded = isAllFolded(scale.open, going);
+  // While something is searched for, all that was found is unfolded.
+  const isSearch = filter.query.trim() !== '';
   const line = <span className={kanban.viewLine} aria-hidden="true" />;
   const look = (on: boolean, words: string) => (
     <CtbButton variant={across === on ? 'secondary' : 'quiet'} size="sm" aria-pressed={across === on} data-timeline-across-show={on ? 'all' : 'one'} onPress={() => (across === on ? undefined : showAcross(on))}>
@@ -32,6 +38,22 @@ export function TimelineTools({ desk: { scale, acts, legend, showLegend, across,
       {/* With the tabs and the header hidden nothing else says which project it is. */}
       {full ? <strong className={styles.where}>{across ? t('All projects', 'Все проекты') : tenant}</strong> : null}
       {choice}
+      {across ? null : (
+        <CtbButton
+          variant="quiet"
+          size="sm"
+          isDisabled={isSearch || going.length === 0}
+          data-timeline-fold-all={isFolded ? 'unfold' : 'fold'}
+          onPress={() => scale.foldAll(going)}
+        >
+          <CtbIcon name={isFolded ? 'unfold-all' : 'fold-all'} size="sm" />
+          {/* Both words lie in one place: the buttons beside it do not move when one takes the place of the other. */}
+          <span className={styles.either} title={isFolded ? t('Show the cards under the milestones again', 'Снова показать карточки под точками') : t('Leave only what is large: the milestones without their cards', 'Оставить только крупное: точки без карточек')}>
+            <span data-off={isFolded ? '' : undefined}>{t('Fold', 'Свернуть')}</span>
+            <span data-off={isFolded ? undefined : ''}>{t('Unfold', 'Развернуть')}</span>
+          </span>
+        </CtbButton>
+      )}
       <CtbButton variant="quiet" size="sm" aria-expanded={legend} aria-controls="timeline-legend" data-timeline-legend="" onPress={() => showLegend(!legend)}>
         <CtbIcon name="list" size="sm" />
         {t('Legend', 'Легенда')}

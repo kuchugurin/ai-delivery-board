@@ -797,6 +797,9 @@ The page counts by which day the cards of a milestone will be accepted. It is no
   further than 63 days; the project is cancelled, or a pause without a last day is in the way; all that is left waits in Verify for the human.
 - **Late** is a date that has passed, or one that even twice the pace would not reach. Nothing is late when all the cards are accepted, and while the project is cancelled or
   stands still in a pause without a last day.
+- **The days of each card** on the page are the same count, one card at a time: milestones by their dates, inside of them the order of the board, then the cards of no milestone. Milestones
+  of one day share one count. A card whose days a human has planned (`planned`) keeps them, and the others stand around it. With no pace yet, the days up to the date are shared
+  evenly. These days are not in the file and not in the API either: agents do not get them.
 - **What it does not know.** How big a card is. And the cards nobody has written yet: each of them pushes the day back.
 
 ## 14. Pinned requirements

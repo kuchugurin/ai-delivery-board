@@ -5,7 +5,7 @@ import type { Board, Milestone } from '../src/domain/board';
 import { changeTimeline, dayPlus, daysTo } from '../src/domain/timeline';
 import type { Stretch } from '../src/domain/timeline';
 import { setLangResolver } from '../src/i18n';
-import { daysInTurn, factsOf, firstOpen, foldedOf, neighbours, placeInColumn, planOf } from '../src/kanban/timeline/plan';
+import { factsOf, firstOpen, foldedOf, neighbours, placeInColumn, planOf } from '../src/kanban/timeline/plan';
 import { barsOf, dayAt, labelsOf, rangeOf, sideOf, spanOf, stillHolds, ticksOf, viewsOf, widthOf, xOf } from '../src/kanban/timeline/scale';
 import type { Axis, Label, Range } from '../src/kanban/timeline/scale';
 import { AGENT, HUMAN } from './helpers';
@@ -254,18 +254,6 @@ describe('the rows under the scale', () => {
     expect([queue().map((k) => k.id), b.cards.filter((k) => k.stage === 'inbox').map((k) => k.id)]).toEqual([[d, c, a], [x, c, a]]);
     expect(neighbours(queue(), card(c))).toEqual({ before: undefined, after: card(a) });
     expect(neighbours(queue(), card(d))).toEqual({ before: undefined, after: undefined });
-  });
-
-  it('cards that have not begun stand one after another up to the date, after what is in work', () => {
-    const [one, two, busy] = [make('one', 'inbox'), make('two', 'inbox'), make('busy', 'build', 1)] as [string, string, string];
-    add('first', day(9), [one, two, busy]);
-    const turn = () => daysInTurn(planOf(b, null).all[0]!, day(0));
-    expect(turn()).toEqual([{ id: one, from: day(0), to: day(4) }, { id: two, from: day(5), to: day(9) }]);
-    b.cards.find((k) => k.id === busy)!.planned = { from: day(0), to: day(3) };
-    expect(turn()).toEqual([{ id: one, from: day(4), to: day(6) }, { id: two, from: day(7), to: day(9) }]);
-    // No days are left: a day each, and it is seen that the last one ends too late.
-    b.cards.find((k) => k.id === busy)!.planned = { from: day(0), to: day(9) };
-    expect(turn()).toEqual([{ id: one, from: day(10), to: day(10) }, { id: two, from: day(11), to: day(11) }]);
   });
 
   it('a search leaves the milestones it has found, and those with cards it has found', () => {
